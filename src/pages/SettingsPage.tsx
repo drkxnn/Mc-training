@@ -256,6 +256,40 @@ export function SettingsPage() {
               className="w-24 border border-neutral-400 px-2 py-1 font-mono text-sm"
             />
           </div>
+
+          <div className="space-y-1 pt-1 text-sm">
+            <div className="flex items-center justify-between">
+              <label htmlFor="mc-sensitivity">Minecraft Sensitivity (3D Aim):</label>
+              <span className="font-mono text-xs">{settings.mcSensitivity} %</span>
+            </div>
+            <input
+              id="mc-sensitivity"
+              type="range"
+              min={0}
+              max={200}
+              step={1}
+              value={settings.mcSensitivity}
+              onChange={(e) => updateSettings({ mcSensitivity: Number(e.target.value) })}
+              className="w-full"
+            />
+          </div>
+
+          <div className="space-y-1 text-sm">
+            <div className="flex items-center justify-between">
+              <label htmlFor="mc-fov">Minecraft FOV (3D Aim):</label>
+              <span className="font-mono text-xs">{settings.fov}°</span>
+            </div>
+            <input
+              id="mc-fov"
+              type="range"
+              min={70}
+              max={110}
+              step={1}
+              value={settings.fov}
+              onChange={(e) => updateSettings({ fov: Number(e.target.value) })}
+              className="w-full"
+            />
+          </div>
         </div>
       </div>
 

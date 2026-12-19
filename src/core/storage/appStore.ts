@@ -62,6 +62,8 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   preventContextMenuDuringTraining: true,
   ignoreKeyRepeat: true,
   defaultBpm: 120,
+  mcSensitivity: 100,
+  fov: 90,
 };
 
 function clamp(value: number, min: number, max: number): number {
@@ -114,6 +116,14 @@ function sanitizeSettings(raw: unknown): AppSettings {
       typeof raw.defaultBpm === 'number' && Number.isFinite(raw.defaultBpm)
         ? Math.round(clamp(raw.defaultBpm, 30, 300))
         : DEFAULT_APP_SETTINGS.defaultBpm,
+    mcSensitivity:
+      typeof raw.mcSensitivity === 'number' && Number.isFinite(raw.mcSensitivity)
+        ? Math.round(clamp(raw.mcSensitivity, 0, 200))
+        : DEFAULT_APP_SETTINGS.mcSensitivity,
+    fov:
+      typeof raw.fov === 'number' && Number.isFinite(raw.fov)
+        ? Math.round(clamp(raw.fov, 70, 110))
+        : DEFAULT_APP_SETTINGS.fov,
   };
 }
 

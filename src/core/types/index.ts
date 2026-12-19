@@ -146,6 +146,10 @@ export interface AppSettings {
   preventContextMenuDuringTraining: boolean;
   ignoreKeyRepeat: boolean;
   defaultBpm: number;
+  /** Minecraft in-game sensitivity in percent (0–200 %, default 100 % = 0.5 internal). */
+  mcSensitivity: number;
+  /** Vertical field of view in degrees (70–110, default 90). */
+  fov: number;
 }
 
 export interface ModuleViewProps {
