@@ -1,0 +1,109 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { getMouseOver, type TickInput } from '../../core/physics/mc189';
+import { defaults, vanilla, type CombatConfig } from './arena';
+import { CombatRun } from './engine';
+
+const forward = { moveForward: 1, sprint: true };
+const hit = { ...forward, attackClicks: 1 };
+function replay(config: Partial<CombatConfig> = {}) {
+  let input: TickInput = {};
+  const run = new CombatRun({ ...defaults, ...config }, () => input);
+  function step(keys: TickInput, ticks = 1) {
+    input = keys;
+    for (let i = 0; i < ticks; i++) run.advance(50);
+  }
+  return { run, step };
+}
+
+const techniques = {
+  'w-tap': {},
+  's-tap': { moveForward: 0, forwardHeld: true, backHeld: true },
+  'block-hit': { ...forward, useClicks: 1, useHeld: true },
+};
+
+for (const [focus, keys] of Object.entries(techniques)) {
+  test(focus + ' measures the tap and confirms the server reset', () => {
+    const { run, step } = replay({ focus: focus as keyof typeof techniques });
+    step(forward, 4);
+    step(hit);
+    assert.equal(run.last?.kb, 'SPRINT-KB');
+    assert.equal(run.sim.player.serverSprintState, false);
+    assert.equal(run.hurtTicks, 9);
+    step(keys);
+    step(forward, 8);
+    assert.equal(run.hurtTicks, 0);
+    assert.equal(run.sim.player.serverSprintState, true);
+    assert.equal(run.last?.technique, focus);
+    assert.equal(run.last?.resetDelayMs, 50);
+    assert.equal(run.last?.releaseMs, 50);
+    assert.equal(run.last?.sprintResetMs, 100);
+    assert.equal(run.stats.focused, 1);
+    step(hit);
+    assert.equal(run.hits.length, 2);
+    assert.equal(run.bestChain, 2);
+    assert.equal(run.stats.sprintPercent, 100);
+    assert.equal(run.result('').metrics.custom?.mode, 'combat-3d');
+  });
+}
+
+test('holding sprint gives base KB, invulnerable clicks do not trigger penalties', () => {
+  const { run, step } = replay();
+  step(forward, 4);
+  step(hit, 2);
+  assert.equal(run.hits.length, 1);
+  assert.equal(run.penalties, 0);
+  step(forward, 8);
+  step(hit);
+  assert.equal(run.last?.kb, 'BASE-KB');
+  assert.equal(run.stats.sprintPercent, 50);
+  assert.equal(run.bestCombo, 2);
+  assert.equal(run.bestChain, 1);
+});
+
+test('one missed swing incurs one 10T penalty, profiles affect actual knockback', () => {
+  const { run, step } = replay();
+  step({ attackClicks: 1, attackHeld: true }, 3);
+  assert.equal(run.penalties, 1);
+  assert.equal(run.sim.leftClickCounter, 8);
+  assert.equal(run.stats.accuracy, 0);
+  const a = replay(), b = replay({ profile: { ...vanilla, knockbackExtraHorizontal: 0 } });
+  for (const r of [a, b]) {
+    r.step(forward, 4);
+    r.step(hit);
+  }
+  assert.ok(a.run.sim.entities[0].motionZ > b.run.sim.entities[0].motionZ);
+});
+
+test('trade needs a reachable target and actually knocks the player back', () => {
+  const { run, step } = replay({ bot: 'trade' });
+  step({});
+  assert.equal(run.incoming, 0);
+  for (let i = 0; i < 20 && !run.incoming; i++) step({});
+  assert.equal(run.incoming, 1);
+  const { player } = run.sim;
+  assert.ok(player.hurtResistantTime > 0 && player.motionZ < 0 && player.motionY > 0);
+  step({}, 9);
+  assert.equal(run.incoming, 1);
+});
+
+test('strafe changes direction, timed and hit goals stop the run', () => {
+  const { run, step } = replay({ bot: 'strafe', goal: '20s' });
+  step({}, 12);
+  const dummy = run.sim.entities[0];
+  const x = dummy.posX;
+  step({}, 19);
+  assert.ok(dummy.posX > x);
+  step({}, 400);
+  assert.ok(run.done);
+  assert.equal(run.elapsed, 20000);
+
+  const training = replay({ goal: '20hits' });
+  const sim = training.run.sim;
+  for (let i = 0; i < 1500 && !training.run.done; i++) {
+    const target = getMouseOver(sim.world, sim.player, sim.entities);
+    training.step({ attackClicks: Number(target.type === 'ENTITY' && !training.run.hurtTicks) });
+  }
+  assert.equal(training.run.hits.length, 20);
+  assert.ok(training.run.done);
+});

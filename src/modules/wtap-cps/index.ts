@@ -3,17 +3,12 @@ import { WtapCpsView } from './View';
 
 export const wtapCpsModule: ModuleContract = {
   id: 'wtap-cps',
-  name: 'W-Tap & CPS',
-  shortDescription:
-    'Sprint-Reset-Timing (W-Tap) kombiniert mit Klickfrequenz- und Stabilitätsmessung.',
+  name: '3D-Combat & CPS',
+  shortDescription: 'Sprint-Resets und Spacing im Duell trainieren oder CPS-Konstanz und Cursor-Drift messen.',
   category: 'combat',
-  phase: 1,
+  phase: 2,
   status: 'ready',
-  version: '1.0.0',
-  plannedFeatures: [
-    'Live-CPS-Messung (1s-Gleitfenster, Peak-CPS, Ø-CPS, Klick-Intervall-Stabilität)',
-    'W-Tap-Timing synchron zum 1.8.9-Hit-Cooldown (500 ms)',
-    'Getrennte Modi für reines CPS-Ausdauertraining und kombiniertes W-Tap-Training',
-  ],
+  version: '2.0.0',
+  plannedFeatures: ['W-Tap, S-Tap und Block-Hit', 'Drei Bot-Profile', '2D-CPS mit statischem oder bewegtem Ziel'],
   Component: WtapCpsView,
 };

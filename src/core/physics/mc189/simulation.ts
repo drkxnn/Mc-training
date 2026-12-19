@@ -10,6 +10,9 @@ import { getMouseOver, type MouseOver } from './raycast';
 import { SOLID_BLOCK, VoxelWorld, type BlockState } from './world';
 
 export interface TickInput extends MovementInput {
+  /** Preserve W + S for telemetry even when the movement axis cancels. */
+  forwardHeld?: boolean;
+  backHeld?: boolean;
   /** Press counts for replays or original monotonic timestamps from InputManager. */
   attackClicks?: number | readonly number[];
   useClicks?: number | readonly number[];

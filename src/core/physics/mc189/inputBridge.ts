@@ -73,6 +73,7 @@ export function createInputBridge(manager: InputSource, getState: SettingsSource
       const axis = (plus: KeybindAction, minus: KeybindAction) =>
         (Number(down(plus)) - Number(down(minus))) * MOVEMENT.inputBaseAxis;
       const input = {
+        forwardHeld: down('moveForward'), backHeld: down('moveBack'),
         moveForward: axis('moveForward', 'moveBack'), moveStrafe: axis('moveLeft', 'moveRight'),
         jump: down('jump'), sneak: down('sneak'), sprint: down('sprint'),
         attackHeld: down('attack'), useHeld: down('useItem'),
