@@ -8,8 +8,8 @@ export const quickbuyDrillModule: ModuleContract = {
     'BedWars-Itemshop-Sequenzen für schnelle Einkaufs-Kombos per Maus & Hotbar-Hotkeys.',
   category: 'shop',
   phase: 1,
-  status: 'planned',
-  version: '0.1.0-stub',
+  status: 'ready',
+  version: '1.0.0',
   plannedFeatures: [
     'Konfigurierbares BedWars-Quickbuy-Raster (7×3 Slots) mit typischen Items',
     'Zeitmessung kompletter Einkaufssequenzen (z. B. Blöcke + Werkzeuge + TNT)',
