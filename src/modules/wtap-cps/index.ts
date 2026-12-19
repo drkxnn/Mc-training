@@ -8,8 +8,8 @@ export const wtapCpsModule: ModuleContract = {
     'Sprint-Reset-Timing (W-Tap) kombiniert mit Klickfrequenz- und Stabilitätsmessung.',
   category: 'combat',
   phase: 1,
-  status: 'planned',
-  version: '0.1.0-stub',
+  status: 'ready',
+  version: '1.0.0',
   plannedFeatures: [
     'Live-CPS-Messung (1s-Gleitfenster, Peak-CPS, Ø-CPS, Klick-Intervall-Stabilität)',
     'W-Tap-Timing synchron zum 1.8.9-Hit-Cooldown (500 ms)',
