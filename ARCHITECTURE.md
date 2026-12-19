@@ -60,7 +60,7 @@ Diese Web-App ist ein lokales Trainingswerkzeug für mechanische Minecraft-1.8.9
     │   ├── bridge-rhythm/        # Stub (status: 'planned')
     │   ├── wtap-cps/             # Stub (status: 'planned')
     │   ├── quickbuy-drill/       # Stub (status: 'planned')
-    │   └── aim-tracking/         # Stub (status: 'planned', Phase 2)
+    │   └── aim-tracking/         # 3D-Tracking mit mc189 und gemeinsamem Renderer
     ├── ui/
     │   ├── Shell.tsx             # Schlichte Navigation (Links: Seiten/Module, Rechts: Inhalt)
     │   └── DiagnosticsView.tsx   # Live-Test für Input-Engine, Keybinds & Audio
@@ -116,6 +116,14 @@ Definiert alle gemeinsamen Schnittstellen:
 3. Verbinde `View.tsx` nur als dünne UI-Schicht mit der Engine-Instanz und speichere abgeschlossene Sessions über `useAppStore.getState().recordSession(result)`.
 4. Registriere das Modul in `src/core/registry/moduleRegistry.ts` mit einem vollständigen `ModuleContract`.
 5. Setze `status` von `'planned'` auf `'beta'` oder `'ready'`.
+
+## Gemeinsamer 3D-Renderer (`src/core/render/mc189Renderer.ts`)
+
+`new Mc189Renderer(canvas, options)` verwaltet WebGL, Größenänderungen und Pointer Lock. Ein Canvas-Klick oder `renderer.pointerLock.request()` startet die Sperre. Das Modul startet und pausiert seinen Frame-Loop über `onLockChange(locked)`. Escape, Fokusverlust und `pointerLock.release()` geben die Maus frei. Fehler meldet `onLockError`.
+
+Pro Frame folgen `sim.advance(deltaMs)`, `bridge.applyLook(sim)` und `renderer.render(sim, settings.fov)`. Der Rückgabewert ist das interpolierte `MouseOver` für HUD und Tracking. Angriffe verwenden das Tick-Ziel der Simulation. `aim-tracking` misst den Abstand zur physischen Hitbox und speichert über `recordSession()`.
+
+Der erste Frame und ein Weltwechsel rufen `syncWorld(world)` auf. Danach aktualisieren `VoxelWorld.setBlock` und `removeBlock` über ein Abonnement nur betroffene Mesh-Daten. `addBlockMesh(pos, block)` und `removeBlockMesh(pos)` ändern nur die Darstellung. `blockColor(pos, block)` ordnet z. B. Start, Ziel und gesetzten Blöcken eigene Farben zu. `showHitboxes` und `showExpanded` steuern beide Konturen. Beim Unmount den Loop stoppen, dann Bridge und Renderer mit `dispose()` freigeben. Tests laufen mit `npm run test:aim`.
 
 ## MC 1.8.9 Physics Engine (src/core/physics/mc189/)
 

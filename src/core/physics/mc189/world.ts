@@ -22,8 +22,23 @@ function checkCell(x: number, y: number, z: number) {
   if (![x, y, z].every(Number.isSafeInteger)) throw new RangeError('Expected integer block position');
 }
 
+type BlockListener = (pos: Vec3, block: BlockState | undefined) => void;
+
 export class VoxelWorld {
   private readonly blocks = new Map<string, BlockState>();
+  private readonly listeners = new Set<BlockListener>();
+
+  forEachBlock(visit: (pos: Vec3, block: BlockState) => void) {
+    for (const [key, block] of this.blocks) {
+      const [x, y, z] = key.split(',').map(Number);
+      visit({ x, y, z }, block);
+    }
+  }
+
+  subscribe(listener: BlockListener) {
+    this.listeners.add(listener);
+    return () => { this.listeners.delete(listener); };
+  }
 
   getBlock(x: number, y: number, z: number) {
     return this.blocks.get(x + ',' + y + ',' + z);
@@ -32,12 +47,15 @@ export class VoxelWorld {
   setBlock(x: number, y: number, z: number, block: BlockState = SOLID_BLOCK) {
     checkCell(x, y, z);
     this.blocks.set(x + ',' + y + ',' + z, block);
+    for (const listener of this.listeners) listener({ x, y, z }, block);
     return this;
   }
 
   removeBlock(x: number, y: number, z: number) {
     checkCell(x, y, z);
-    return this.blocks.delete(x + ',' + y + ',' + z);
+    if (!this.blocks.delete(x + ',' + y + ',' + z)) return false;
+    for (const listener of this.listeners) listener({ x, y, z }, undefined);
+    return true;
   }
 
   /** Inclusive integer endpoints. */

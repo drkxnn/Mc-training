@@ -544,7 +544,10 @@ test('Escape, blur and lock loss flush presses, held inputs and unapplied mouse 
     doc.dispatchEvent(new Event('pointerlockchange'));
   };
   const sim = new Mc189Simulation();
-  lock(canvas);
+  doc.pointerLockElement = canvas;
+  press('Mouse0', 0);
+  doc.dispatchEvent(new Event('pointerlockchange'));
+  assert.deepEqual(bridge.readInput().attackClicks, [0]);
   for (const reset of [
     () => press('Escape'), () => doc.defaultView.dispatchEvent(new Event('blur')),
     () => { lock(null); press('Mouse0'); lock(canvas); },

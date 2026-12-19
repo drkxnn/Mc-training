@@ -28,7 +28,10 @@ export function createInputBridge(manager: InputSource, getState: SettingsSource
   const unsubscribe = manager.subscribe(event => {
     if (event.repeat) return;
     if (event.code === 'Escape' && event.kind === 'down') return reset();
-    if (!active()) return;
+    if (!active()) {
+      if (event.kind === 'down') suppressed.add(event.code);
+      return;
+    }
     suppressed.delete(event.code);
     if (event.kind === 'up') return;
     const { keybinds } = getState();
@@ -45,8 +48,14 @@ export function createInputBridge(manager: InputSource, getState: SettingsSource
   function move(event: MouseEvent) {
     pointerDelta(event.movementX, event.movementY);
   }
+  // pointerLockElement changes before the async event. Presses made after
+  // acquisition already belong to this run and must survive the notification.
+  function lockChanged() {
+    if (!active()) reset();
+  }
+  if (canvas) reset();
   doc?.addEventListener('mousemove', move);
-  doc?.addEventListener('pointerlockchange', reset);
+  doc?.addEventListener('pointerlockchange', lockChanged);
   doc?.defaultView?.addEventListener('blur', reset);
 
   return {
@@ -78,7 +87,7 @@ export function createInputBridge(manager: InputSource, getState: SettingsSource
       disposed = true;
       unsubscribe();
       doc?.removeEventListener('mousemove', move);
-      doc?.removeEventListener('pointerlockchange', reset);
+      doc?.removeEventListener('pointerlockchange', lockChanged);
       doc?.defaultView?.removeEventListener('blur', reset);
       reset();
     },

@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "test:physics": "tsx --test src/core/physics/mc189/__tests__/parity.test.ts",
+    "test:aim": "tsx --test src/core/render/__tests__/renderer.test.ts src/modules/aim-tracking/__tests__/arena.test.ts",
     "typecheck": "tsc -b --noEmit",
     "build": "tsc -b && vite build",
     "preview": "vite preview"

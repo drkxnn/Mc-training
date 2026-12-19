@@ -104,6 +104,8 @@ export function AimTrackingView({ module }: ModuleViewProps) {
     engineRef.current = new AimTrackingEngine();
   }
 
+  const [showHitboxes, setShowHitboxes] = useState(true);
+  const [showExpanded, setShowExpanded] = useState(false);
   const [snapshot, setSnapshot] = useState<AimTrackingSnapshot>(() =>
     engineRef.current!.getSnapshot(),
   );
@@ -134,11 +136,9 @@ export function AimTrackingView({ module }: ModuleViewProps) {
     .map(formatInputCode)
     .join(' / ');
 
-  const handleCanvasClick = () => {
-    if (phase === 'paused') {
-      engine.resume();
-    }
-  };
+  useEffect(() => {
+    engine.setHitboxes(showHitboxes, showExpanded);
+  }, [engine, showHitboxes, showExpanded]);
 
   return (
     <section className="space-y-4">
@@ -219,6 +219,17 @@ export function AimTrackingView({ module }: ModuleViewProps) {
               Auto-Sprint beim Vorwärtslaufen (5.6 statt 4.3 Blöcke/s)
             </label>
 
+            <div className="flex flex-wrap gap-3 text-sm">
+              <label>
+                <input type="checkbox" checked={showHitboxes}
+                  onChange={event => setShowHitboxes(event.target.checked)} /> Hitbox
+              </label>
+              <label>
+                <input type="checkbox" checked={showExpanded}
+                  onChange={event => setShowExpanded(event.target.checked)} /> Zielbereich (+0,1 Block)
+              </label>
+            </div>
+
             <button
               type="button"
               onClick={resetConfig}
@@ -293,7 +304,6 @@ export function AimTrackingView({ module }: ModuleViewProps) {
       >
         <canvas
           ref={canvasRef}
-          onClick={handleCanvasClick}
           className={`block h-full w-full ${phase === 'running' ? 'cursor-none' : 'cursor-pointer'}`}
         />
 
@@ -315,8 +325,8 @@ export function AimTrackingView({ module }: ModuleViewProps) {
 
         {/* HUD */}
         {isActive && (
-          <div className="pointer-events-none absolute inset-x-0 top-0 flex flex-wrap items-start justify-between gap-2 bg-gradient-to-b from-black/60 to-transparent p-2 text-white">
-            <div className="space-y-0.5 font-mono text-xs">
+          <div className="pointer-events-none absolute inset-x-0 top-0 flex flex-wrap items-start justify-between gap-2 p-2 text-white">
+            <div className="space-y-0.5 bg-black/65 px-2 py-1 font-mono text-xs">
               <div className="text-base font-bold">{formatSec(snapshot.remainingMs)}</div>
               <div>Aim {pct(snapshot.liveTimeOnTargetPercent)}</div>
               <div>Spacing {pct(snapshot.liveSpacingPercent)}</div>
@@ -330,26 +340,28 @@ export function AimTrackingView({ module }: ModuleViewProps) {
                 </div>
               )}
             </div>
-            <DistanceBar distance={snapshot.distanceBlocks} inZone={snapshot.inOptimalSpacing} />
+            <div className="bg-black/65 px-2 py-1">
+              <DistanceBar distance={snapshot.distanceBlocks} inZone={snapshot.inOptimalSpacing} />
+            </div>
           </div>
         )}
 
         {/* Idle / pending overlay */}
         {(phase === 'idle' || phase === 'finished') && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-white/70">
+          <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-end gap-1 pb-3">
             <button
               type="button"
               onClick={() => engine.start()}
-              className="border border-neutral-900 bg-neutral-900 px-5 py-2 text-sm font-semibold text-white hover:bg-neutral-700"
+              className="pointer-events-auto border border-neutral-900 bg-neutral-900 px-5 py-2 text-sm font-semibold text-white hover:bg-neutral-700"
             >
               {phase === 'finished' ? 'Neuer Run (Pointer Lock)' : 'Start (Pointer Lock)'}
             </button>
-            <p className="text-xs text-neutral-700">
+            <p className="bg-white/90 px-2 text-xs text-neutral-700">
               {PROFILES.find((p) => p.value === config.strafeProfile)?.label} · {config.durationSec}s
               · Sens {settings.mcSensitivity} % · FOV {settings.fov}°
             </p>
             {snapshot.pointerLockError && (
-              <p className="max-w-md text-center text-xs text-red-700">
+              <p className="max-w-md bg-white px-2 text-center text-xs text-red-700">
                 {snapshot.pointerLockError}
               </p>
             )}
@@ -358,13 +370,13 @@ export function AimTrackingView({ module }: ModuleViewProps) {
 
         {/* Pause overlay */}
         {phase === 'paused' && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/55 text-white">
+          <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/55 text-white">
             <div className="text-sm font-semibold uppercase tracking-wide">Pausiert</div>
             <div className="font-mono text-xs">
               Restzeit {formatSec(snapshot.remainingMs)} · Aim{' '}
               {pct(snapshot.liveTimeOnTargetPercent)} · Spacing {pct(snapshot.liveSpacingPercent)}
             </div>
-            <div className="flex gap-2">
+            <div className="pointer-events-auto flex gap-2">
               <button
                 type="button"
                 onClick={() => engine.resume()}
@@ -412,7 +424,7 @@ export function AimTrackingView({ module }: ModuleViewProps) {
             <MetricCard
               label="Time on Target"
               value={pct(summary.timeOnTargetPercent)}
-              sub="Crosshair auf 0.6×1.8×0.6-Hitbox"
+              sub="Zielbereich im Fadenkreuz und in Reichweite"
             />
             <MetricCard
               label="Spacing-Quote"

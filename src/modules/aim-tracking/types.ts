@@ -6,29 +6,11 @@ export type AimRunDurationSec = 20 | 30 | 60;
 
 export type AimTrackingPhase = 'idle' | 'running' | 'paused' | 'finished';
 
-export interface Vec3 {
-  x: number;
-  y: number;
-  z: number;
-}
-
 export interface AimTrackingConfig {
   strafeProfile: StrafeProfile;
   durationSec: AimRunDurationSec;
   clickTracking: boolean;
   autoSprint: boolean;
-}
-
-export interface SceneFrameState {
-  playerPos: Vec3;
-  eyeHeight: number;
-  yawRad: number;
-  pitchRad: number;
-  fov: number;
-  dummyPos: Vec3;
-  onTarget: boolean;
-  inOptimalSpacing: boolean;
-  hitFlashActive: boolean;
 }
 
 export interface AimTrackingSummary {
