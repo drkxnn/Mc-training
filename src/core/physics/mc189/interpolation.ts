@@ -20,7 +20,8 @@ export function getInterpolatedEntity(e: LivingEntityState, partialTicks: number
   const lerp = (a: number, b: number) => t === 1 ? b : a + (b - a) * t;
   return {
     x: lerp(e.prevPosX, e.posX), y: lerp(e.prevPosY, e.posY), z: lerp(e.prevPosZ, e.posZ),
-    yaw: lerpFloat(e.prevYaw, e.yaw, t), pitch: lerpFloat(e.prevPitch, e.pitch, t),
+    yaw: t === 1 ? f(e.yaw) : lerpFloat(e.prevYaw, e.yaw, t),
+    pitch: t === 1 ? f(e.pitch) : lerpFloat(e.prevPitch, e.pitch, t),
     eyeHeight: e.eyeHeight,
     fovModifier: lerpFloat(e.prevFovModifier, e.fovModifier, t),
   };

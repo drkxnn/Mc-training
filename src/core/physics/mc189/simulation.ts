@@ -63,6 +63,7 @@ export class Mc189Simulation {
   renderPartialTicks = 0;
   leftClickCounter = 0;
   rightClickDelayTimer = 0;
+  private breakingBlock = false;
   target: MouseOver = { type: 'MISS' };
   private readonly random: () => number;
   private readonly listeners = new Set<(event: PhysicsEvent) => void>();
@@ -127,6 +128,7 @@ export class Mc189Simulation {
     }
     const hit = this.target;
     if (hit.type !== 'ENTITY') {
+      if (hit.type === 'BLOCK' && !this.creative) this.breakingBlock = true;
       if (hit.type === 'MISS' && !this.creative) this.leftClickCounter = this.profile.missPenaltyTicks;
       this.emit({ type: 'attackMiss', reason: hit.type }, time);
       return;
@@ -141,7 +143,7 @@ export class Mc189Simulation {
   }
 
   private use(input: TickInput, time?: number) {
-    if (input.breakingBlock || (input.attackHeld && this.target.type === 'BLOCK')) return;
+    if (input.breakingBlock ?? this.breakingBlock) return;
     this.rightClickDelayTimer = PLACEMENT.rightClickDelayTicks;
     if (input.heldItem === 'sword') {
       this.player.isUsingItem = this.player.isBlocking = true;
@@ -172,7 +174,11 @@ export class Mc189Simulation {
         }
       }
     }
+    // handleBlockBreaking runs AFTER both press queues. Held LMB alone
+    // must not suppress a use while the miss penalty prevents mining.
     if (!input.attackHeld) this.leftClickCounter = 0;
+    this.breakingBlock = !this.creative && !!input.attackHeld && !p.isUsingItem
+      && this.leftClickCounter === 0 && this.target.type === 'BLOCK';
   }
 
   private move(entity: LivingEntityState, input: MovementInput) {

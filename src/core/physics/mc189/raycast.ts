@@ -1,6 +1,7 @@
 import { distanceSquared, type Intercept, type Vec3 } from './aabb';
 import { COMBAT, PLACEMENT, VANILLA_189_PROFILE, type ServerPhysicsProfile } from './constants';
 import type { LivingEntityState } from './entities';
+import { getInterpolatedEntity } from './interpolation';
 import { cos, DEG_TO_RAD, floorDouble, sin } from './math';
 import type { VoxelWorld } from './world';
 
@@ -80,18 +81,23 @@ export function traceSegment(world: VoxelWorld, origin: Vec3, end: Vec3): BlockH
   }
 }
 
-export function rayTraceBlocks(world: VoxelWorld, viewer: LivingEntityState, creative = false) {
-  const origin = eyePosition(viewer);
-  return traceSegment(world, origin, endPoint(origin, getRotationVector(viewer.yaw, viewer.pitch),
-    getBlockReachDistance(creative)));
+function viewRay(viewer: LivingEntityState, partialTicks: number) {
+  const view = getInterpolatedEntity(viewer, partialTicks);
+  const origin = { x: view.x, y: view.y + view.eyeHeight, z: view.z };
+  return { origin, look: getRotationVector(view.yaw, view.pitch) };
 }
 
+export function rayTraceBlocks(world: VoxelWorld, viewer: LivingEntityState, creative = false, partialTicks = 1) {
+  const { origin, look } = viewRay(viewer, partialTicks);
+  return traceSegment(world, origin, endPoint(origin, look, getBlockReachDistance(creative)));
+}
+
+/** Tick targeting uses current state. Render queries sample the displayed poses without moving any entity. */
 export function getMouseOver(
   world: VoxelWorld, viewer: LivingEntityState, entities: readonly LivingEntityState[],
-  creative = false, profile: ServerPhysicsProfile = VANILLA_189_PROFILE,
+  creative = false, profile: ServerPhysicsProfile = VANILLA_189_PROFILE, partialTicks = 1,
 ): MouseOver {
-  const origin = eyePosition(viewer);
-  const look = getRotationVector(viewer.yaw, viewer.pitch);
+  const { origin, look } = viewRay(viewer, partialTicks);
   const blockReach = getBlockReachDistance(creative);
   const block = traceSegment(world, origin, endPoint(origin, look, blockReach));
   const reach = creative ? COMBAT.entityReachCreative : profile.entityReachSurvival;
@@ -100,7 +106,12 @@ export function getMouseOver(
   let limit = block?.distance ?? Infinity;
   for (const entity of entities) {
     if (entity === viewer) continue;
-    const bounds = entity.boundingBox.expand(COMBAT.entityHitboxExpansion);
+    let bounds = entity.boundingBox;
+    if (partialTicks !== 1) {
+      const { x, y, z } = getInterpolatedEntity(entity, partialTicks);
+      bounds = bounds.offset(x - entity.posX, y - entity.posY, z - entity.posZ);
+    }
+    bounds = bounds.expand(COMBAT.entityHitboxExpansion);
     const hit = bounds.contains(origin) ? { distance: 0, hitVec: origin } : bounds.calculateIntercept(origin, end);
     if (hit && hit.distance < limit) {
       limit = hit.distance;

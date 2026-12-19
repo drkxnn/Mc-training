@@ -464,3 +464,108 @@ test('input bridge samples live bindings, preserves between-tick clicks and appl
   bridge.dispose();
   assert.equal(listener, undefined);
 });
+
+test('Java float table indexing truncates, then saturates at the int range', () => {
+  for (let i = 0; i < 65536; i++) {
+    assert.equal(SIN_TABLE[i], f(Math.sin(i * Math.PI * 2 / 65536)));
+  }
+  for (const angle of [-123.456, -0.003, 1.23456789, 180.1]) {
+    const index = f(f(angle) * f(10430.378));
+    assert.equal(sin(angle), SIN_TABLE[Math.trunc(index) & 65535]);
+    assert.equal(cos(angle), SIN_TABLE[Math.trunc(f(index + 16384)) & 65535]);
+  }
+  assert.equal(sin(300000), SIN_TABLE[65535]);
+  assert.equal(cos(-300000), SIN_TABLE[0]);
+});
+
+test('render rays sample eye and target between ticks, click rays use the full tick pose', () => {
+  const p = new LivingEntityState(0.5, 1, 0.5, true);
+  const target = new LivingEntityState(-0.5, 1, 3, true);
+  const world = createFlatArena(5).setBlock(0, 2, 4);
+  p.posX += 1;
+  target.posX += 3;
+  assert.equal(rayTraceBlocks(world, p, false, 0)?.face, 'NORTH');
+  assert.equal(getMouseOver(world, p, [target], false, undefined, 0.5).type, 'ENTITY');
+  assert.equal(getMouseOver(world, p, [target]).type, 'MISS');
+  assert.equal(p.posX, 1.5);
+  assert.equal(target.posX, 2.5);
+  p.prevPitch = 89;
+  p.pitch = f(0.000001);
+  assert.equal(getInterpolatedEntity(p, 1).pitch, p.pitch);
+});
+
+test('attack precedes use even on release and blocked attacks cannot start breaking', () => {
+  const player = new LivingEntityState(0.5, 1, 0.5, true);
+  const world = createFlatArena(5).setBlock(0, 2, 4);
+  const sim = new Mc189Simulation({ player, world });
+  sim.stepTick({ attackClicks: 1, useClicks: 1 });
+  assert.equal(sim.rightClickDelayTimer, 0);
+  world.removeBlock(0, 2, 4);
+  sim.stepTick({ attackClicks: 1, attackHeld: true });
+  world.setBlock(0, 2, 4);
+  sim.stepTick({ attackClicks: 1, attackHeld: true, useClicks: 1 });
+  assert.equal(sim.leftClickCounter, 9);
+  assert.equal(world.getBlock(0, 2, 3), SOLID_BLOCK);
+});
+
+test('invulnerable target still causes client sprint slowdown without consuming server sprint', () => {
+  const a = new LivingEntityState(0, 1, 0), b = new LivingEntityState(0, 1, 2);
+  a.motionX = -0.4;
+  a.motionZ = 0.7;
+  a.setSprinting(true);
+  a.serverSprintState = a.lastSprinting = true;
+  b.hurtResistantTime = 11;
+  b.lastDamage = 1;
+  assert.deepEqual(attackEntity(a, b, new VoxelWorld()), { type: 'attackMiss', reason: 'INVULNERABLE' });
+  assert.equal(a.motionX, -0.4 * 0.6);
+  assert.equal(a.motionZ, 0.7 * 0.6);
+  assert.ok(!a.isSprinting && a.serverSprintState && a.lastSprinting);
+  assert.equal(b.motionZ, 0);
+});
+
+test('Escape, blur and lock loss flush presses, held inputs and unapplied mouse counts', () => {
+  const doc = Object.assign(new EventTarget(), { defaultView: new EventTarget(), pointerLockElement: null as Element | null });
+  const canvas = { ownerDocument: doc } as unknown as Element;
+  const pressed = new Set<string>();
+  let listener: InputListener;
+  const keybinds = { moveForward: 'KeyW', attack: 'Mouse0', useItem: 'Mouse2' } as KeybindConfig;
+  const bridge = createInputBridge({
+    isCodePressed: code => pressed.has(code),
+    subscribe: fn => { listener = fn; return () => {}; },
+  }, () => ({ settings: { mcSensitivity: 100 }, keybinds }), canvas);
+  const press = (code: string, timestamp = 1) => {
+    pressed.add(code);
+    listener({ code, timestamp, action: null, device: code.startsWith('Mouse') ? 'mouse' : 'keyboard',
+      kind: 'down', repeat: false, deltaMs: null, epochMs: 0,
+      modifiers: { ctrl: false, alt: false, shift: false, meta: false } });
+  };
+  const lock = (element: Element | null) => {
+    doc.pointerLockElement = element;
+    doc.dispatchEvent(new Event('pointerlockchange'));
+  };
+  const sim = new Mc189Simulation();
+  lock(canvas);
+  for (const reset of [
+    () => press('Escape'), () => doc.defaultView.dispatchEvent(new Event('blur')),
+    () => { lock(null); press('Mouse0'); lock(canvas); },
+  ]) {
+    press('KeyW');
+    press('Mouse0');
+    press('Mouse2');
+    bridge.pointerDelta(40, 50);
+    reset();
+    bridge.applyLook(sim);
+    const input = bridge.readInput();
+    assert.equal(input.moveForward, 0);
+    assert.ok(!input.attackHeld && !input.useHeld);
+    assert.deepEqual(input.attackClicks, []);
+    assert.deepEqual(input.useClicks, []);
+    assert.equal(sim.player.pitch, 0);
+    press('Mouse0', 2);
+    press('Mouse0', 3);
+    assert.deepEqual(bridge.readInput().attackClicks, [2, 3]);
+    assert.deepEqual(bridge.readInput().attackClicks, []);
+  }
+  bridge.dispose();
+  assert.deepEqual(bridge.readInput(), {});
+});

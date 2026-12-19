@@ -9,17 +9,28 @@ type SettingsSource = () => { settings: Pick<AppSettings, 'mcSensitivity'>; keyb
 /** Inject inputManager and useAppStore.getState so importing the engine never loads React. */
 export function createInputBridge(manager: InputSource, getState: SettingsSource, canvas?: Element) {
   const doc = canvas?.ownerDocument;
-  const active = () => !canvas || doc?.pointerLockElement === canvas;
+  let disposed = false;
+  const active = () => !disposed && (!canvas || doc?.pointerLockElement === canvas);
+  const suppressed = new Set<string>();
   let attack: number[] = [], use: number[] = [];
   let dx = 0, dy = 0;
   function reset() {
     attack = [];
     use = [];
     dx = dy = 0;
+    // The global manager can still have keys down across Escape and a re-lock.
+    suppressed.clear();
+    for (const code of Object.values(getState().keybinds)) {
+      if (manager.isCodePressed(code)) suppressed.add(code);
+    }
   }
 
   const unsubscribe = manager.subscribe(event => {
-    if (!active() || event.repeat || event.kind === 'up') return;
+    if (event.repeat) return;
+    if (event.code === 'Escape' && event.kind === 'down') return reset();
+    if (!active()) return;
+    suppressed.delete(event.code);
+    if (event.kind === 'up') return;
     const { keybinds } = getState();
     if (event.code === keybinds.attack) attack.push(event.timestamp);
     if (event.code === keybinds.useItem) use.push(event.timestamp);
@@ -48,7 +59,8 @@ export function createInputBridge(manager: InputSource, getState: SettingsSource
     readInput(): TickInput {
       if (!active()) return {};
       const { keybinds } = getState();
-      const down = (key: KeybindAction) => manager.isCodePressed(keybinds[key]);
+      const down = (key: KeybindAction) =>
+        !suppressed.has(keybinds[key]) && manager.isCodePressed(keybinds[key]);
       const axis = (plus: KeybindAction, minus: KeybindAction) =>
         (Number(down(plus)) - Number(down(minus))) * MOVEMENT.inputBaseAxis;
       const input = {
@@ -62,6 +74,8 @@ export function createInputBridge(manager: InputSource, getState: SettingsSource
       return input;
     },
     dispose() {
+      if (disposed) return;
+      disposed = true;
       unsubscribe();
       doc?.removeEventListener('mousemove', move);
       doc?.removeEventListener('pointerlockchange', reset);

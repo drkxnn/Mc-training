@@ -6,13 +6,18 @@ for (let i = 0; i < SIN_TABLE.length; i++) {
   SIN_TABLE[i] = f(Math.sin(i * Math.PI * 2 / SIN_TABLE.length));
 }
 
+// Java's narrowing float -> int conversion saturates before masking.
+function tableIndex(value: number) {
+  return Math.trunc(clamp(value, -2147483648, 2147483647)) & TICK.sineTableMask;
+}
+
 export function sin(angle: number) {
-  return SIN_TABLE[Math.trunc(f(f(angle) * TICK.sineRadToIndex)) & TICK.sineTableMask];
+  return SIN_TABLE[tableIndex(f(f(angle) * TICK.sineRadToIndex))];
 }
 
 export function cos(angle: number) {
   const index = f(f(angle) * TICK.sineRadToIndex);
-  return SIN_TABLE[Math.trunc(f(index + TICK.cosinePhaseOffset)) & TICK.sineTableMask];
+  return SIN_TABLE[tableIndex(f(index + TICK.cosinePhaseOffset))];
 }
 
 export const floorDouble = Math.floor;
