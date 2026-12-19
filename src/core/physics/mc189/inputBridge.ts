@@ -1,0 +1,72 @@
+import type { InputManager } from '../../input/inputManager';
+import type { AppSettings, KeybindAction, KeybindConfig } from '../../types';
+import { MOVEMENT } from './constants';
+import type { Mc189Simulation, TickInput } from './simulation';
+
+type InputSource = Pick<InputManager, 'subscribe' | 'isCodePressed'>;
+type SettingsSource = () => { settings: Pick<AppSettings, 'mcSensitivity'>; keybinds: KeybindConfig };
+
+/** Inject inputManager and useAppStore.getState so importing the engine never loads React. */
+export function createInputBridge(manager: InputSource, getState: SettingsSource, canvas?: Element) {
+  const doc = canvas?.ownerDocument;
+  const active = () => !canvas || doc?.pointerLockElement === canvas;
+  let attack: number[] = [], use: number[] = [];
+  let dx = 0, dy = 0;
+  function reset() {
+    attack = [];
+    use = [];
+    dx = dy = 0;
+  }
+
+  const unsubscribe = manager.subscribe(event => {
+    if (!active() || event.repeat || event.kind === 'up') return;
+    const { keybinds } = getState();
+    if (event.code === keybinds.attack) attack.push(event.timestamp);
+    if (event.code === keybinds.useItem) use.push(event.timestamp);
+  });
+
+  function pointerDelta(movementX: number, movementY: number) {
+    if (!active()) return;
+    dx += movementX;
+    dy -= movementY; // browser +Y is down, LWJGL +Y is up
+  }
+
+  function move(event: MouseEvent) {
+    pointerDelta(event.movementX, event.movementY);
+  }
+  doc?.addEventListener('mousemove', move);
+  doc?.addEventListener('pointerlockchange', reset);
+  doc?.defaultView?.addEventListener('blur', reset);
+
+  return {
+    pointerDelta,
+    /** Called once after the tick loop, including frames without a physics tick. */
+    applyLook(sim: Mc189Simulation) {
+      if (active() && (dx || dy)) sim.look(dx, dy, getState().settings.mcSensitivity / 200);
+      dx = dy = 0;
+    },
+    readInput(): TickInput {
+      if (!active()) return {};
+      const { keybinds } = getState();
+      const down = (key: KeybindAction) => manager.isCodePressed(keybinds[key]);
+      const axis = (plus: KeybindAction, minus: KeybindAction) =>
+        (Number(down(plus)) - Number(down(minus))) * MOVEMENT.inputBaseAxis;
+      const input = {
+        moveForward: axis('moveForward', 'moveBack'), moveStrafe: axis('moveLeft', 'moveRight'),
+        jump: down('jump'), sneak: down('sneak'), sprint: down('sprint'),
+        attackHeld: down('attack'), useHeld: down('useItem'),
+        attackClicks: attack, useClicks: use,
+      };
+      attack = [];
+      use = [];
+      return input;
+    },
+    dispose() {
+      unsubscribe();
+      doc?.removeEventListener('mousemove', move);
+      doc?.removeEventListener('pointerlockchange', reset);
+      doc?.defaultView?.removeEventListener('blur', reset);
+      reset();
+    },
+  };
+}

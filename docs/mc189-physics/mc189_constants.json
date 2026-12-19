@@ -1,0 +1,606 @@
+{
+  "tick": {
+    "ticksPerSecond": {
+      "value": 20.0,
+      "javaType": "float",
+      "source": "net/minecraft/client/MinecraftClient.java :: MinecraftClient.ticker : L207",
+      "note": "ClientTickTracker wird mit 20.0F Ticks pro Sekunde (50 ms/Tick) initialisiert"
+    },
+    "tickSpeedDefault": {
+      "value": 1.0,
+      "javaType": "float",
+      "source": "net/minecraft/client/render/ClientTickTracker.java :: ClientTickTracker.speed : L14",
+      "note": "Standard-Zeitmultiplikator im ClientTickTracker"
+    },
+    "maxTicksPerFrame": {
+      "value": 10,
+      "javaType": "int",
+      "source": "net/minecraft/client/render/ClientTickTracker.java :: ClientTickTracker.tick : L56-L58",
+      "note": "Obere Schranke fuer ticksThisFrame pro Render-Frame"
+    },
+    "frameDeltaClampMin": {
+      "value": 0.0,
+      "javaType": "double",
+      "source": "net/minecraft/client/render/ClientTickTracker.java :: ClientTickTracker.tick : L52",
+      "note": "Untere Schranke fuer vergangene Frame-Zeit in Sekunden"
+    },
+    "frameDeltaClampMax": {
+      "value": 1.0,
+      "javaType": "double",
+      "source": "net/minecraft/client/render/ClientTickTracker.java :: ClientTickTracker.tick : L52",
+      "note": "Obere Schranke fuer vergangene Frame-Zeit in Sekunden"
+    },
+    "sineTableSize": {
+      "value": 65536,
+      "javaType": "int",
+      "source": "net/minecraft/util/math/MathHelper.java :: MathHelper.SINE_TABLE : L10, L404-L406",
+      "note": "Groesse der float[]-Sinustabelle (2^16 Eintraege)"
+    },
+    "sineTableMask": {
+      "value": 65535,
+      "javaType": "int",
+      "source": "net/minecraft/util/math/MathHelper.java :: MathHelper.sin : L17, MathHelper.cos : L21",
+      "note": "Bitmaske (0xFFFF) fuer Index-Wrapping in SINE_TABLE"
+    },
+    "sineRadToIndex": {
+      "value": 10430.378,
+      "javaType": "float",
+      "source": "net/minecraft/util/math/MathHelper.java :: MathHelper.sin : L17, MathHelper.cos : L21",
+      "note": "Skalierungsfaktor 65536 / (2 * PI) als 32-Bit-float"
+    },
+    "cosinePhaseOffset": {
+      "value": 16384.0,
+      "javaType": "float",
+      "source": "net/minecraft/util/math/MathHelper.java :: MathHelper.cos : L21",
+      "note": "Viertelperioden-Versatz (65536 / 4) fuer cos(f) in SINE_TABLE"
+    },
+    "wrapDegreesModulus": {
+      "value": 360.0,
+      "javaType": "float",
+      "source": "net/minecraft/util/math/MathHelper.java :: MathHelper.wrapDegrees : L157",
+      "note": "Winkel-Modulus in wrapDegrees(float)"
+    },
+    "wrapDegreesHalfRange": {
+      "value": 180.0,
+      "javaType": "float",
+      "source": "net/minecraft/util/math/MathHelper.java :: MathHelper.wrapDegrees : L158-L164",
+      "note": "Zielbereich [-180.0F, 180.0F) in wrapDegrees(float)"
+    }
+  },
+  "hitbox": {
+    "playerWidth": {
+      "value": 0.6,
+      "javaType": "float",
+      "source": "net/minecraft/entity/Entity.java :: Entity.<init> : L146, net/minecraft/entity/player/PlayerEntity.java :: PlayerEntity.afterSpawn : L414",
+      "note": "Spieler-Kollisionsbreite (X und Z), unveraendert beim Sneaken in 1.8.9"
+    },
+    "playerHalfWidth": {
+      "value": 0.3,
+      "javaType": "float",
+      "source": "net/minecraft/entity/Entity.java :: Entity.updatePosition : L234",
+      "note": "Berechnet als this.width / 2.0F in 32-Bit-float fuer AABB-Konstruktion"
+    },
+    "playerHeight": {
+      "value": 1.8,
+      "javaType": "float",
+      "source": "net/minecraft/entity/Entity.java :: Entity.<init> : L147, net/minecraft/entity/player/PlayerEntity.java :: PlayerEntity.afterSpawn : L414",
+      "note": "Spieler-Kollisionshoehe (Y), unveraendert beim Sneaken in 1.8.9"
+    },
+    "playerSleepingBounds": {
+      "value": 0.2,
+      "javaType": "float",
+      "source": "net/minecraft/entity/player/PlayerEntity.java :: PlayerEntity.attemptSleep : L1097",
+      "note": "Breite und Hoehe (0.2F x 0.2F) ausschliesslich im Schlafzustand"
+    },
+    "stepHeight": {
+      "value": 0.6,
+      "javaType": "float",
+      "source": "net/minecraft/entity/LivingEntity.java :: LivingEntity.<init> : L130",
+      "note": "Maximale Stufenhoehe fuer automatisches Hochsteigen in Entity.move"
+    },
+    "eyeHeightStanding": {
+      "value": 1.62,
+      "javaType": "float",
+      "source": "net/minecraft/entity/player/PlayerEntity.java :: PlayerEntity.getEyeHeight : L1629",
+      "note": "Augenhoehe im Stehen"
+    },
+    "eyeHeightSneakOffset": {
+      "value": -0.08,
+      "javaType": "float",
+      "source": "net/minecraft/entity/player/PlayerEntity.java :: PlayerEntity.getEyeHeight : L1634-L1636",
+      "note": "Subtraktion 0.08F beim Sneaken -> resultierende Augenhoehe 1.54F"
+    },
+    "eyeHeightSleeping": {
+      "value": 0.2,
+      "javaType": "float",
+      "source": "net/minecraft/entity/player/PlayerEntity.java :: PlayerEntity.getEyeHeight : L1630-L1632",
+      "note": "Augenhoehe beim Schlafen"
+    }
+  },
+  "camera": {
+    "defaultSensitivity": {
+      "value": 0.5,
+      "javaType": "float",
+      "source": "net/minecraft/client/option/GameOptions.java :: GameOptions.sensitivity : L69",
+      "note": "Standard-Maus-Sensitivity (entspricht 100% im Menue)"
+    },
+    "sensitivityScale": {
+      "value": 0.6,
+      "javaType": "float",
+      "source": "net/minecraft/client/render/GameRenderer.java :: GameRenderer.render : L861",
+      "note": "Multiplikator in f = sensitivity * 0.6F + 0.2F"
+    },
+    "sensitivityOffset": {
+      "value": 0.2,
+      "javaType": "float",
+      "source": "net/minecraft/client/render/GameRenderer.java :: GameRenderer.render : L861",
+      "note": "Offset in f = sensitivity * 0.6F + 0.2F"
+    },
+    "sensitivityCubicMultiplier": {
+      "value": 8.0,
+      "javaType": "float",
+      "source": "net/minecraft/client/render/GameRenderer.java :: GameRenderer.render : L862",
+      "note": "Kubischer Faktor in g = f * f * f * 8.0F"
+    },
+    "mouseDegreesPerUnit": {
+      "value": 0.15,
+      "javaType": "double",
+      "source": "net/minecraft/entity/Entity.java :: Entity.increaseTransforms : L243-L244",
+      "note": "Multiplikator auf h bzw. i*j in double vor Cast zu float"
+    },
+    "pitchClampMin": {
+      "value": -90.0,
+      "javaType": "float",
+      "source": "net/minecraft/entity/Entity.java :: Entity.increaseTransforms : L245",
+      "note": "Minimaler Pitch-Winkel (Blick senkrecht nach oben)"
+    },
+    "pitchClampMax": {
+      "value": 90.0,
+      "javaType": "float",
+      "source": "net/minecraft/entity/Entity.java :: Entity.increaseTransforms : L245",
+      "note": "Maximaler Pitch-Winkel (Blick senkrecht nach unten)"
+    },
+    "defaultFov": {
+      "value": 70.0,
+      "javaType": "float",
+      "source": "net/minecraft/client/option/GameOptions.java :: GameOptions.fov : L196, net/minecraft/client/render/GameRenderer.java :: GameRenderer.getFov : L448",
+      "note": "Standard-FOV in Grad (Option-Bereich 30.0F bis 110.0F, GameOptions.java : L1079)"
+    },
+    "fovFlyingMultiplier": {
+      "value": 1.1,
+      "javaType": "float",
+      "source": "net/minecraft/client/network/AbstractClientPlayerEntity.java :: AbstractClientPlayerEntity.getSpeed : L89-L91",
+      "note": "Zusaetzlicher FOV-Multiplikator im Flugmodus"
+    },
+    "fovBowMaxReduction": {
+      "value": 0.15,
+      "javaType": "float",
+      "source": "net/minecraft/client/network/AbstractClientPlayerEntity.java :: AbstractClientPlayerEntity.getSpeed : L108",
+      "note": "Maximale FOV-Verkleinerung beim vollen Bogenspannen (1.0F - g * 0.15F)"
+    },
+    "fovSmoothingFactor": {
+      "value": 0.5,
+      "javaType": "float",
+      "source": "net/minecraft/client/render/GameRenderer.java :: GameRenderer.updateMovementFovMultiplier : L433",
+      "note": "Exponentieller Glaettungsfaktor pro Tick fuer movementFovMultiplier"
+    },
+    "fovMultiplierMax": {
+      "value": 1.5,
+      "javaType": "float",
+      "source": "net/minecraft/client/render/GameRenderer.java :: GameRenderer.updateMovementFovMultiplier : L434-L436",
+      "note": "Obere Clamp-Grenze fuer movementFovMultiplier"
+    },
+    "fovMultiplierMin": {
+      "value": 0.1,
+      "javaType": "float",
+      "source": "net/minecraft/client/render/GameRenderer.java :: GameRenderer.updateMovementFovMultiplier : L438-L440",
+      "note": "Untere Clamp-Grenze fuer movementFovMultiplier"
+    },
+    "fovUnderwaterNumerator": {
+      "value": 60.0,
+      "javaType": "float",
+      "source": "net/minecraft/client/render/GameRenderer.java :: GameRenderer.getFov : L461",
+      "note": "Unterwasser-FOV-Skalierung f = f * 60.0F / 70.0F"
+    },
+    "fovUnderwaterDenominator": {
+      "value": 70.0,
+      "javaType": "float",
+      "source": "net/minecraft/client/render/GameRenderer.java :: GameRenderer.getFov : L461",
+      "note": "Nenner der Unterwasser-FOV-Skalierung f = f * 60.0F / 70.0F"
+    }
+  },
+  "movement": {
+    "inputBaseAxis": {
+      "value": 1.0,
+      "javaType": "float",
+      "source": "net/minecraft/client/input/KeyboardInput.java :: KeyboardInput.tick : L19-L33",
+      "note": "Basis-Schritt (+/-1.0F) fuer movementForward und movementSideways"
+    },
+    "sneakInputMultiplier": {
+      "value": 0.3,
+      "javaType": "double",
+      "source": "net/minecraft/client/input/KeyboardInput.java :: KeyboardInput.tick : L38-L39",
+      "note": "Multiplikator beim Sneaken in double mit anschliessendem Cast auf float"
+    },
+    "itemUseInputMultiplier": {
+      "value": 0.2,
+      "javaType": "float",
+      "source": "net/minecraft/entity/player/ClientPlayerEntity.java :: ClientPlayerEntity.tickMovement : L545-L548",
+      "note": "Multiplikator fuer movementSideways und movementForward bei isUsingItem() (inkl. Schwert-Blocken)"
+    },
+    "tickInputDamping": {
+      "value": 0.98,
+      "javaType": "float",
+      "source": "net/minecraft/entity/LivingEntity.java :: LivingEntity.tickMovement : L1441-L1442",
+      "note": "Multiplikator auf sidewaysSpeed und forwardSpeed unmittelbar vor travel(); ermoeglicht 45-Grad-Strafe-Bonus"
+    },
+    "sprintForwardThreshold": {
+      "value": 0.8,
+      "javaType": "float",
+      "source": "net/minecraft/entity/player/ClientPlayerEntity.java :: ClientPlayerEntity.tickMovement : L542-L543, L559, L572, L580",
+      "note": "Mindestwert von input.movementForward fuer Sprint-Start und -Erhalt"
+    },
+    "sprintDoubleTapWindowTicks": {
+      "value": 7,
+      "javaType": "int",
+      "source": "net/minecraft/entity/player/ClientPlayerEntity.java :: ClientPlayerEntity.tickMovement : L564-L565",
+      "note": "Zeitfenster in Ticks (field_1763 / sprintToggleTimer) fuer Double-Tap-W"
+    },
+    "sprintMaxDurationTicks": {
+      "value": 600,
+      "javaType": "int",
+      "source": "net/minecraft/entity/player/ClientPlayerEntity.java :: ClientPlayerEntity.setSprinting : L356, tickMovement : L494-L499",
+      "note": "Automatischer Sprint-Abbruch nach 600 Ticks (30 Sekunden)"
+    },
+    "sprintMinHungerExclusive": {
+      "value": 6.0,
+      "javaType": "float",
+      "source": "net/minecraft/entity/player/ClientPlayerEntity.java :: ClientPlayerEntity.tickMovement : L555",
+      "note": "Sprint erfordert foodLevel > 6.0F (oder abilities.allowFlying)"
+    },
+    "baseMovementSpeed": {
+      "value": 0.1,
+      "javaType": "float",
+      "source": "net/minecraft/entity/player/PlayerEntity.java :: PlayerEntity.initializeAttributes : L136",
+      "note": "Basiswert von GENERIC_MOVEMENT_SPEED (0.1F als float an setBaseValue(double) uebergeben)"
+    },
+    "abilitiesWalkSpeed": {
+      "value": 0.1,
+      "javaType": "float",
+      "source": "net/minecraft/entity/player/PlayerAbilities.java :: PlayerAbilities.walkSpeed : L14",
+      "note": "Standard-WalkSpeed in PlayerAbilities (Basis fuer Server-Sync und FOV-Ratio)"
+    },
+    "sprintSpeedModifierAmount": {
+      "value": 0.3,
+      "javaType": "float",
+      "source": "net/minecraft/entity/LivingEntity.java :: LivingEntity.SPRINTING_SPEED_MODIFIER : L57",
+      "note": "Sprint-Attribut-Modifier-Wert (0.3F an double-Parameter uebergeben)"
+    },
+    "sprintSpeedModifierOperation": {
+      "value": 2,
+      "javaType": "int",
+      "source": "net/minecraft/entity/LivingEntity.java :: LivingEntity.SPRINTING_SPEED_MODIFIER : L57, net/minecraft/entity/attribute/EntityAttributeInstanceImpl.java :: computeValue : L153-L155",
+      "note": "Attribut-Operation 2: multipliziert Gesamtwert mit (1.0 + amount)"
+    },
+    "airAccelerationBase": {
+      "value": 0.02,
+      "javaType": "float",
+      "source": "net/minecraft/entity/player/PlayerEntity.java :: PlayerEntity.field_4006 : L114, tickMovement : L451",
+      "note": "Basis-Luftbeschleunigung flyingSpeed (MCP jumpMovementFactor / speedInAir)"
+    },
+    "airAccelerationSprintRatio": {
+      "value": 0.3,
+      "javaType": "double",
+      "source": "net/minecraft/entity/player/PlayerEntity.java :: PlayerEntity.tickMovement : L452-L454",
+      "note": "Sprint-Luftbeschleunigung: (float)(0.02F + 0.02F * 0.3) = 0.026F (mit 1-Tick-Verzoegerung)"
+    },
+    "defaultBlockSlipperiness": {
+      "value": 0.6,
+      "javaType": "float",
+      "source": "net/minecraft/block/Block.java :: Block.slipperiness : L230",
+      "note": "Standard-Slipperiness fuer Stein, Wolle, Endstone, Holz usw."
+    },
+    "iceSlipperiness": {
+      "value": 0.98,
+      "javaType": "float",
+      "source": "net/minecraft/block/IceBlock.java :: IceBlock.<init> : L21, net/minecraft/block/PackedIceBlock.java :: PackedIceBlock.<init> : L10",
+      "note": "Slipperiness fuer Eis und Packeis"
+    },
+    "slimeSlipperiness": {
+      "value": 0.8,
+      "javaType": "float",
+      "source": "net/minecraft/block/SlimeBlock.java :: SlimeBlock.<init> : L17",
+      "note": "Slipperiness fuer Schleimbloecke"
+    },
+    "horizontalDragBase": {
+      "value": 0.91,
+      "javaType": "float",
+      "source": "net/minecraft/entity/LivingEntity.java :: LivingEntity.travel : L1120, L1126, L1138, L1144",
+      "note": "Luftreibung 0.91F; am Boden k = block.slipperiness * 0.91F"
+    },
+    "groundFrictionNumerator": {
+      "value": 0.16277136,
+      "javaType": "float",
+      "source": "net/minecraft/entity/LivingEntity.java :: LivingEntity.travel : L1129",
+      "note": "Zaehler in l = 0.16277136F / (k * k * k) fuer Bodenbeschleunigung"
+    },
+    "updateVelocityMinLengthSquared": {
+      "value": 0.0001,
+      "javaType": "float",
+      "source": "net/minecraft/entity/Entity.java :: Entity.updateVelocity : L841",
+      "note": "Schwelle 1.0E-4F: unterhalb erfolgt keine Richtungsbeschleunigung"
+    },
+    "gravityPerTick": {
+      "value": 0.08,
+      "javaType": "double",
+      "source": "net/minecraft/entity/LivingEntity.java :: LivingEntity.travel : L1175",
+      "note": "Vertikale Gravitationsbeschleunigung pro Tick (this.velocityY -= 0.08)"
+    },
+    "verticalDrag": {
+      "value": 0.98,
+      "javaType": "float",
+      "source": "net/minecraft/entity/LivingEntity.java :: LivingEntity.travel : L1178",
+      "note": "Vertikaler Luftwiderstand als 32-Bit-float 0.98F (verbreitert auf double: 0.9800000190734863)"
+    },
+    "jumpVelocity": {
+      "value": 0.42,
+      "javaType": "float",
+      "source": "net/minecraft/entity/LivingEntity.java :: LivingEntity.getJumpVelocity : L1090",
+      "note": "Vertikaler Sprungimpuls (0.42F als float in double velocityY geschrieben)"
+    },
+    "jumpBoostPerAmplifier": {
+      "value": 0.1,
+      "javaType": "float",
+      "source": "net/minecraft/entity/LivingEntity.java :: LivingEntity.jump : L1096",
+      "note": "Zusaetzlicher Sprungimpuls pro Jump-Boost-Stufe ((amplifier + 1) * 0.1F)"
+    },
+    "sprintJumpHorizontalBoost": {
+      "value": 0.2,
+      "javaType": "float",
+      "source": "net/minecraft/entity/LivingEntity.java :: LivingEntity.jump : L1099-L1103",
+      "note": "Horizontaler Zusatzimpuls beim Sprint-Jump in Blickrichtung (Yaw)"
+    },
+    "jumpCooldownTicks": {
+      "value": 10,
+      "javaType": "int",
+      "source": "net/minecraft/entity/LivingEntity.java :: LivingEntity.tickMovement : L1431-L1437",
+      "note": "jumpingCooldown beim Halten von Space (wird bei Loslassen sofort auf 0 gesetzt)"
+    },
+    "velocityCutoffThreshold": {
+      "value": 0.005,
+      "javaType": "double",
+      "source": "net/minecraft/entity/LivingEntity.java :: LivingEntity.tickMovement : L1400-L1410",
+      "note": "Velocity-Komponenten mit Math.abs(v) < 0.005 werden zu Tick-Beginn auf 0.0 gesetzt"
+    }
+  },
+  "sneakEdge": {
+    "stepSize": {
+      "value": 0.05,
+      "javaType": "double",
+      "source": "net/minecraft/entity/Entity.java :: Entity.move : L401",
+      "note": "Schrittweite j fuer X-, Z- und X+Z-Sneak-Edge-AABB-Reduktion"
+    },
+    "groundCheckYOffset": {
+      "value": -1.0,
+      "javaType": "double",
+      "source": "net/minecraft/entity/Entity.java :: Entity.move : L401, L411, L422",
+      "note": "Vertikaler AABB-Versatz fuer die Bodenpruefung an Blockkanten beim Sneaken"
+    }
+  },
+  "placement": {
+    "rightClickDelayTicks": {
+      "value": 4,
+      "javaType": "int",
+      "source": "net/minecraft/client/MinecraftClient.java :: MinecraftClient.doUse : L1199, tick : L1310-L1312, L1609",
+      "note": "blockPlaceDelay bei gehaltenem Rechtsklick (5 Bloecke/s); einzelne Klicks umgehen den Delay"
+    },
+    "blockReachSurvival": {
+      "value": 4.5,
+      "javaType": "float",
+      "source": "net/minecraft/client/network/ClientPlayerInteractionManager.java :: ClientPlayerInteractionManager.getReachDistance : L243",
+      "note": "Block-Reach-Distanz im Survival-/Adventure-Modus"
+    },
+    "blockReachCreative": {
+      "value": 5.0,
+      "javaType": "float",
+      "source": "net/minecraft/client/network/ClientPlayerInteractionManager.java :: ClientPlayerInteractionManager.getReachDistance : L243",
+      "note": "Block-Reach-Distanz im Creative-Modus"
+    },
+    "rayTraceMaxSteps": {
+      "value": 200,
+      "javaType": "int",
+      "source": "net/minecraft/world/World.java :: World.rayTrace : L638-L640",
+      "note": "Maximale Voxel-DDA-Schritte in World.rayTrace (while (o-- >= 0))"
+    },
+    "rayTraceNegativeZeroFix": {
+      "value": -0.0001,
+      "javaType": "double",
+      "source": "net/minecraft/world/World.java :: World.rayTrace : L697-L707",
+      "note": "Ersatzwert -1.0E-4 bei negativem Nullwert (-0.0) in DDA-Schrittberechnung"
+    },
+    "vec3dLerpMinDeltaSq": {
+      "value": 0.0000001,
+      "javaType": "float",
+      "source": "net/minecraft/util/math/Vec3d.java :: Vec3d.lerpForZ : L115",
+      "note": "Epsilon 1.0E-7F fuer Ebenen-Schnittpruefung in Block.rayTrace und Box.method_585"
+    }
+  },
+  "combat": {
+    "missPenaltyTicks": {
+      "value": 10,
+      "javaType": "int",
+      "source": "net/minecraft/client/MinecraftClient.java :: MinecraftClient.doAttack : L1174, L1190",
+      "note": "attackCooldown (leftClickCounter) bei MISS im Nicht-Creative-Modus; wird bei LMB-Release durch handleBlockBreaking(false) auf 0 gesetzt (L1150-L1152)"
+    },
+    "guiOpenAttackCooldown": {
+      "value": 10000,
+      "javaType": "int",
+      "source": "net/minecraft/client/MinecraftClient.java :: MinecraftClient.tick : L1342",
+      "note": "attackCooldown bei geoeffnetem Screen"
+    },
+    "entityHitboxExpansion": {
+      "value": 0.1,
+      "javaType": "float",
+      "source": "net/minecraft/entity/Entity.java :: Entity.getTargetingMargin : L1391, net/minecraft/client/render/GameRenderer.java :: GameRenderer.updateTargetedEntity : L382-L383",
+      "note": "Erweiterung der Entity-AABB in alle 6 Richtungen beim Ziel-Raycast (Spieler effektiv 0.8 x 2.0 x 0.8)"
+    },
+    "entityReachSurvival": {
+      "value": 3.0,
+      "javaType": "double",
+      "source": "net/minecraft/client/render/GameRenderer.java :: GameRenderer.updateTargetedEntity : L351, L408",
+      "note": "Maximale Entity-Angriffsdistanz (Augen -> expandierte AABB) im Survival-Modus"
+    },
+    "entityReachCreative": {
+      "value": 6.0,
+      "javaType": "double",
+      "source": "net/minecraft/client/render/GameRenderer.java :: GameRenderer.updateTargetedEntity : L347-L349",
+      "note": "Maximale Entity-Angriffsdistanz im Creative-Modus (hasExtendedReach)"
+    },
+    "serverMaxAttackDistSqVisible": {
+      "value": 36.0,
+      "javaType": "double",
+      "source": "net/minecraft/server/network/ServerPlayNetworkHandler.java :: ServerPlayNetworkHandler.onPlayerInteractEntity : L709, L714",
+      "note": "Serverseitige maximale quadratische Distanz (6.0^2) bei direkter Sichtlinie"
+    },
+    "serverMaxAttackDistSqObstructed": {
+      "value": 9.0,
+      "javaType": "double",
+      "source": "net/minecraft/server/network/ServerPlayNetworkHandler.java :: ServerPlayNetworkHandler.onPlayerInteractEntity : L710-L714",
+      "note": "Serverseitige maximale quadratische Distanz (3.0^2) ohne direkte Sichtlinie"
+    },
+    "maxHurtResistantTime": {
+      "value": 20,
+      "javaType": "int",
+      "source": "net/minecraft/entity/LivingEntity.java :: LivingEntity.defaultMaxHealth : L75, damage : L645",
+      "note": "Startwert von timeUntilRegen nach vollem Treffer"
+    },
+    "invulnerabilityThresholdDivisor": {
+      "value": 2.0,
+      "javaType": "float",
+      "source": "net/minecraft/entity/LivingEntity.java :: LivingEntity.damage : L635",
+      "note": "Unverwundbarkeit aktiv solange timeUntilRegen > defaultMaxHealth / 2.0F (10 Ticks = 500 ms)"
+    },
+    "hurtAnimationTicks": {
+      "value": 10,
+      "javaType": "int",
+      "source": "net/minecraft/entity/LivingEntity.java :: LivingEntity.damage : L647",
+      "note": "hurtTime und maxHurtTime bei vollem Treffer"
+    },
+    "knockbackMinDistSq": {
+      "value": 0.0001,
+      "javaType": "double",
+      "source": "net/minecraft/entity/LivingEntity.java :: LivingEntity.damage : L679",
+      "note": "Schwelle 1.0E-4 fuer Fallback-Zufallsrichtung bei identischer XZ-Position"
+    },
+    "knockbackVelocityHalvingDivisor": {
+      "value": 2.0,
+      "javaType": "double",
+      "source": "net/minecraft/entity/LivingEntity.java :: LivingEntity.method_6109 : L764-L766",
+      "note": "Bestehende velocityX/Y/Z wird vor Impulsaddition durch 2.0 geteilt"
+    },
+    "knockbackBaseStrength": {
+      "value": 0.4,
+      "javaType": "float",
+      "source": "net/minecraft/entity/LivingEntity.java :: LivingEntity.method_6109 : L763, L767-L769",
+      "note": "Standard-Knockback-Impuls horizontal und vertikal"
+    },
+    "knockbackVerticalCap": {
+      "value": 0.4,
+      "javaType": "float",
+      "source": "net/minecraft/entity/LivingEntity.java :: LivingEntity.method_6109 : L770-L772",
+      "note": "Maximaler velocityY-Wert nach Standard-Knockback (vor Sprint-Bonus)"
+    },
+    "sprintKnockbackHorizontalPerLevel": {
+      "value": 0.5,
+      "javaType": "float",
+      "source": "net/minecraft/entity/player/PlayerEntity.java :: PlayerEntity.attack : L969",
+      "note": "Zusaetzlicher horizontaler KB-Impuls pro Level i (Sprint = +1, plus Knockback-Verzauberung) in Angreifer-Yaw-Richtung"
+    },
+    "sprintKnockbackVerticalBonus": {
+      "value": 0.1,
+      "javaType": "double",
+      "source": "net/minecraft/entity/player/PlayerEntity.java :: PlayerEntity.attack : L969",
+      "note": "Zusaetzlicher vertikaler KB-Impuls bei i > 0 (addiert nach 0.4F-Cap)"
+    },
+    "attackerHitSlowdownFactor": {
+      "value": 0.6,
+      "javaType": "double",
+      "source": "net/minecraft/entity/player/PlayerEntity.java :: PlayerEntity.attack : L970-L971",
+      "note": "Multiplikator auf velocityX und velocityZ des Angreifers bei bl3 && i > 0"
+    },
+    "basePlayerAttackDamage": {
+      "value": 1.0,
+      "javaType": "double",
+      "source": "net/minecraft/entity/player/PlayerEntity.java :: PlayerEntity.initializeAttributes : L135",
+      "note": "Basis-Angriffsschaden der leeren Hand"
+    },
+    "criticalHitMultiplier": {
+      "value": 1.5,
+      "javaType": "float",
+      "source": "net/minecraft/entity/player/PlayerEntity.java :: PlayerEntity.attack : L951-L953",
+      "note": "Schadensmultiplikator bei Crit (wird vor Verzauberungsbonus g angewendet)"
+    },
+    "swordBlockDamageOffset": {
+      "value": 1.0,
+      "javaType": "float",
+      "source": "net/minecraft/entity/player/PlayerEntity.java :: PlayerEntity.applyDamage : L832-L834",
+      "note": "Offset in damage = (1.0F + damage) * 0.5F beim Schwert-Blocken"
+    },
+    "swordBlockDamageMultiplier": {
+      "value": 0.5,
+      "javaType": "float",
+      "source": "net/minecraft/entity/player/PlayerEntity.java :: PlayerEntity.applyDamage : L832-L834",
+      "note": "Halbierung in damage = (1.0F + damage) * 0.5F beim Schwert-Blocken"
+    },
+    "swordBlockMaxUseTicks": {
+      "value": 72000,
+      "javaType": "int",
+      "source": "net/minecraft/item/SwordItem.java :: SwordItem.getMaxUseTime : L78",
+      "note": "Maximale Block-Dauer fuer Schwerter (UseAction.BLOCK)"
+    }
+  },
+  "wTap": {
+    "sprintBonusLevel": {
+      "value": 1,
+      "javaType": "int",
+      "source": "net/minecraft/entity/player/PlayerEntity.java :: PlayerEntity.attack : L939-L941",
+      "note": "isSprinting() inkrementiert Knockback-Level i um 1; serverseitig ausgewertet"
+    },
+    "resetForwardThreshold": {
+      "value": 0.8,
+      "javaType": "float",
+      "source": "net/minecraft/entity/player/ClientPlayerEntity.java :: ClientPlayerEntity.tickMovement : L542, L580",
+      "note": "movementForward muss fuer mindestens 1 Tick < 0.8F fallen, damit isSprinting=false bleibt und STOP_SPRINTING gesendet wird"
+    },
+    "minSprintStopTicks": {
+      "value": 1,
+      "javaType": "int",
+      "source": "net/minecraft/entity/player/ClientPlayerEntity.java :: ClientPlayerEntity.sendMovementPackets : L126-L135",
+      "note": "Mindestens 1 Tick mit isSprinting()==false noetig, um lastSprinting auf false zu schalten und STOP_SPRINTING zu senden"
+    },
+    "minSprintRestartTicksBeforeNextHit": {
+      "value": 1,
+      "javaType": "int",
+      "source": "net/minecraft/entity/player/ClientPlayerEntity.java :: ClientPlayerEntity.sendMovementPackets : L126-L135, net/minecraft/server/network/ServerPlayNetworkHandler.java :: onClientCommand : L676-L678",
+      "note": "Mindestens 1 Tick vor dem naechsten Hit wieder isSprinting()==true, damit START_SPRINTING den Server-Sprint-Zustand erneut aktiviert"
+    },
+    "invulnerabilityWindowTicks": {
+      "value": 10,
+      "javaType": "int",
+      "source": "net/minecraft/entity/LivingEntity.java :: LivingEntity.damage : L635, L645",
+      "note": "Verfuegbares Zeitfenster (500 ms) zwischen Hit 1 und Hit 2 fuer den Sprint-Reset"
+    },
+    "positionPacketMinDistSq": {
+      "value": 0.0009,
+      "javaType": "double",
+      "source": "net/minecraft/entity/player/ClientPlayerEntity.java :: ClientPlayerEntity.sendMovementPackets : L154",
+      "note": "Schwelle 9.0E-4 (0.03^2) fuer Positions-Update-Paket in sendMovementPackets"
+    },
+    "positionPacketKeepAliveTicks": {
+      "value": 20,
+      "javaType": "int",
+      "source": "net/minecraft/entity/player/ClientPlayerEntity.java :: ClientPlayerEntity.sendMovementPackets : L154",
+      "note": "Erzwingt alle 20 Ticks ein Positions-Paket auch ohne Bewegung"
+    }
+  }
+}

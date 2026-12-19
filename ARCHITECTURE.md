@@ -116,3 +116,44 @@ Definiert alle gemeinsamen Schnittstellen:
 3. Verbinde `View.tsx` nur als dünne UI-Schicht mit der Engine-Instanz und speichere abgeschlossene Sessions über `useAppStore.getState().recordSession(result)`.
 4. Registriere das Modul in `src/core/registry/moduleRegistry.ts` mit einem vollständigen `ModuleContract`.
 5. Setze `status` von `'planned'` auf `'beta'` oder `'ready'`.
+
+## MC 1.8.9 Physics Engine (src/core/physics/mc189/)
+
+Die Simulation verwendet die [Spezifikation](docs/mc189-physics/MC189_PHYSICS_SPEC.md) und liest die [Konstanten](docs/mc189-physics/mc189_constants.json) direkt ein. Spieler und Dummies durchlaufen dieselbe Bewegung. `stepTick(input)` simuliert genau 50 ms. `advance(deltaMs)` liest die Eingaben einmal pro fälligem Tick und führt höchstens zehn Ticks pro Frame aus. Serverwerte lassen sich mit `profile` einzeln überschreiben.
+
+Beispiel für die `engine.ts` eines Moduls mit den bestehenden Imports `inputManager` und `useAppStore`. Das Modul verwaltet Pointer Lock und übergibt die Zeitdifferenz aus seinem Renderloop.
+
+```ts
+import {
+  createFlatArena, createInputBridge, getInterpolatedEntity, LivingEntityState, Mc189Simulation,
+} from '../../core/physics/mc189';
+
+function createTraining(canvas: HTMLCanvasElement) {
+  const bridge = createInputBridge(inputManager, useAppStore.getState, canvas);
+  const sim = new Mc189Simulation({
+    world: createFlatArena(12),
+    player: new LivingEntityState(0.5, 1, 0.5, true),
+    entities: [new LivingEntityState(0.5, 1, 3, true)],
+    readInput: bridge.readInput,
+  });
+  return {
+    sim,
+    frame(deltaMs: number) {
+      sim.advance(deltaMs);
+      bridge.applyLook(sim);
+      return [sim.player, ...sim.entities].map(e => getInterpolatedEntity(e, sim.renderPartialTicks));
+    },
+    dispose: bridge.dispose,
+  };
+}
+```
+
+- `aim-tracking` kann Position, Augenhöhe und `settings.fov * fovModifier` rendern. Für Three.js mit unveränderten Weltachsen und YXZ-Rotation gelten `pitchRad = -pitch * Math.PI / 180` und `yawRad = Math.PI - yaw * Math.PI / 180`. Die Simulation blickt bei 0° nach +Z.
+- `bridge-rhythm` kann `createBridgePlatform(1, 1)` verwenden und über `sim.subscribe` die Ereignisse `sneakEdgeClamp`, `blockPlaced`, `blockPlaceFailed` und `playerFell` auswerten. `tick` und `timeMs` zählen ab Simulationsstart, `inputTimeMs` enthält bei Klicks den ursprünglichen Zeitstempel von `performance.now()`.
+- `wtap-cps` kann mit `readInput: () => ({ ...bridge.readInput(), heldItem: 'sword' })` blocken und `sprintPacket`, `sprintReset`, `attackHit` und `knockbackApplied` vergleichen. Beim Beenden die von `subscribe` zurückgegebene Funktion und `dispose()` aufrufen.
+
+**Referenzmessungen und Annahmen** (`npm run test:physics`)
+
+- §3.3 setzt vor Tick 6 die verbleibende Aufwärtsgeschwindigkeit 0,00301626 auf null. Die Sprunghöhe beträgt damit 1,249187 Blöcke. Die Vergleichsrechnung ohne diese Schwelle ergibt 1,252203. Die Landung erfolgt in Tick 12. Drei aufeinanderfolgende Sprint-Sprünge auf normalen Blöcken erreichen 3,62917, 4,15090 und 4,25184 Blöcke.
+- §4.2 löst Y vor X und Z auf. Nach 60 Sneak-Ticks verlässt die Hitbox in Tick 61 den Block. In Tick 62 sinkt Y erstmals. `playerFell` meldet diesen Übergang vom Boden in den Fall.
+- §6.6 erlaubt kritische Treffer im Sprint. Für den Zufallsvektor bei fast identischen X/Z-Positionen (§6.4) liefert ein reproduzierbarer Generator (xorshift32, Vorgabe `seed: 1`) die Zufallszahlen. Die Spezifikation gibt für `Math.random()` keinen Replay-Seed vor.

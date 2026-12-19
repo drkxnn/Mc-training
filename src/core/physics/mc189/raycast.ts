@@ -1,0 +1,113 @@
+import { distanceSquared, type Intercept, type Vec3 } from './aabb';
+import { COMBAT, PLACEMENT, VANILLA_189_PROFILE, type ServerPhysicsProfile } from './constants';
+import type { LivingEntityState } from './entities';
+import { cos, DEG_TO_RAD, floorDouble, sin } from './math';
+import type { VoxelWorld } from './world';
+
+export interface BlockHit extends Intercept {
+  type: 'BLOCK';
+  blockPos: Vec3;
+}
+export interface EntityHit {
+  type: 'ENTITY';
+  entity: LivingEntityState;
+  hitVec: Vec3;
+  distance: number;
+}
+export type MouseOver = BlockHit | EntityHit | { type: 'MISS' };
+
+export function getBlockReachDistance(creative = false) {
+  return creative ? PLACEMENT.blockReachCreative : PLACEMENT.blockReachSurvival;
+}
+
+export function getRotationVector(yaw: number, pitch: number): Vec3 {
+  const f = Math.fround;
+  const a = f(f(-f(yaw) * DEG_TO_RAD) - f(Math.PI));
+  const b = f(-f(pitch) * DEG_TO_RAD);
+  const h = -cos(b);
+  return { x: f(sin(a) * h), y: sin(b), z: f(cos(a) * h) };
+}
+
+export function eyePosition(e: LivingEntityState): Vec3 {
+  return { x: e.posX, y: e.posY + e.eyeHeight, z: e.posZ };
+}
+
+function endPoint(origin: Vec3, look: Vec3, reach: number): Vec3 {
+  return { x: origin.x + look.x * reach, y: origin.y + look.y * reach, z: origin.z + look.z * reach };
+}
+
+function boundary(pos: number, end: number, cell: number, target: number) {
+  if (cell === target) return { t: Infinity, plane: pos };
+  const plane = cell + Number(target > cell);
+  const t = (plane - pos) / (end - pos);
+  // Java == -0.0 also matches +0.0.
+  return { t: t === 0 ? PLACEMENT.rayTraceNegativeZeroFix : t, plane };
+}
+
+/** §5.2. Recompute the three crossings from the last boundary, including negative cells. */
+export function traceSegment(world: VoxelWorld, origin: Vec3, end: Vec3): BlockHit | null {
+  const tx = floorDouble(end.x), ty = floorDouble(end.y), tz = floorDouble(end.z);
+  let p = origin, x = floorDouble(p.x), y = floorDouble(p.y), z = floorDouble(p.z);
+  let steps = PLACEMENT.rayTraceMaxSteps;
+  while (true) {
+    const block = world.getBlock(x, y, z);
+    if (block) {
+      const hit = block.bounds.calculateIntercept(
+        { x: p.x - x, y: p.y - y, z: p.z - z },
+        { x: end.x - x, y: end.y - y, z: end.z - z },
+      );
+      if (hit) {
+        const hitVec = { x: hit.hitVec.x + x, y: hit.hitVec.y + y, z: hit.hitVec.z + z };
+        return { type: 'BLOCK', blockPos: { x, y, z }, face: hit.face, hitVec,
+          distance: Math.sqrt(distanceSquared(origin, hitVec)) };
+      }
+    }
+    if ((x === tx && y === ty && z === tz) || steps-- < 0) return null;
+    const a = boundary(p.x, end.x, x, tx);
+    const b = boundary(p.y, end.y, y, ty);
+    const c = boundary(p.z, end.z, z, tz);
+    const axis = a.t < b.t && a.t < c.t ? 'x' : b.t < c.t ? 'y' : 'z';
+    const next = axis === 'x' ? a : axis === 'y' ? b : c;
+    p = {
+      x: p.x + (end.x - p.x) * next.t,
+      y: p.y + (end.y - p.y) * next.t,
+      z: p.z + (end.z - p.z) * next.t,
+    };
+    p[axis] = next.plane;
+    x = floorDouble(p.x) - Number(axis === 'x' && tx < x);
+    y = floorDouble(p.y) - Number(axis === 'y' && ty < y);
+    z = floorDouble(p.z) - Number(axis === 'z' && tz < z);
+  }
+}
+
+export function rayTraceBlocks(world: VoxelWorld, viewer: LivingEntityState, creative = false) {
+  const origin = eyePosition(viewer);
+  return traceSegment(world, origin, endPoint(origin, getRotationVector(viewer.yaw, viewer.pitch),
+    getBlockReachDistance(creative)));
+}
+
+export function getMouseOver(
+  world: VoxelWorld, viewer: LivingEntityState, entities: readonly LivingEntityState[],
+  creative = false, profile: ServerPhysicsProfile = VANILLA_189_PROFILE,
+): MouseOver {
+  const origin = eyePosition(viewer);
+  const look = getRotationVector(viewer.yaw, viewer.pitch);
+  const blockReach = getBlockReachDistance(creative);
+  const block = traceSegment(world, origin, endPoint(origin, look, blockReach));
+  const reach = creative ? COMBAT.entityReachCreative : profile.entityReachSurvival;
+  const end = endPoint(origin, look, Math.max(reach, blockReach));
+  let nearest: EntityHit | undefined;
+  let limit = block?.distance ?? Infinity;
+  for (const entity of entities) {
+    if (entity === viewer) continue;
+    const bounds = entity.boundingBox.expand(COMBAT.entityHitboxExpansion);
+    const hit = bounds.contains(origin) ? { distance: 0, hitVec: origin } : bounds.calculateIntercept(origin, end);
+    if (hit && hit.distance < limit) {
+      limit = hit.distance;
+      nearest = { type: 'ENTITY', entity, hitVec: hit.hitVec, distance: hit.distance };
+    }
+  }
+  // An out-of-reach entity can obscure a reachable block (§6.2).
+  if (nearest) return nearest.distance <= reach ? nearest : { type: 'MISS' };
+  return block ?? { type: 'MISS' };
+}

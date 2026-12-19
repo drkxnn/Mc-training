@@ -1,0 +1,27 @@
+import { CAMERA, MOVEMENT } from './constants';
+import type { LivingEntityState } from './entities';
+import { clamp } from './math';
+
+const f = Math.fround;
+function lerpFloat(a: number, b: number, t: number) {
+  return f(a + f(f(b - a) * t));
+}
+
+/** GameRenderer.tick runs before entity movement (§1.2, §2.4). */
+export function updateFov(e: LivingEntityState) {
+  const target = f((e.movementSpeed / MOVEMENT.abilitiesWalkSpeed + 1) / 2);
+  e.prevFovModifier = e.fovModifier;
+  e.fovModifier = clamp(lerpFloat(e.fovModifier, target, CAMERA.fovSmoothingFactor),
+    CAMERA.fovMultiplierMin, CAMERA.fovMultiplierMax);
+}
+
+export function getInterpolatedEntity(e: LivingEntityState, partialTicks: number) {
+  const t = f(clamp(partialTicks, 0, 1));
+  const lerp = (a: number, b: number) => t === 1 ? b : a + (b - a) * t;
+  return {
+    x: lerp(e.prevPosX, e.posX), y: lerp(e.prevPosY, e.posY), z: lerp(e.prevPosZ, e.posZ),
+    yaw: lerpFloat(e.prevYaw, e.yaw, t), pitch: lerpFloat(e.prevPitch, e.pitch, t),
+    eyeHeight: e.eyeHeight,
+    fovModifier: lerpFloat(e.prevFovModifier, e.fovModifier, t),
+  };
+}
