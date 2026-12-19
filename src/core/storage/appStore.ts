@@ -228,6 +228,7 @@ export function computeModuleStats(
       sessionsCount: 0,
       highScore: null,
       avgScore: null,
+      avgAccuracyPercent: null,
       bestAccuracyPercent: null,
       avgDeltaMs: null,
       lastPlayedAt: null,
@@ -236,6 +237,7 @@ export function computeModuleStats(
 
   let highScore = -Infinity;
   let scoreSum = 0;
+  let accuracySum = 0;
   let bestAccuracy = -Infinity;
   let deltaSum = 0;
   let deltaCount = 0;
@@ -244,6 +246,7 @@ export function computeModuleStats(
   for (const session of matching) {
     if (session.score > highScore) highScore = session.score;
     scoreSum += session.score;
+    accuracySum += session.metrics.accuracyPercent;
     if (session.metrics.accuracyPercent > bestAccuracy) {
       bestAccuracy = session.metrics.accuracyPercent;
     }
@@ -261,6 +264,7 @@ export function computeModuleStats(
     sessionsCount: matching.length,
     highScore,
     avgScore: Math.round((scoreSum / matching.length) * 10) / 10,
+    avgAccuracyPercent: Math.round((accuracySum / matching.length) * 10) / 10,
     bestAccuracyPercent: Math.round(bestAccuracy * 10) / 10,
     avgDeltaMs: deltaCount > 0 ? Math.round((deltaSum / deltaCount) * 10) / 10 : null,
     lastPlayedAt,

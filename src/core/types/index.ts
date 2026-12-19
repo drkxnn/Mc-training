@@ -119,6 +119,7 @@ export interface ModuleStatsSummary {
   sessionsCount: number;
   highScore: number | null;
   avgScore: number | null;
+  avgAccuracyPercent: number | null;
   bestAccuracyPercent: number | null;
   avgDeltaMs: number | null;
   lastPlayedAt: string | null;

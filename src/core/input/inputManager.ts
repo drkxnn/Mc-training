@@ -300,6 +300,10 @@ export class InputManager {
       return;
     }
 
+    if (this.trainingActive && code === 'Space') {
+      e.preventDefault();
+    }
+
     const wasPressed = this.pressedCodes.has(code);
     this.pressedCodes.add(code);
     if (!wasPressed) {

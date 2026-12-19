@@ -81,10 +81,10 @@ export function DashboardPage({ onOpenModule }: DashboardPageProps) {
                 <th className="border border-neutral-300 px-3 py-2">Kategorie</th>
                 <th className="border border-neutral-300 px-3 py-2">Phase</th>
                 <th className="border border-neutral-300 px-3 py-2">Status</th>
-                <th className="border border-neutral-300 px-3 py-2">Sessions</th>
-                <th className="border border-neutral-300 px-3 py-2">Highscore</th>
-                <th className="border border-neutral-300 px-3 py-2">Beste Genauigkeit</th>
-                <th className="border border-neutral-300 px-3 py-2">Ø Delta</th>
+                <th className="border border-neutral-300 px-3 py-2">Runs</th>
+                <th className="border border-neutral-300 px-3 py-2">Best Score</th>
+                <th className="border border-neutral-300 px-3 py-2">Ø Genauigkeit</th>
+                <th className="border border-neutral-300 px-3 py-2">Ø Reaktionszeit / Delta</th>
                 <th className="border border-neutral-300 px-3 py-2">Aktion</th>
               </tr>
             </thead>
@@ -111,9 +111,9 @@ export function DashboardPage({ onOpenModule }: DashboardPageProps) {
                       {stats.highScore ?? '–'}
                     </td>
                     <td className="border border-neutral-300 px-3 py-2 font-mono text-xs">
-                      {stats.bestAccuracyPercent === null
+                      {stats.avgAccuracyPercent === null
                         ? '–'
-                        : `${stats.bestAccuracyPercent.toFixed(1)} %`}
+                        : `${stats.avgAccuracyPercent.toFixed(1)} %`}
                     </td>
                     <td className="border border-neutral-300 px-3 py-2 font-mono text-xs">
                       {stats.avgDeltaMs === null ? '–' : `${stats.avgDeltaMs.toFixed(1)} ms`}
@@ -157,7 +157,7 @@ export function DashboardPage({ onOpenModule }: DashboardPageProps) {
                 <th className="border border-neutral-300 px-2.5 py-1.5">Modul</th>
                 <th className="border border-neutral-300 px-2.5 py-1.5">Score</th>
                 <th className="border border-neutral-300 px-2.5 py-1.5">Genauigkeit</th>
-                <th className="border border-neutral-300 px-2.5 py-1.5">Ø Delta</th>
+                <th className="border border-neutral-300 px-2.5 py-1.5">Ø RT / Delta</th>
                 <th className="border border-neutral-300 px-2.5 py-1.5">Dauer</th>
                 <th className="border border-neutral-300 px-2.5 py-1.5">Aktion</th>
               </tr>
