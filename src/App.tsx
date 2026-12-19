@@ -1,8 +1,53 @@
+import { useState } from 'react';
+import { getModuleById } from './core/registry/moduleRegistry';
+import type { NavigationTarget } from './core/types';
+import { DashboardPage } from './pages/DashboardPage';
+import { SettingsPage } from './pages/SettingsPage';
+import { DiagnosticsView } from './ui/DiagnosticsView';
+import { Shell } from './ui/Shell';
+
 export function App() {
+  const [activeTarget, setActiveTarget] = useState<NavigationTarget>({
+    type: 'page',
+    pageId: 'dashboard',
+  });
+
+  const renderContent = () => {
+    if (activeTarget.type === 'page') {
+      switch (activeTarget.pageId) {
+        case 'dashboard':
+          return (
+            <DashboardPage
+              onOpenModule={(moduleId) => setActiveTarget({ type: 'module', moduleId })}
+            />
+          );
+        case 'diagnostics':
+          return <DiagnosticsView />;
+        case 'settings':
+          return <SettingsPage />;
+      }
+    }
+
+    const activeModule = getModuleById(activeTarget.moduleId);
+    if (!activeModule) {
+      return (
+        <section className="space-y-2">
+          <h2 className="text-lg font-semibold">Modul nicht gefunden</h2>
+          <p className="text-sm text-neutral-600">
+            Kein Modul mit der ID <code>{activeTarget.moduleId}</code> registriert.
+          </p>
+        </section>
+      );
+    }
+
+    const ModuleComponent = activeModule.Component;
+    return <ModuleComponent module={activeModule} />;
+  };
+
   return (
-    <main className="p-4">
-      <h1 className="text-xl font-bold">MC 1.8.9 &amp; BedWars Timing Trainer</h1>
-    </main>
+    <Shell activeTarget={activeTarget} onNavigate={setActiveTarget}>
+      {renderContent()}
+    </Shell>
   );
 }
 

@@ -1,0 +1,435 @@
+import { create } from 'zustand';
+import { persist } from 'zustand/middleware';
+import type {
+  AppBackupPayload,
+  AppSettings,
+  AudioSettings,
+  InputCode,
+  KeybindAction,
+  KeybindConfig,
+  KeybindDefinition,
+  ModuleId,
+  ModuleStatsSummary,
+  SessionResult,
+} from '../types';
+
+export const STORAGE_KEY = 'mc-trainer:v1';
+export const MAX_STORED_SESSIONS = 500;
+
+export const KEYBIND_DEFINITIONS: readonly KeybindDefinition[] = [
+  // Movement
+  { action: 'moveForward', label: 'Vorwärts (W)', group: 'movement', defaultCode: 'KeyW' },
+  { action: 'moveBack', label: 'Rückwärts (S)', group: 'movement', defaultCode: 'KeyS' },
+  { action: 'moveLeft', label: 'Links (A)', group: 'movement', defaultCode: 'KeyA' },
+  { action: 'moveRight', label: 'Rechts (D)', group: 'movement', defaultCode: 'KeyD' },
+  { action: 'jump', label: 'Springen', group: 'movement', defaultCode: 'Space' },
+  { action: 'sneak', label: 'Sneak / Ducken', group: 'movement', defaultCode: 'ShiftLeft' },
+  { action: 'sprint', label: 'Sprint', group: 'movement', defaultCode: 'ControlLeft' },
+
+  // Combat & Interaction
+  { action: 'attack', label: 'Angreifen / Abbauen (LMB)', group: 'combat', defaultCode: 'Mouse0' },
+  { action: 'useItem', label: 'Benutzen / Platzieren (RMB)', group: 'combat', defaultCode: 'Mouse2' },
+  { action: 'dropItem', label: 'Item droppen', group: 'combat', defaultCode: 'KeyQ' },
+  { action: 'inventory', label: 'Inventar / Shop schließen', group: 'combat', defaultCode: 'KeyE' },
+
+  // Hotbar 1-9
+  { action: 'hotbar1', label: 'Hotbar Slot 1', group: 'hotbar', defaultCode: 'Digit1' },
+  { action: 'hotbar2', label: 'Hotbar Slot 2', group: 'hotbar', defaultCode: 'Digit2' },
+  { action: 'hotbar3', label: 'Hotbar Slot 3', group: 'hotbar', defaultCode: 'Digit3' },
+  { action: 'hotbar4', label: 'Hotbar Slot 4', group: 'hotbar', defaultCode: 'Digit4' },
+  { action: 'hotbar5', label: 'Hotbar Slot 5', group: 'hotbar', defaultCode: 'Digit5' },
+  { action: 'hotbar6', label: 'Hotbar Slot 6', group: 'hotbar', defaultCode: 'Digit6' },
+  { action: 'hotbar7', label: 'Hotbar Slot 7', group: 'hotbar', defaultCode: 'Digit7' },
+  { action: 'hotbar8', label: 'Hotbar Slot 8', group: 'hotbar', defaultCode: 'Digit8' },
+  { action: 'hotbar9', label: 'Hotbar Slot 9', group: 'hotbar', defaultCode: 'Digit9' },
+] as const;
+
+export const DEFAULT_KEYBINDS: KeybindConfig = KEYBIND_DEFINITIONS.reduce(
+  (acc, def) => {
+    acc[def.action] = def.defaultCode;
+    return acc;
+  },
+  {} as KeybindConfig,
+);
+
+export const DEFAULT_APP_SETTINGS: AppSettings = {
+  audio: {
+    enabled: true,
+    masterVolume: 0.6,
+    metronomeEnabled: true,
+    feedbackEnabled: true,
+  },
+  preventContextMenuDuringTraining: true,
+  ignoreKeyRepeat: true,
+  defaultBpm: 120,
+};
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value));
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function sanitizeAudioSettings(raw: unknown): AudioSettings {
+  if (!isRecord(raw)) {
+    return { ...DEFAULT_APP_SETTINGS.audio };
+  }
+  return {
+    enabled: typeof raw.enabled === 'boolean' ? raw.enabled : DEFAULT_APP_SETTINGS.audio.enabled,
+    masterVolume:
+      typeof raw.masterVolume === 'number' && Number.isFinite(raw.masterVolume)
+        ? clamp(raw.masterVolume, 0, 1)
+        : DEFAULT_APP_SETTINGS.audio.masterVolume,
+    metronomeEnabled:
+      typeof raw.metronomeEnabled === 'boolean'
+        ? raw.metronomeEnabled
+        : DEFAULT_APP_SETTINGS.audio.metronomeEnabled,
+    feedbackEnabled:
+      typeof raw.feedbackEnabled === 'boolean'
+        ? raw.feedbackEnabled
+        : DEFAULT_APP_SETTINGS.audio.feedbackEnabled,
+  };
+}
+
+function sanitizeSettings(raw: unknown): AppSettings {
+  if (!isRecord(raw)) {
+    return {
+      ...DEFAULT_APP_SETTINGS,
+      audio: { ...DEFAULT_APP_SETTINGS.audio },
+    };
+  }
+  return {
+    audio: sanitizeAudioSettings(raw.audio),
+    preventContextMenuDuringTraining:
+      typeof raw.preventContextMenuDuringTraining === 'boolean'
+        ? raw.preventContextMenuDuringTraining
+        : DEFAULT_APP_SETTINGS.preventContextMenuDuringTraining,
+    ignoreKeyRepeat:
+      typeof raw.ignoreKeyRepeat === 'boolean'
+        ? raw.ignoreKeyRepeat
+        : DEFAULT_APP_SETTINGS.ignoreKeyRepeat,
+    defaultBpm:
+      typeof raw.defaultBpm === 'number' && Number.isFinite(raw.defaultBpm)
+        ? Math.round(clamp(raw.defaultBpm, 30, 300))
+        : DEFAULT_APP_SETTINGS.defaultBpm,
+  };
+}
+
+function sanitizeKeybinds(raw: unknown): KeybindConfig {
+  const result: KeybindConfig = { ...DEFAULT_KEYBINDS };
+  if (!isRecord(raw)) {
+    return result;
+  }
+  for (const def of KEYBIND_DEFINITIONS) {
+    const candidate = raw[def.action];
+    if (typeof candidate === 'string' && candidate.trim().length > 0) {
+      result[def.action] = candidate.trim();
+    }
+  }
+  return result;
+}
+
+function isValidSessionResult(raw: unknown): raw is SessionResult {
+  if (!isRecord(raw)) return false;
+  if (typeof raw.id !== 'string' || raw.id.length === 0) return false;
+  if (typeof raw.moduleId !== 'string' || raw.moduleId.length === 0) return false;
+  if (typeof raw.startedAt !== 'string' || typeof raw.endedAt !== 'string') return false;
+  if (typeof raw.durationMs !== 'number' || !Number.isFinite(raw.durationMs)) return false;
+  if (typeof raw.score !== 'number' || !Number.isFinite(raw.score)) return false;
+  if (!isRecord(raw.metrics)) return false;
+  const m = raw.metrics;
+  if (
+    typeof m.accuracyPercent !== 'number' ||
+    typeof m.bestStreak !== 'number' ||
+    typeof m.totalAttempts !== 'number' ||
+    typeof m.hits !== 'number' ||
+    typeof m.misses !== 'number'
+  ) {
+    return false;
+  }
+  return true;
+}
+
+export type BackupImportResult =
+  | { ok: true; importedSessions: number }
+  | { ok: false; error: string };
+
+export function parseBackupJson(rawJson: string):
+  | { ok: true; payload: AppBackupPayload }
+  | { ok: false; error: string } {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawJson);
+  } catch {
+    return { ok: false, error: 'Ungültiges JSON-Format.' };
+  }
+
+  if (!isRecord(parsed)) {
+    return { ok: false, error: 'Backup muss ein JSON-Objekt sein.' };
+  }
+
+  if (parsed.schemaVersion !== 1) {
+    return {
+      ok: false,
+      error: `Nicht unterstützte Schema-Version: ${String(parsed.schemaVersion ?? 'unbekannt')} (erwartet: 1).`,
+    };
+  }
+
+  if (!Array.isArray(parsed.sessions)) {
+    return { ok: false, error: 'Feld "sessions" fehlt oder ist kein Array.' };
+  }
+
+  const validSessions: SessionResult[] = [];
+  for (const item of parsed.sessions) {
+    if (isValidSessionResult(item)) {
+      validSessions.push(item);
+    }
+  }
+
+  const payload: AppBackupPayload = {
+    schemaVersion: 1,
+    exportedAt: typeof parsed.exportedAt === 'string' ? parsed.exportedAt : new Date().toISOString(),
+    settings: sanitizeSettings(parsed.settings),
+    keybinds: sanitizeKeybinds(parsed.keybinds),
+    sessions: validSessions.slice(0, MAX_STORED_SESSIONS),
+  };
+
+  return { ok: true, payload };
+}
+
+export function findKeybindConflict(
+  keybinds: KeybindConfig,
+  targetAction: KeybindAction,
+  candidateCode: InputCode,
+): KeybindAction | null {
+  for (const def of KEYBIND_DEFINITIONS) {
+    if (def.action !== targetAction && keybinds[def.action] === candidateCode) {
+      return def.action;
+    }
+  }
+  return null;
+}
+
+export function getKeybindLabel(action: KeybindAction): string {
+  const def = KEYBIND_DEFINITIONS.find((item) => item.action === action);
+  return def ? def.label : action;
+}
+
+export function computeModuleStats(
+  sessions: readonly SessionResult[],
+  moduleId: ModuleId,
+): ModuleStatsSummary {
+  const matching = sessions.filter((s) => s.moduleId === moduleId);
+  if (matching.length === 0) {
+    return {
+      moduleId,
+      sessionsCount: 0,
+      highScore: null,
+      avgScore: null,
+      bestAccuracyPercent: null,
+      avgDeltaMs: null,
+      lastPlayedAt: null,
+    };
+  }
+
+  let highScore = -Infinity;
+  let scoreSum = 0;
+  let bestAccuracy = -Infinity;
+  let deltaSum = 0;
+  let deltaCount = 0;
+  let lastPlayedAt = matching[0].endedAt;
+
+  for (const session of matching) {
+    if (session.score > highScore) highScore = session.score;
+    scoreSum += session.score;
+    if (session.metrics.accuracyPercent > bestAccuracy) {
+      bestAccuracy = session.metrics.accuracyPercent;
+    }
+    if (session.metrics.avgDeltaMs !== null && Number.isFinite(session.metrics.avgDeltaMs)) {
+      deltaSum += session.metrics.avgDeltaMs;
+      deltaCount += 1;
+    }
+    if (session.endedAt > lastPlayedAt) {
+      lastPlayedAt = session.endedAt;
+    }
+  }
+
+  return {
+    moduleId,
+    sessionsCount: matching.length,
+    highScore,
+    avgScore: Math.round((scoreSum / matching.length) * 10) / 10,
+    bestAccuracyPercent: Math.round(bestAccuracy * 10) / 10,
+    avgDeltaMs: deltaCount > 0 ? Math.round((deltaSum / deltaCount) * 10) / 10 : null,
+    lastPlayedAt,
+  };
+}
+
+export interface GlobalStatsSummary {
+  totalSessions: number;
+  totalDurationMs: number;
+  avgAccuracyPercent: number | null;
+}
+
+export function computeGlobalStats(sessions: readonly SessionResult[]): GlobalStatsSummary {
+  if (sessions.length === 0) {
+    return {
+      totalSessions: 0,
+      totalDurationMs: 0,
+      avgAccuracyPercent: null,
+    };
+  }
+
+  let totalDurationMs = 0;
+  let accuracySum = 0;
+  for (const session of sessions) {
+    totalDurationMs += session.durationMs;
+    accuracySum += session.metrics.accuracyPercent;
+  }
+
+  return {
+    totalSessions: sessions.length,
+    totalDurationMs,
+    avgAccuracyPercent: Math.round((accuracySum / sessions.length) * 10) / 10,
+  };
+}
+
+export interface AppStoreState {
+  settings: AppSettings;
+  keybinds: KeybindConfig;
+  sessions: SessionResult[];
+
+  updateSettings: (partial: Partial<Omit<AppSettings, 'audio'>>) => void;
+  updateAudioSettings: (partial: Partial<AudioSettings>) => void;
+  setKeybind: (action: KeybindAction, code: InputCode) => void;
+  resetKeybinds: () => void;
+  recordSession: (result: SessionResult) => void;
+  deleteSession: (sessionId: string) => void;
+  clearSessions: (moduleId?: ModuleId) => void;
+  exportBackupJson: () => string;
+  importBackupJson: (rawJson: string) => BackupImportResult;
+  resetAllData: () => void;
+}
+
+export const useAppStore = create<AppStoreState>()(
+  persist(
+    (set, get) => ({
+      settings: {
+        ...DEFAULT_APP_SETTINGS,
+        audio: { ...DEFAULT_APP_SETTINGS.audio },
+      },
+      keybinds: { ...DEFAULT_KEYBINDS },
+      sessions: [],
+
+      updateSettings: (partial) =>
+        set((state) => ({
+          settings: sanitizeSettings({
+            ...state.settings,
+            ...partial,
+            audio: state.settings.audio,
+          }),
+        })),
+
+      updateAudioSettings: (partial) =>
+        set((state) => ({
+          settings: {
+            ...state.settings,
+            audio: sanitizeAudioSettings({
+              ...state.settings.audio,
+              ...partial,
+            }),
+          },
+        })),
+
+      setKeybind: (action, code) =>
+        set((state) => ({
+          keybinds: {
+            ...state.keybinds,
+            [action]: code,
+          },
+        })),
+
+      resetKeybinds: () =>
+        set({
+          keybinds: { ...DEFAULT_KEYBINDS },
+        }),
+
+      recordSession: (result) =>
+        set((state) => ({
+          sessions: [result, ...state.sessions].slice(0, MAX_STORED_SESSIONS),
+        })),
+
+      deleteSession: (sessionId) =>
+        set((state) => ({
+          sessions: state.sessions.filter((s) => s.id !== sessionId),
+        })),
+
+      clearSessions: (moduleId) =>
+        set((state) => ({
+          sessions: moduleId ? state.sessions.filter((s) => s.moduleId !== moduleId) : [],
+        })),
+
+      exportBackupJson: () => {
+        const { settings, keybinds, sessions } = get();
+        const payload: AppBackupPayload = {
+          schemaVersion: 1,
+          exportedAt: new Date().toISOString(),
+          settings,
+          keybinds,
+          sessions,
+        };
+        return JSON.stringify(payload, null, 2);
+      },
+
+      importBackupJson: (rawJson) => {
+        const parsed = parseBackupJson(rawJson);
+        if (!parsed.ok) {
+          return parsed;
+        }
+        set({
+          settings: parsed.payload.settings,
+          keybinds: parsed.payload.keybinds,
+          sessions: parsed.payload.sessions,
+        });
+        return {
+          ok: true,
+          importedSessions: parsed.payload.sessions.length,
+        };
+      },
+
+      resetAllData: () =>
+        set({
+          settings: {
+            ...DEFAULT_APP_SETTINGS,
+            audio: { ...DEFAULT_APP_SETTINGS.audio },
+          },
+          keybinds: { ...DEFAULT_KEYBINDS },
+          sessions: [],
+        }),
+    }),
+    {
+      name: STORAGE_KEY,
+      version: 1,
+      partialize: (state) => ({
+        settings: state.settings,
+        keybinds: state.keybinds,
+        sessions: state.sessions,
+      }),
+      merge: (persistedState, currentState) => {
+        const raw = isRecord(persistedState) ? persistedState : {};
+        const rawSessions = Array.isArray(raw.sessions)
+          ? raw.sessions.filter(isValidSessionResult).slice(0, MAX_STORED_SESSIONS)
+          : currentState.sessions;
+
+        return {
+          ...currentState,
+          settings: sanitizeSettings(raw.settings),
+          keybinds: sanitizeKeybinds(raw.keybinds),
+          sessions: rawSessions,
+        };
+      },
+    },
+  ),
+);
