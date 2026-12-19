@@ -8,8 +8,8 @@ export const bridgeRhythmModule: ModuleContract = {
     'Sneak-Release- und Blockplatzier-Timing für Ninja-/Fast-Bridge-Rhythmen mit Metronom.',
   category: 'movement',
   phase: 1,
-  status: 'planned',
-  version: '0.1.0-stub',
+  status: 'ready',
+  version: '1.0.0',
   plannedFeatures: [
     'Metronom-geführtes Sneak- & RMB-Timing mit frei einstellbaren BPM',
     'Millisekunden-Abweichung pro Block-Zyklus (früh / perfekt / spät)',
