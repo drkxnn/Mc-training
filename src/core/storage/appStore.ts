@@ -320,6 +320,7 @@ export interface AppStoreState {
   setKeybind: (action: KeybindAction, code: InputCode) => void;
   resetKeybinds: () => void;
   recordSession: (result: SessionResult) => void;
+  addSession: (result: SessionResult) => void;
   deleteSession: (sessionId: string) => void;
   clearSessions: (moduleId?: ModuleId) => void;
   exportBackupJson: () => string;
@@ -370,6 +371,7 @@ export const useAppStore = create<AppStoreState>()(
           keybinds: { ...DEFAULT_KEYBINDS },
         }),
 
+      addSession: (result) => get().recordSession(result),
       recordSession: (result) =>
         set((state) => ({
           sessions: [result, ...state.sessions].slice(0, MAX_STORED_SESSIONS),

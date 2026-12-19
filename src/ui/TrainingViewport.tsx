@@ -1,0 +1,52 @@
+import { useEffect, useReducer, useRef, type ReactNode } from 'react';
+import type { TrainingController, TrainingRun } from '../core/render/trainingController';
+
+export function useTraining<R extends TrainingRun>(controller: TrainingController<R>) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const [, refresh] = useReducer(n => n + 1, 0);
+  useEffect(() => controller.bind(canvas.current!, refresh), [controller]);
+  return canvas;
+}
+
+export function TrainingViewport<R extends TrainingRun>({ controller, canvas, children }: {
+  controller: TrainingController<R>;
+  canvas: ReturnType<typeof useTraining>;
+  children: ReactNode;
+}) {
+  const { phase, active, error } = controller;
+  return <>
+    <div className="relative border border-neutral-400">
+      <canvas ref={canvas} tabIndex={0} aria-label="3D-Training" className="block h-[55vh] min-h-72 w-full" />
+      <div className="pointer-events-none absolute inset-0 text-xs tabular-nums">
+        <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 text-xl font-bold text-black [text-shadow:0_0_2px_white]">+</div>
+        <div className="absolute left-2 top-2 max-w-[95%] bg-white/90 p-2 leading-5">{children}</div>
+        {phase !== 'running' && <div className="absolute inset-x-0 bottom-3 text-center">
+          <span className="bg-white/90 p-1">Klick zum {phase === 'paused' ? 'Fortsetzen' : 'Starten'}</span>
+        </div>}
+      </div>
+    </div>
+    {error && <p role="alert">{error}</p>}
+    <div className="flex flex-wrap items-center gap-3">
+      {phase !== 'running' && <button className="border px-3 py-1" onClick={controller.start}>
+        {phase === 'paused' ? 'Fortsetzen' : phase === 'finished' ? 'Erneut starten' : 'Starten'}
+      </button>}
+      {active && <button className="border px-3 py-1" onClick={controller.finish}>Beenden & auswerten</button>}
+      <span>Esc pausiert und gibt die Maus frei.</span>
+    </div>
+  </>;
+}
+
+export function TimingGraph({ label, samples }: { label: string; samples: (number | undefined)[] }) {
+  const data = samples.filter((x): x is number => x !== undefined);
+  const peak = data.reduce((a, b) => Math.max(a, b), 1);
+  const points = data.map((v, i) => (4 + 592 * i / Math.max(data.length - 1, 1)) + ',' + (96 - 92 * v / peak));
+  return <figure>
+    <figcaption>{label} · {data.length ? '0 bis ' + Math.ceil(peak) + ' ms' : 'Keine Messwerte'}</figcaption>
+    {!!points.length && <svg viewBox="0 0 600 100" className="w-full max-w-2xl border border-neutral-300" role="img" aria-label={label}>
+      <polyline points={points.length === 1 ? points[0] + ' ' + points[0] : points.join(' ')}
+        fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+    </svg>}
+  </figure>;
+}
+
+export const ms = (value?: number | null) => value == null ? '–' : Math.round(value) + ' ms';

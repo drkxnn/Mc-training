@@ -60,6 +60,10 @@ export class SoundEngine {
     return ctx.state === 'running';
   }
 
+  public playTick(delaySec = 0) {
+    return this.play('tick', { delaySec });
+  }
+
   public play(cue: AudioCueType, options: PlayCueOptions = {}): boolean {
     if (!this.isCueAllowed(cue)) {
       return false;
