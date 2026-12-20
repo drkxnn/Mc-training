@@ -5,7 +5,8 @@ export type KnownModuleId =
   | 'bridge-rhythm'
   | 'wtap-cps'
   | 'quickbuy-drill'
-  | 'aim-tracking';
+  | 'aim-tracking'
+  | 'projectile-aim';
 
 export type ModuleId = KnownModuleId | (string & {});
 

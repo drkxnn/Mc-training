@@ -1,6 +1,7 @@
 import { aimTrackingModule } from '../../modules/aim-tracking';
 import { bridgeRhythmModule } from '../../modules/bridge-rhythm';
 import { hotkeyDrillModule } from '../../modules/hotkey-drill';
+import { projectileAimModule } from '../../modules/projectile-aim';
 import { quickbuyDrillModule } from '../../modules/quickbuy-drill';
 import { wtapCpsModule } from '../../modules/wtap-cps';
 import type { ModuleContract, ModuleId, ModulePhase, ModuleStatus } from '../types';
@@ -11,6 +12,7 @@ const REGISTERED_MODULES: readonly ModuleContract[] = [
   wtapCpsModule,
   quickbuyDrillModule,
   aimTrackingModule,
+  projectileAimModule,
 ];
 
 const MODULE_MAP = new Map<ModuleId, ModuleContract>(

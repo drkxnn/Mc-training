@@ -7,7 +7,7 @@ import { LivingEntityState, stepLivingMovement, type MovementInput } from './ent
 import { updateFov } from './interpolation';
 import { applyMouseDelta, clamp } from './math';
 import { placeBlock, type PlacementResult } from './placement';
-import { bowCharge, ProjectileSystem, type ProjectileEvent } from './projectiles';
+import { bowCharge, ProjectileSystem, type ProjectileEvent, type ProjectileState } from './projectiles';
 import { getMouseOver, type MouseOver } from './raycast';
 import { SOLID_BLOCK, VoxelWorld, type BlockState } from './world';
 
@@ -150,6 +150,22 @@ export class Mc189Simulation {
     this.bowFromInput = p.isDrawingBow = p.isUsingItem = false;
     p.bowChargeTicks = 0;
     return charge < BOW.minChargeThreshold ? null : this.shots.shoot('arrow', p, charge);
+  }
+
+  cancelBowDraw() {
+    const p = this.player;
+    if (!p.isDrawingBow) return false;
+    this.bowFromInput = p.isDrawingBow = p.isUsingItem = false;
+    p.bowChargeTicks = 0;
+    return true;
+  }
+
+  getFireballCooldownTicks(owner = this.player) {
+    return this.shots.cooldownRemaining(owner);
+  }
+
+  removeProjectile(projectile: ProjectileState) {
+    return this.shots.remove(projectile);
   }
 
   subscribe(listener: (event: PhysicsEvent) => void) {

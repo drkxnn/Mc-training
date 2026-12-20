@@ -177,6 +177,17 @@ export class ProjectileSystem {
   constructor(private readonly sim: Environment, private readonly random: () => number,
     private readonly emit: (event: ProjectileEvent, time?: number) => void) {}
 
+  cooldownRemaining(owner: LivingEntityState) {
+    return Math.max(0, (this.nextLaunch.get(owner) ?? 0) - this.sim.tickCount);
+  }
+
+  remove(projectile: ProjectileState) {
+    const index = this.active.indexOf(projectile);
+    if (index < 0) return false;
+    this.active.splice(index, 1);
+    return true;
+  }
+
   private gaussian() {
     if (this.sim.disableRandomSpread) return 0;
     return Math.sqrt(-2 * Math.log(this.random())) * Math.cos(2 * Math.PI * this.random());
