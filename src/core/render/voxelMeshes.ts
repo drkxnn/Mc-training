@@ -4,6 +4,15 @@ import { ICE, PACKED_ICE, SLIME, type BlockState, type Vec3, type VoxelWorld } f
 export type BlockColor = (pos: Vec3, block: BlockState) => number;
 
 function defaultColor(pos: Vec3, block: BlockState) {
+  switch (block.kind) {
+    case 'wool': return 0x54a1dc;
+    case 'wood_planks': return 0xbd874a;
+    case 'endstone': return 0xe7df96;
+    case 'obsidian': return 0x312645;
+    case 'blast_glass': return 0x9adde0;
+    case 'bed_foot': return 0xd84040;
+    case 'bed_head': return 0xfff1de;
+  }
   if (block === ICE || block === PACKED_ICE) return 0x9bd6ef;
   if (block === SLIME) return 0x80c977;
   return pos.y === 0 ? 0xd5d9dc : 0x95acbf;

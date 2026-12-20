@@ -160,6 +160,12 @@ function createTraining(canvas: HTMLCanvasElement) {
 - `bridge-rhythm` kann `createBridgePlatform(1, 1)` verwenden und über `sim.subscribe` die Ereignisse `sneakEdgeClamp`, `blockPlaced`, `blockPlaceFailed` und `playerFell` auswerten. `tick` und `timeMs` zählen ab Simulationsstart, `inputTimeMs` enthält bei Klicks den ursprünglichen Zeitstempel von `performance.now()`.
 - `wtap-cps` kann mit `readInput: () => ({ ...bridge.readInput(), heldItem: 'sword' })` blocken und `sprintPacket`, `sprintReset`, `attackHit` und `knockbackApplied` vergleichen. Beim Beenden die von `subscribe` zurückgegebene Funktion und `dispose()` aufrufen.
 
+### Blockabbau und Betten
+
+Die [Erweiterung](docs/mc189-physics/MC189_EXTENDED_MECHANICS_SPEC.md) nutzt `mc189_extended_constants.json`. Mit `world.setBlock(x, y, z, WOOL)` lassen sich auch `WOOD_PLANKS`, `ENDSTONE`, `OBSIDIAN` und `BLAST_GLASS` setzen. Bisherige Arenablöcke ohne Härte bleiben geschützt. `world.setBed(x, y, z, 'east')` setzt den Fuß und daneben den Kopf. Entfernen einer Hälfte entfernt beide.
+
+`new Mc189Simulation({ toolType: 'pickaxe_diamond', efficiencyLevel: 2, hasteLevel: 1 })` legt das Werkzeug fest. `stepTick({ attackHeld: true, heldItem: 'shears' })` überschreibt es für einen Tick. `sim.breaking.progress` enthält Ziel, `curBlockDamageMP` und Serverstufe 0 bis 9. Nach dem Abbau meldet `blockBroken` Werkzeug, Dauer und `isBed`. `sim.breaking.blockHitDelay` sperrt nach mehrtickigem Abbau die nächsten fünf Abbauversuche. Der Recorder speichert Fortschritt, Ereignis und beide Blockänderungen eines Betts.
+
 ### Projektile und Bogen
 
 `sim.throwSnowball()`, `sim.throwEnderPearl()` und `sim.launchFireball()` verwenden standardmäßig den Spieler. Ein Dummy aus `sim.entities` kann als Werfer übergeben werden. `sim.startBowDraw()` hält den Bogen bis `sim.releaseBow()` gespannt. Vor Tick 3 liefert das Loslassen `null`, ab Tick 20 einen kritischen Pfeil. Alternativ steuern `heldItem`, `useClicks` und `useHeld` die Benutzung. Ein Linksklick kann einen anvisierten Feuerball zurückschlagen.

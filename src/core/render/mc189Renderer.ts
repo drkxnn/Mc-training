@@ -3,7 +3,7 @@ import {
   CAMERA, COMBAT, formatReplayTickerEvents, getInterpolatedEntity, getMouseOver, getRotationVector,
   HITBOX, LivingEntityState, Mc189Simulation, ProjectileState, TICK_MS, VoxelWorld,
   applyDeltas, reconstructWorldAtTick, restoreBlock, wrapAngleTo180,
-  type BlockState, type GhostFrame, type RecordedEntityPose, type RecordedProjectilePose,
+  type BreakProgress, type BlockState, type GhostFrame, type RecordedEntityPose, type RecordedProjectilePose,
   type ReplayClip, type ReplayTickerItem, type Vec3,
 } from '../physics/mc189';
 import { GhostPlayerMesh } from './ghostMesh';
@@ -162,6 +162,7 @@ export class Mc189Renderer {
   private readonly ghost = new GhostPlayerMesh();
   private readonly cube = new THREE.BoxGeometry();
   private readonly edges = new THREE.EdgesGeometry(this.cube);
+  private readonly cracks = new THREE.LineSegments(this.edges, new THREE.LineBasicMaterial());
   private readonly selection = new THREE.LineSegments(this.edges, new THREE.LineBasicMaterial({ color: 0x080a0c }));
   private readonly models = new Map<LivingEntityState, ReturnType<typeof createModel>>();
   private readonly observer: ResizeObserver;
@@ -208,6 +209,8 @@ export class Mc189Renderer {
     this.scene.background = new THREE.Color(0xeaf0f5);
     const sun = new THREE.DirectionalLight(0xffffff, 1.6);
     sun.position.set(6, 12, 4);
+    this.cracks.visible = this.cracks.matrixAutoUpdate = false;
+    this.scene.add(this.cracks);
     this.selection.matrixAutoUpdate = false;
     this.scene.add(new THREE.HemisphereLight(0xffffff, 0xc3cedc, 1.9), sun, this.blocks.group, this.selection);
     this.scene.add(this.shots.group, this.targetBoxes.group, this.trajectories.group, this.ghost.group);
@@ -311,7 +314,7 @@ export class Mc189Renderer {
     cancelAnimationFrame(r.rafId);
     const world = new VoxelWorld();
     for (const entry of r.clip.baseBlocks) {
-      world.setBlock(entry.pos.x, entry.pos.y, entry.pos.z, entry.block);
+      world.setBlock(entry.pos.x, entry.pos.y, entry.pos.z, restoreBlock(entry.block));
     }
     r.world = world;
     r.entities.clear();
@@ -349,6 +352,7 @@ export class Mc189Renderer {
         this.syncWorld(this.lastSim.world);
         this.render(this.lastSim, this.lastFov);
       } else {
+        this.syncWorld(new VoxelWorld());
         this.shots.sync([], 0, false);
         for (const model of this.models.values()) model.dispose();
         this.models.clear();
@@ -445,6 +449,7 @@ export class Mc189Renderer {
 
     updateCamera(this.camera, r.sim, r.fov);
     this.selection.visible = false;
+    this.showBreaking(r.world, frames[worldIndex]?.breaking);
     this.shots.sync(activeShots, partial, this.showProjectileTrails);
 
     for (const [entity, model] of this.models) {
@@ -483,7 +488,20 @@ export class Mc189Renderer {
     }
   }
 
+  private showBreaking(world: VoxelWorld, progress?: BreakProgress) {
+    this.cracks.visible = false;
+    if (!progress) return;
+    const { blockPos: p, stage } = progress;
+    const block = world.getBlock(p.x, p.y, p.z);
+    if (!block) return;
+    // A second frame expands and changes from red to green across ten server stages.
+    this.cracks.material.color.setHSL(stage / 27, 1, 0.5);
+    this.cracks.matrix.copy(blockTransform(p, block, 0.018 + stage * 0.012));
+    this.cracks.matrixWorldNeedsUpdate = this.cracks.visible = true;
+  }
+
   syncWorld(world: VoxelWorld) {
+    this.cracks.visible = this.selection.visible = false;
     this.world = world;
     this.blocks.syncWorld(world);
   }
@@ -511,6 +529,7 @@ export class Mc189Renderer {
     if (this.world !== sim.world) this.syncWorld(sim.world);
     updateCamera(this.camera, sim, fov);
     const t = sim.renderPartialTicks;
+    this.showBreaking(sim.world, sim.breaking.progress);
     this.shots.sync(sim.projectiles, t, this.showProjectileTrails);
     const target = getMouseOver(sim.world, sim.player, sim.entities, sim.creative, sim.profile, t, sim.projectiles);
     this.selection.visible = target.type === 'BLOCK';
@@ -554,6 +573,7 @@ export class Mc189Renderer {
     this.models.clear();
     this.cube.dispose();
     this.edges.dispose();
+    this.cracks.material.dispose();
     this.selection.material.dispose();
     this.scene.clear();
     this.renderer.dispose();

@@ -1,3 +1,4 @@
+import { BlockBreaking, type BlockBroken, type ToolLoadout, type ToolType } from './breaking';
 import {
   applyAttackerHitSlowdown, onUpdateWalkingPlayer, replayRandom, resolveAttack, snapshotAttack,
   type AttackResult, type AttackSnapshot, type SprintPacket,
@@ -14,7 +15,7 @@ import { bowCharge, ProjectileSystem, type ProjectileEvent, type ProjectileState
 import { getMouseOver, type MouseOver } from './raycast';
 import { SOLID_BLOCK, VoxelWorld, type BlockState } from './world';
 
-export interface TickInput extends MovementInput {
+export interface TickInput extends MovementInput, ToolLoadout {
   /** Preserve W + S for telemetry even when the movement axis cancels. */
   forwardHeld?: boolean;
   backHeld?: boolean;
@@ -28,7 +29,7 @@ export interface TickInput extends MovementInput {
   attackHeld?: boolean;
   useHeld?: boolean;
   breakingBlock?: boolean;
-  heldItem?: 'block' | 'sword' | 'kb_stick' | 'bow' | 'snowball' | 'ender_pearl' | 'fireball';
+  heldItem?: ToolType | 'block' | 'sword' | 'kb_stick' | 'bow' | 'snowball' | 'ender_pearl' | 'fireball';
 }
 
 type EdgeClamp = NonNullable<ReturnType<typeof stepLivingMovement>>;
@@ -38,7 +39,7 @@ type AttackEvent =
 type Action =
   | { type: 'tick'; target: MouseOver }
   | ({ type: 'sneakEdgeClamp'; entity: LivingEntityState } & EdgeClamp)
-  | PlacementResult | AttackEvent | ProjectileEvent
+  | BlockBroken | PlacementResult | AttackEvent | ProjectileEvent
   | { type: 'sprintPacket'; packet: SprintPacket }
   | { type: 'sprintReset' }
   | { type: 'knockbackApplied'; target: LivingEntityState; motionX: number; motionY: number; motionZ: number;
@@ -57,7 +58,7 @@ type Action =
   | { type: 'playerFell'; fromY: number };
 
 export type PhysicsEvent = Action & { tick: number; timeMs: number; inputTimeMs?: number };
-export interface SimulationOptions {
+export interface SimulationOptions extends ToolLoadout {
   world?: VoxelWorld;
   player?: LivingEntityState;
   entities?: LivingEntityState[];
@@ -110,6 +111,8 @@ export class Mc189Simulation {
   leftClickCounter = 0;
   rightClickDelayTimer = 0;
   attackClicksThisTick = 0;
+  readonly breaking = new BlockBreaking();
+  readonly loadout: ToolLoadout;
   private breakingBlock = false;
   private lastHitTarget: LivingEntityState | null = null;
   private lastHitRawDamage = 0;
@@ -129,6 +132,8 @@ export class Mc189Simulation {
   private shotsDone = true;
 
   constructor(options: SimulationOptions = {}) {
+    const { toolType, efficiencyLevel, hasteLevel, aquaAffinity } = options;
+    this.loadout = { toolType, efficiencyLevel, hasteLevel, aquaAffinity };
     this.world = options.world ?? new VoxelWorld();
     this.player = options.player ?? new LivingEntityState(0, 0, 0);
     this.entities = options.entities ?? [];
@@ -439,9 +444,16 @@ export class Mc189Simulation {
       }
     } else if (input.heldItem === 'kb_stick') {
       // Knockback stick has no right-click action in 1.8.9.
-    } else {
+    } else if (!input.heldItem || input.heldItem === 'block') {
       this.emit(placeBlock(this.world, this.target, [this.player, ...this.entities], this.block, this.creative), time);
     }
+  }
+
+  private miningTool(input: TickInput): ToolLoadout {
+    const item = input.heldItem;
+    const tool = item === 'hand' || item === 'shears' || item?.startsWith('pickaxe_') || item?.startsWith('axe_')
+      ? item as ToolType : item ? 'hand' : this.loadout.toolType;
+    return { ...this.loadout, ...input, toolType: input.toolType ?? tool };
   }
 
   private handleClicks(input: TickInput) {
@@ -479,8 +491,13 @@ export class Mc189Simulation {
     }
     // handleBlockBreaking runs AFTER both press queues. Held LMB alone
     // must not suppress a use while the miss penalty prevents mining.
+    const mining = (input.attackHeld || this.attackClicksThisTick > 0) && !p.isUsingItem && this.leftClickCounter === 0;
+    const pos = mining && this.target.type === 'BLOCK' ? this.target.blockPos : undefined;
+    const broken = this.breaking.tick(this.world, p, pos, pos ? this.miningTool(input) : this.loadout,
+      !!input.attackHeld, this.creative);
+    if (broken) this.emit(broken);
     if (!input.attackHeld) this.leftClickCounter = 0;
-    this.breakingBlock = !this.creative && !!input.attackHeld && !p.isUsingItem
+    this.breakingBlock = !broken && !this.creative && !!input.attackHeld && !p.isUsingItem
       && this.leftClickCounter === 0 && this.target.type === 'BLOCK';
   }
 

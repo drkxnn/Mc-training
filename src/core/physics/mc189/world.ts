@@ -1,8 +1,18 @@
 import { AxisAlignedBB, type Vec3 } from './aabb';
-import { MOVEMENT } from './constants';
+import { BED, BLOCKS, MOVEMENT } from './constants';
 import { floorDouble } from './math';
 
+export type Facing = 'north' | 'south' | 'east' | 'west';
+export const HORIZONTAL = {
+  north: { x: 0, z: -1 }, south: { x: 0, z: 1 }, west: { x: -1, z: 0 }, east: { x: 1, z: 0 },
+} as const;
+export type BlockKind = 'wool' | 'wood_planks' | 'endstone' | 'obsidian' | 'blast_glass' | 'bed_head' | 'bed_foot';
+
 export interface BlockState {
+  readonly kind?: BlockKind;
+  readonly facing?: Facing;
+  readonly hardness?: number;
+  readonly tool?: 'shears' | 'axe' | 'pickaxe';
   readonly solid: boolean;
   readonly slipperiness: number;
   /** Local coordinates inside the unit cell. */
@@ -15,6 +25,16 @@ export const SOLID_BLOCK: BlockState = Object.freeze({
   solid: true, slipperiness: MOVEMENT.defaultBlockSlipperiness,
   bounds: new AxisAlignedBB(0, 0, 0, 1, 1, 1),
 });
+export const WOOL = Object.freeze({ ...SOLID_BLOCK, kind: 'wool', hardness: BLOCKS.woolHardness, tool: 'shears' });
+export const WOOD_PLANKS = Object.freeze({ ...SOLID_BLOCK, kind: 'wood_planks', hardness: BLOCKS.planksHardness, tool: 'axe' });
+export const ENDSTONE = Object.freeze({ ...SOLID_BLOCK, kind: 'endstone', hardness: BLOCKS.endStoneHardness, tool: 'pickaxe' });
+export const OBSIDIAN = Object.freeze({ ...SOLID_BLOCK, kind: 'obsidian', hardness: BLOCKS.obsidianHardness, tool: 'pickaxe' });
+export const BLAST_GLASS = Object.freeze({ ...SOLID_BLOCK, kind: 'blast_glass', hardness: BLOCKS.glassHardness });
+const bed = { ...SOLID_BLOCK, hardness: BLOCKS.bedHardness,
+  bounds: new AxisAlignedBB(0, 0, 0, BED.partWidth, BED.height, BED.partLength) };
+export const BED_HEAD = Object.freeze({ ...bed, kind: 'bed_head', facing: 'south' });
+export const BED_FOOT = Object.freeze({ ...bed, kind: 'bed_foot', facing: 'south' });
+
 export const ICE = Object.freeze({ ...SOLID_BLOCK, slipperiness: MOVEMENT.iceSlipperiness });
 export const PACKED_ICE = Object.freeze({ ...ICE });
 export const SLIME = Object.freeze({ ...SOLID_BLOCK, slipperiness: MOVEMENT.slimeSlipperiness });
@@ -57,11 +77,26 @@ export class VoxelWorld {
     return this;
   }
 
+  setBed(x: number, y: number, z: number, facing: Facing = 'south', placed = false) {
+    const d = HORIZONTAL[facing];
+    return this.setBlock(x, y, z, { ...BED_FOOT, facing }, placed)
+      .setBlock(x + d.x, y, z + d.z, { ...BED_HEAD, facing }, placed);
+  }
+
   removeBlock(x: number, y: number, z: number) {
     checkCell(x, y, z);
+    const block = this.getBlock(x, y, z);
     this.placed.delete(x + ',' + y + ',' + z);
     if (!this.blocks.delete(x + ',' + y + ',' + z)) return false;
     for (const listener of this.listeners) listener({ x, y, z }, undefined);
+    if (block?.facing && (block.kind === 'bed_head' || block.kind === 'bed_foot')) {
+      const d = HORIZONTAL[block.facing], foot = block.kind === 'bed_foot';
+      const bx = x + (foot ? d.x : -d.x), bz = z + (foot ? d.z : -d.z);
+      const other = this.getBlock(bx, y, bz);
+      if (other?.kind === (foot ? 'bed_head' : 'bed_foot') && other.facing === block.facing) {
+        this.removeBlock(bx, y, bz);
+      }
+    }
     return true;
   }
 

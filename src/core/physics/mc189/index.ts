@@ -7,6 +7,7 @@ export * from './movement';
 export * from './raycast';
 export * from './combat';
 export * from './placement';
+export * from './breaking';
 export * from './projectiles';
 export * from './simulation';
 export * from './interpolation';

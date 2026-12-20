@@ -1,5 +1,6 @@
 import type { KeybindConfig } from '../../types';
 import { AxisAlignedBB, type Vec3 } from './aabb';
+import type { BlockBroken, BreakProgress } from './breaking';
 import { TICK_MS } from './constants';
 import type { RenderTargetBox } from '../../render/targetBoxMeshes';
 import type { LivingEntityState } from './entities';
@@ -16,6 +17,7 @@ export const MAX_TOTAL_GHOST_STORAGE_BYTES = 120_000;
 
 export type RecordedEventKind =
   | 'sneakEdgeClamp'
+  | 'blockBroken'
   | 'blockPlaced'
   | 'blockPlaceFailed'
   | 'attackHit'
@@ -40,6 +42,7 @@ export type RecordedEventKind =
   | 'playerHurt';
 
 export interface RecordedTickEvent {
+  readonly broken?: BlockBroken;
   readonly reason?: string;
   readonly penaltyTicks?: number;
   readonly sprintBonus?: boolean;
@@ -104,6 +107,7 @@ export interface RecordedTickFrame {
   readonly player: RecordedEntityPose;
   readonly entities: readonly RecordedEntityPose[];
   readonly projectiles: readonly RecordedProjectilePose[];
+  readonly breaking?: BreakProgress;
   readonly blockDeltas: readonly RecordedBlockDelta[];
   readonly events: readonly RecordedTickEvent[];
 }
@@ -321,6 +325,9 @@ function describePhysicsEvent(e: PhysicsEvent): RecordedTickEvent | null {
       return null;
     case 'sneakEdgeClamp':
       return { tick: e.tick, kind: 'sneakEdgeClamp', label: 'Kante (Sneak-Clamp)' };
+    case 'blockBroken':
+      return { tick: e.tick, kind: e.type, broken: e,
+        label: `${e.isBed ? 'Bett' : e.block.kind} abgebaut (${e.toolType}, ${e.breakDurationTicks} Ticks)` };
     case 'blockPlaced':
       return { tick: e.tick, kind: 'blockPlaced', label: `Block gesetzt (${e.blockPos.x},${e.blockPos.y},${e.blockPos.z})` };
     case 'blockPlaceFailed':
@@ -484,6 +491,7 @@ export class TickRecorder {
         player: snapshotEntity(player),
         entities: sim.entities.map(snapshotEntity),
         projectiles: sim.projectiles.map(snapshotProjectile),
+        breaking: sim.breaking.progress,
         blockDeltas: this.pendingDeltas,
         events: this.pendingEvents,
       };
