@@ -1,4 +1,5 @@
 import source from '../../../../docs/mc189-physics/mc189_constants.json';
+import projectiles from '../../../../docs/mc189-physics/mc189_projectiles_constants.json';
 
 type Entry = { value: number; javaType: string; source: string };
 
@@ -25,8 +26,42 @@ export const EDGE = bind(source.sneakEdge);
 export const PLACEMENT = bind(source.placement);
 export const COMBAT = bind(source.combat);
 export const W_TAP = bind(source.wTap);
+export const THROWABLE = bind(projectiles.throwables);
+export const SNOWBALL = bind(projectiles.snowball);
+export const ENDER_PEARL = bind(projectiles.enderPearl);
+export const BOW = bind(projectiles.bow);
+export const ARROW = bind(projectiles.arrow);
+export const FIREBALL = bind(projectiles.fireball);
+export const EXPLOSION = bind(projectiles.explosion);
+
+export interface FireballProfile {
+  throwFromItem: boolean;
+  launchSpeed: number;
+  cooldownTicks: number;
+  blastRadius: number;
+  horizontalForce: number;
+  verticalForce: number;
+  /** null uses vanilla explosion damage, a number caps owner damage. */
+  selfDamage: number | null;
+  breakPlacedBlocks: boolean;
+}
+
+export const VANILLA_FIREBALL_PROFILE: Readonly<FireballProfile> = Object.freeze({
+  throwFromItem: false, launchSpeed: 0, cooldownTicks: 0,
+  blastRadius: FIREBALL.defaultExplosionPower * EXPLOSION.entityRadiusMultiplier,
+  horizontalForce: 1, verticalForce: 1, selfDamage: null, breakPlacedBlocks: false,
+});
+
+// Training settings only. Vanilla has no throwable fire charge (§4).
+export const BEDWARS_FIREBALL_PROFILE: Readonly<FireballProfile> = Object.freeze({
+  throwFromItem: true, launchSpeed: 1, cooldownTicks: 10, blastRadius: 4,
+  horizontalForce: 1.8, verticalForce: 1.3, selfDamage: 2, breakPlacedBlocks: true,
+});
 
 export interface ServerPhysicsProfile {
+  punchLevel: number;
+  powerLevel: number;
+  snowballPlayerKnockback: boolean;
   knockbackFriction: number;
   knockbackHorizontal: number;
   knockbackVertical: number;
@@ -44,6 +79,7 @@ export interface ServerPhysicsProfile {
 
 // §7 uses absolute strengths and a divisor, only the air factors are multipliers.
 export const VANILLA_189_PROFILE: Readonly<ServerPhysicsProfile> = Object.freeze({
+  punchLevel: 0, powerLevel: 0, snowballPlayerKnockback: false,
   knockbackFriction: COMBAT.knockbackVelocityHalvingDivisor,
   knockbackHorizontal: COMBAT.knockbackBaseStrength,
   knockbackVertical: COMBAT.knockbackBaseStrength,

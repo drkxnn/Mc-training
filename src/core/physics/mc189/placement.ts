@@ -24,6 +24,6 @@ export function placeBlock(
   if (block.solid && entities.some(e => e.boundingBox.intersectsWith(bounds))) return fail('INTERSECTS_ENTITY');
   const existing = world.getBlock(x, y, z);
   if (existing && !existing.replaceable) return fail('ALREADY_OCCUPIED');
-  world.setBlock(x, y, z, block);
+  world.setBlock(x, y, z, block, true);
   return { type: 'blockPlaced', blockPos: { x, y, z }, block };
 }

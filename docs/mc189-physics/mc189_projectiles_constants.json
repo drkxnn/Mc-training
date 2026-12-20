@@ -1,0 +1,520 @@
+{
+  "throwables": {
+    "hitboxWidth": {
+      "value": 0.25,
+      "javaType": "float",
+      "source": "net/minecraft/entity/thrown/ThrowableEntity.java :: ThrowableEntity.<init> : L38, L60, L76",
+      "note": "Kollisionsbreite (X und Z) fuer ThrowableEntity (Schneeball, Enderperle, Ei, Trank)"
+    },
+    "hitboxHeight": {
+      "value": 0.25,
+      "javaType": "float",
+      "source": "net/minecraft/entity/thrown/ThrowableEntity.java :: ThrowableEntity.<init> : L38, L60, L76",
+      "note": "Kollisionshoehe (Y) fuer ThrowableEntity"
+    },
+    "spawnLateralOffset": {
+      "value": 0.16,
+      "javaType": "float",
+      "source": "net/minecraft/entity/thrown/ThrowableEntity.java :: ThrowableEntity.<init> : L62, L64",
+      "note": "Seitlicher Versatz nach rechts: x -= cos(yawRad) * 0.16F, z -= sin(yawRad) * 0.16F"
+    },
+    "spawnVerticalOffset": {
+      "value": -0.1,
+      "javaType": "float",
+      "source": "net/minecraft/entity/thrown/ThrowableEntity.java :: ThrowableEntity.<init> : L63",
+      "note": "Vertikaler Versatz unterhalb der Augenhoehe: this.y -= 0.1F (float auf double verbreitert)"
+    },
+    "initialDirectionPreScale": {
+      "value": 0.4,
+      "javaType": "float",
+      "source": "net/minecraft/entity/thrown/ThrowableEntity.java :: ThrowableEntity.<init> : L66-L69",
+      "note": "Vor-Skalierung f = 0.4F in float vor Normalisierung in setVelocity()"
+    },
+    "baseSpeed": {
+      "value": 1.5,
+      "javaType": "float",
+      "source": "net/minecraft/entity/thrown/ThrowableEntity.java :: ThrowableEntity.method_3234 : L80-L82, <init> : L70",
+      "note": "Standard-Startgeschwindigkeit in Bloecken/Tick (30.0 Bloecke/s) fuer Schneeball und Enderperle"
+    },
+    "pitchOffsetDegrees": {
+      "value": 0.0,
+      "javaType": "float",
+      "source": "net/minecraft/entity/thrown/ThrowableEntity.java :: ThrowableEntity.method_3235 : L84-L86",
+      "note": "Standard-Pitch-Offset (0.0F fuer Schneeball und Enderperle)"
+    },
+    "defaultDivergence": {
+      "value": 1.0,
+      "javaType": "float",
+      "source": "net/minecraft/entity/thrown/ThrowableEntity.java :: ThrowableEntity.<init> : L70",
+      "note": "Standard-Divergence-Parameter fuer setVelocity()"
+    },
+    "gaussianSpreadFactor": {
+      "value": 0.0075,
+      "javaType": "float",
+      "source": "net/minecraft/entity/thrown/ThrowableEntity.java :: ThrowableEntity.setVelocity : L94-L96",
+      "note": "Pro-Achse-Streuungsfaktor: random.nextGaussian() * 0.0075F * divergence"
+    },
+    "selfHitGraceTicks": {
+      "value": 5,
+      "javaType": "int",
+      "source": "net/minecraft/entity/thrown/ThrowableEntity.java :: ThrowableEntity.tick : L169",
+      "note": "Werfer wird ignoriert solange field_4079 (Luft-Ticks) < 5"
+    },
+    "entitySearchBoxExpand": {
+      "value": 1.0,
+      "javaType": "double",
+      "source": "net/minecraft/entity/thrown/ThrowableEntity.java :: ThrowableEntity.tick : L163",
+      "note": "Erweiterung der Kandidaten-Suchbox um 1.0 in alle Richtungen nach stretch(vx, vy, vz)"
+    },
+    "entityCollisionHitboxExpand": {
+      "value": 0.3,
+      "javaType": "float",
+      "source": "net/minecraft/entity/thrown/ThrowableEntity.java :: ThrowableEntity.tick : L170-L171",
+      "note": "Erweiterung der Ziel-Entity-AABB beim Projektil-Raycast in alle 6 Richtungen"
+    },
+    "rotationSmoothingFactor": {
+      "value": 0.2,
+      "javaType": "float",
+      "source": "net/minecraft/entity/thrown/ThrowableEntity.java :: ThrowableEntity.tick : L219-L220",
+      "note": "Glaettungsfaktor fuer Pitch und Yaw pro Tick"
+    },
+    "airDrag": {
+      "value": 0.99,
+      "javaType": "float",
+      "source": "net/minecraft/entity/thrown/ThrowableEntity.java :: ThrowableEntity.tick : L221, L241-L243",
+      "note": "Luftreibung pro Tick (wird vor Gravitation auf velocityX/Y/Z multipliziert)"
+    },
+    "waterDrag": {
+      "value": 0.8,
+      "javaType": "float",
+      "source": "net/minecraft/entity/thrown/ThrowableEntity.java :: ThrowableEntity.tick : L238, L241-L243",
+      "note": "Wasserreibung pro Tick bei isTouchingWater()"
+    },
+    "gravityPerTick": {
+      "value": 0.03,
+      "javaType": "float",
+      "source": "net/minecraft/entity/thrown/ThrowableEntity.java :: ThrowableEntity.getGravity : L248-L250, tick : L222, L244",
+      "note": "Gravitation pro Tick (wird nach Drag von velocityY subtrahiert)"
+    },
+    "inGroundDespawnTicks": {
+      "value": 1200,
+      "javaType": "int",
+      "source": "net/minecraft/entity/thrown/ThrowableEntity.java :: ThrowableEntity.tick : L135",
+      "note": "Despawn-Zeit in Ticks (60 s), falls inGround == true"
+    }
+  },
+  "snowball": {
+    "maxStackSize": {
+      "value": 16,
+      "javaType": "int",
+      "source": "net/minecraft/item/SnowballItem.java :: SnowballItem.<init> : L12",
+      "note": "Maximale Stack-Groesse fuer Schneebaelle"
+    },
+    "damageDefault": {
+      "value": 0,
+      "javaType": "int",
+      "source": "net/minecraft/entity/thrown/SnowballEntity.java :: SnowballEntity.onCollision : L26, L31",
+      "note": "Basisschaden gegen Spieler und Nicht-Blaze-Entities; fuehrt bei PlayerEntity.damage (L783-L785) zu return false ohne Knockback"
+    },
+    "damageBlaze": {
+      "value": 3,
+      "javaType": "int",
+      "source": "net/minecraft/entity/thrown/SnowballEntity.java :: SnowballEntity.onCollision : L27-L29, L31",
+      "note": "Schaden gegen BlazeEntity (als 3.0F an damage() uebergeben)"
+    }
+  },
+  "enderPearl": {
+    "maxStackSize": {
+      "value": 16,
+      "javaType": "int",
+      "source": "net/minecraft/item/EnderPearlItem.java :: EnderPearlItem.<init> : L12",
+      "note": "Maximale Stack-Groesse fuer Enderperlen"
+    },
+    "entityImpactDamage": {
+      "value": 0.0,
+      "javaType": "float",
+      "source": "net/minecraft/entity/thrown/EnderPearlEntity.java :: EnderPearlEntity.onCollision : L39",
+      "note": "Schaden bei Treffer auf eine fremde Entity (this.owner wird in L35-L37 ignoriert)"
+    },
+    "selfTeleportDamage": {
+      "value": 5.0,
+      "javaType": "float",
+      "source": "net/minecraft/entity/thrown/EnderPearlEntity.java :: EnderPearlEntity.onCollision : L66",
+      "note": "Eigenschaden via DamageSource.FALL (2.5 Herzen, bypassesArmor=true, getAttacker()==null -> kein Knockback)"
+    },
+    "fallDistanceReset": {
+      "value": 0.0,
+      "javaType": "float",
+      "source": "net/minecraft/entity/thrown/EnderPearlEntity.java :: EnderPearlEntity.onCollision : L65, L70",
+      "note": "livingEntity.fallDistance wird beim Teleport auf 0.0F zurueckgesetzt"
+    },
+    "endermiteSpawnChance": {
+      "value": 0.05,
+      "javaType": "float",
+      "source": "net/minecraft/entity/thrown/EnderPearlEntity.java :: EnderPearlEntity.onCollision : L53",
+      "note": "5%-Wahrscheinlichkeit fuer Endermite-Spawn an alter Position bei doMobSpawning=true"
+    }
+  },
+  "bow": {
+    "maxUseTimeTicks": {
+      "value": 72000,
+      "javaType": "int",
+      "source": "net/minecraft/item/BowItem.java :: BowItem.getMaxUseTime : L77-L79",
+      "note": "Maximale Benutzungsdauer beim Spannen des Bogens"
+    },
+    "fullChargeTicks": {
+      "value": 20.0,
+      "javaType": "float",
+      "source": "net/minecraft/item/BowItem.java :: BowItem.onUseStopped : L27",
+      "note": "Divisor i / 20.0F fuer lineare Ladezeit; f == 1.0F ab i >= 20 Ticks (1.0 s)"
+    },
+    "chargeLinearWeight": {
+      "value": 2.0,
+      "javaType": "float",
+      "source": "net/minecraft/item/BowItem.java :: BowItem.onUseStopped : L28",
+      "note": "Linearer Gewichtungsfaktor in f = (f * f + f * 2.0F) / 3.0F"
+    },
+    "chargeDivisor": {
+      "value": 3.0,
+      "javaType": "float",
+      "source": "net/minecraft/item/BowItem.java :: BowItem.onUseStopped : L28",
+      "note": "Teiler in der nichtlinearen Ladeformel f = (f * f + f * 2.0F) / 3.0F"
+    },
+    "minChargeThreshold": {
+      "value": 0.1,
+      "javaType": "double",
+      "source": "net/minecraft/item/BowItem.java :: BowItem.onUseStopped : L29",
+      "note": "Mindest-Ladewert zum Abfeuern (if (f < 0.1) return; erstmals erfuellt bei i = 3 Ticks mit f = 0.1075F)"
+    },
+    "maxChargeClamp": {
+      "value": 1.0,
+      "javaType": "float",
+      "source": "net/minecraft/item/BowItem.java :: BowItem.onUseStopped : L33-L35, L38",
+      "note": "Obere Schranke fuer f und exakte Bedingung fuer critical (f == 1.0F)"
+    },
+    "arrowSpeedFactorFromBow": {
+      "value": 2.0,
+      "javaType": "float",
+      "source": "net/minecraft/item/BowItem.java :: BowItem.onUseStopped : L37",
+      "note": "An AbstractArrowEntity uebergebener Faktor f * 2.0F (dort erneut mit 1.5F multipliziert -> max. 3.0F)"
+    },
+    "powerDamagePerLevel": {
+      "value": 0.5,
+      "javaType": "double",
+      "source": "net/minecraft/item/BowItem.java :: BowItem.onUseStopped : L44",
+      "note": "Zusaetzlicher Basis-Schaden pro Power-Stufe: damage += level * 0.5 + 0.5"
+    },
+    "powerDamageFlatBonus": {
+      "value": 0.5,
+      "javaType": "double",
+      "source": "net/minecraft/item/BowItem.java :: BowItem.onUseStopped : L44",
+      "note": "Konstanter Zusatzschaden ab Power I: damage += level * 0.5 + 0.5"
+    },
+    "flameArrowFireSeconds": {
+      "value": 100,
+      "javaType": "int",
+      "source": "net/minecraft/item/BowItem.java :: BowItem.onUseStopped : L53",
+      "note": "Brenndauer des Pfeils in Sekunden bei Flame-Verzauberung"
+    },
+    "fovZoomFullTicks": {
+      "value": 20.0,
+      "javaType": "float",
+      "source": "net/minecraft/client/network/AbstractClientPlayerEntity.java :: AbstractClientPlayerEntity.getSpeed : L101",
+      "note": "Divisor i / 20.0F fuer quadratische FOV-Zoom-Rampe beim Bogenspannen"
+    },
+    "fovZoomMaxReduction": {
+      "value": 0.15,
+      "javaType": "float",
+      "source": "net/minecraft/client/network/AbstractClientPlayerEntity.java :: AbstractClientPlayerEntity.getSpeed : L108",
+      "note": "Maximale FOV-Verkleinerung f *= 1.0F - g * 0.15F (bis 0.85F ab 20 Ticks)"
+    },
+    "useMovementInputMultiplier": {
+      "value": 0.2,
+      "javaType": "float",
+      "source": "net/minecraft/entity/player/ClientPlayerEntity.java :: ClientPlayerEntity.tickMovement : L546-L547",
+      "note": "Bewegungs-Slowdown auf movementSideways und movementForward beim Bogenspannen"
+    }
+  },
+  "arrow": {
+    "hitboxWidth": {
+      "value": 0.5,
+      "javaType": "float",
+      "source": "net/minecraft/entity/projectile/AbstractArrowEntity.java :: AbstractArrowEntity.<init> : L47, L53, L89",
+      "note": "Kollisionsbreite (X und Z) eines Pfeils"
+    },
+    "hitboxHeight": {
+      "value": 0.5,
+      "javaType": "float",
+      "source": "net/minecraft/entity/projectile/AbstractArrowEntity.java :: AbstractArrowEntity.<init> : L47, L53, L89",
+      "note": "Kollisionshoehe (Y) eines Pfeils"
+    },
+    "spawnLateralOffset": {
+      "value": 0.16,
+      "javaType": "float",
+      "source": "net/minecraft/entity/projectile/AbstractArrowEntity.java :: AbstractArrowEntity.<init> : L91, L93",
+      "note": "Seitlicher Spawn-Versatz nach rechts: x -= cos(yawRad) * 0.16F, z -= sin(yawRad) * 0.16F"
+    },
+    "spawnVerticalOffset": {
+      "value": -0.1,
+      "javaType": "float",
+      "source": "net/minecraft/entity/projectile/AbstractArrowEntity.java :: AbstractArrowEntity.<init> : L92",
+      "note": "Vertikaler Spawn-Versatz unterhalb der Augenhoehe: this.y -= 0.1F"
+    },
+    "speedMultiplier": {
+      "value": 1.5,
+      "javaType": "float",
+      "source": "net/minecraft/entity/projectile/AbstractArrowEntity.java :: AbstractArrowEntity.<init> : L98",
+      "note": "Multiplikator auf den Bogen-Parameter f (= charge * 2.0F) -> max. 3.0F Bloecke/Tick"
+    },
+    "defaultDivergence": {
+      "value": 1.0,
+      "javaType": "float",
+      "source": "net/minecraft/entity/projectile/AbstractArrowEntity.java :: AbstractArrowEntity.<init> : L98",
+      "note": "Standard-Divergence-Parameter beim Spieler-Bogenabschuss"
+    },
+    "gaussianSpreadFactor": {
+      "value": 0.0075,
+      "javaType": "float",
+      "source": "net/minecraft/entity/projectile/AbstractArrowEntity.java :: AbstractArrowEntity.setVelocity : L112-L114",
+      "note": "Streuungsfaktor: nextGaussian() * (nextBoolean() ? -1 : 1) * 0.0075F * divergence"
+    },
+    "selfHitGraceTicks": {
+      "value": 5,
+      "javaType": "int",
+      "source": "net/minecraft/entity/projectile/AbstractArrowEntity.java :: AbstractArrowEntity.tick : L207",
+      "note": "Schuetze wird ignoriert solange field_4022 (Luft-Ticks) < 5"
+    },
+    "entitySearchBoxExpand": {
+      "value": 1.0,
+      "javaType": "double",
+      "source": "net/minecraft/entity/projectile/AbstractArrowEntity.java :: AbstractArrowEntity.tick : L202",
+      "note": "Erweiterung der Kandidaten-Suchbox nach stretch(vx, vy, vz)"
+    },
+    "entityCollisionHitboxExpand": {
+      "value": 0.3,
+      "javaType": "float",
+      "source": "net/minecraft/entity/projectile/AbstractArrowEntity.java :: AbstractArrowEntity.tick : L208-L209",
+      "note": "Erweiterung der Ziel-Entity-AABB beim Pfeil-Raycast in alle 6 Richtungen"
+    },
+    "baseDamage": {
+      "value": 2.0,
+      "javaType": "double",
+      "source": "net/minecraft/entity/projectile/AbstractArrowEntity.java :: AbstractArrowEntity.damage : L41",
+      "note": "Basis-Schadensfaktor in k = MathHelper.ceil(speed * this.damage)"
+    },
+    "critRandomHalfDivisor": {
+      "value": 2,
+      "javaType": "int",
+      "source": "net/minecraft/entity/projectile/AbstractArrowEntity.java :: AbstractArrowEntity.tick : L237",
+      "note": "Ganzzahl-Teiler in random.nextInt(k / 2 + 2) fuer Crit-Zusatzschaden"
+    },
+    "critRandomBoundOffset": {
+      "value": 2,
+      "javaType": "int",
+      "source": "net/minecraft/entity/projectile/AbstractArrowEntity.java :: AbstractArrowEntity.tick : L237",
+      "note": "Exklusiver Obergrenzen-Offset in random.nextInt(k / 2 + 2) fuer Crit-Zusatzschaden"
+    },
+    "flameTargetFireSeconds": {
+      "value": 5,
+      "javaType": "int",
+      "source": "net/minecraft/entity/projectile/AbstractArrowEntity.java :: AbstractArrowEntity.tick : L248",
+      "note": "Brenndauer des getroffenen Ziels (ausser Enderman) bei brennendem Pfeil"
+    },
+    "punchHorizontalPerLevel": {
+      "value": 0.6,
+      "javaType": "float",
+      "source": "net/minecraft/entity/projectile/AbstractArrowEntity.java :: AbstractArrowEntity.tick : L261",
+      "note": "Horizontaler Zusatz-Knockback pro Punch-Stufe entlang Pfeil-Flugrichtung (vx/l * punch * 0.6F)"
+    },
+    "punchVerticalBonus": {
+      "value": 0.1,
+      "javaType": "double",
+      "source": "net/minecraft/entity/projectile/AbstractArrowEntity.java :: AbstractArrowEntity.tick : L261",
+      "note": "Vertikaler Zusatz-Knockback bei punch > 0 und horizontaler Pfeilgeschwindigkeit l > 0.0F"
+    },
+    "bounceVelocityMultiplier": {
+      "value": -0.1,
+      "javaType": "float",
+      "source": "net/minecraft/entity/projectile/AbstractArrowEntity.java :: AbstractArrowEntity.tick : L283-L285",
+      "note": "Abprall-Multiplikator auf velocityX/Y/Z, wenn entity.damage() false liefert"
+    },
+    "blockStickPullback": {
+      "value": 0.05,
+      "javaType": "float",
+      "source": "net/minecraft/entity/projectile/AbstractArrowEntity.java :: AbstractArrowEntity.tick : L302-L304",
+      "note": "Rueckzugsdistanz entlang der Richtung beim Steckenbleiben im Block"
+    },
+    "blockStickShakeTicks": {
+      "value": 7,
+      "javaType": "int",
+      "source": "net/minecraft/entity/projectile/AbstractArrowEntity.java :: AbstractArrowEntity.tick : L307",
+      "note": "Shake-Animation in Ticks beim Block-Einschlag (blockiert auch sofortiges Aufheben)"
+    },
+    "rotationSmoothingFactor": {
+      "value": 0.2,
+      "javaType": "float",
+      "source": "net/minecraft/entity/projectile/AbstractArrowEntity.java :: AbstractArrowEntity.tick : L353-L354",
+      "note": "Glaettungsfaktor fuer Pitch und Yaw pro Tick"
+    },
+    "airDrag": {
+      "value": 0.99,
+      "javaType": "float",
+      "source": "net/minecraft/entity/projectile/AbstractArrowEntity.java :: AbstractArrowEntity.tick : L355, L379-L381",
+      "note": "Luftreibung pro Tick (vor Gravitation multipliziert)"
+    },
+    "waterDrag": {
+      "value": 0.6,
+      "javaType": "float",
+      "source": "net/minecraft/entity/projectile/AbstractArrowEntity.java :: AbstractArrowEntity.tick : L372, L379-L381",
+      "note": "Wasserreibung pro Tick bei isTouchingWater()"
+    },
+    "gravityPerTick": {
+      "value": 0.05,
+      "javaType": "float",
+      "source": "net/minecraft/entity/projectile/AbstractArrowEntity.java :: AbstractArrowEntity.tick : L356, L382",
+      "note": "Gravitation pro Tick (nach Drag von velocityY subtrahiert)"
+    },
+    "inGroundDespawnTicks": {
+      "value": 1200,
+      "javaType": "int",
+      "source": "net/minecraft/entity/projectile/AbstractArrowEntity.java :: AbstractArrowEntity.tick : L179",
+      "note": "Despawn-Zeit in Ticks (60 s) im Boden"
+    }
+  },
+  "fireball": {
+    "hitboxWidth": {
+      "value": 1.0,
+      "javaType": "float",
+      "source": "net/minecraft/entity/projectile/ExplosiveProjectileEntity.java :: ExplosiveProjectileEntity.<init> : L36, L57, L69",
+      "note": "Kollisionsbreite (X und Z) fuer ExplosiveProjectileEntity / FireballEntity"
+    },
+    "hitboxHeight": {
+      "value": 1.0,
+      "javaType": "float",
+      "source": "net/minecraft/entity/projectile/ExplosiveProjectileEntity.java :: ExplosiveProjectileEntity.<init> : L36, L57, L69",
+      "note": "Kollisionshoehe (Y) fuer ExplosiveProjectileEntity / FireballEntity"
+    },
+    "smallFireballHitboxSize": {
+      "value": 0.3125,
+      "javaType": "float",
+      "source": "net/minecraft/entity/projectile/SmallFireballEntity.java :: SmallFireballEntity.<init> : L14, L19, L24",
+      "note": "Abgrenzung: Breite und Hoehe von SmallFireballEntity (nicht deflectbar)"
+    },
+    "targetingMargin": {
+      "value": 1.0,
+      "javaType": "float",
+      "source": "net/minecraft/entity/projectile/ExplosiveProjectileEntity.java :: ExplosiveProjectileEntity.getTargetingMargin : L246-L248",
+      "note": "Erweiterung der Ziel-AABB fuer Melee-Angriffe in alle 6 Richtungen -> effektive 3.0F x 3.0F x 3.0F Deflect-Hitbox"
+    },
+    "accelerationMagnitude": {
+      "value": 0.1,
+      "javaType": "double",
+      "source": "net/minecraft/entity/projectile/ExplosiveProjectileEntity.java :: <init> : L61-L63, L77-L79, damage : L262-L264",
+      "note": "Betrag des Beschleunigungsvektors powerX/Y/Z pro Tick (dir / len * 0.1)"
+    },
+    "livingSpawnGaussianSpread": {
+      "value": 0.4,
+      "javaType": "double",
+      "source": "net/minecraft/entity/projectile/ExplosiveProjectileEntity.java :: ExplosiveProjectileEntity.<init> : L73-L75",
+      "note": "Streuung im LivingEntity-Konstruktor: d/e/f += random.nextGaussian() * 0.4 vor Normalisierung"
+    },
+    "deflectVelocityScale": {
+      "value": 1.0,
+      "javaType": "double",
+      "source": "net/minecraft/entity/projectile/ExplosiveProjectileEntity.java :: ExplosiveProjectileEntity.damage : L259-L261",
+      "note": "Direkte Uebernahme des Einheits-Blickvektors getRotation() als neue velocityX/Y/Z (1.0 Block/Tick)"
+    },
+    "selfHitGraceTicks": {
+      "value": 25,
+      "javaType": "int",
+      "source": "net/minecraft/entity/projectile/ExplosiveProjectileEntity.java :: ExplosiveProjectileEntity.tick : L122",
+      "note": "Owner (this.target) wird ignoriert solange field_4041 (Luft-Ticks) < 25"
+    },
+    "entitySearchBoxExpand": {
+      "value": 1.0,
+      "javaType": "double",
+      "source": "net/minecraft/entity/projectile/ExplosiveProjectileEntity.java :: ExplosiveProjectileEntity.tick : L117",
+      "note": "Erweiterung der Kandidaten-Suchbox nach stretch(vx, vy, vz)"
+    },
+    "entityCollisionHitboxExpand": {
+      "value": 0.3,
+      "javaType": "float",
+      "source": "net/minecraft/entity/projectile/ExplosiveProjectileEntity.java :: ExplosiveProjectileEntity.tick : L123-L124",
+      "note": "Erweiterung der Ziel-Entity-AABB beim Feuerball-Flug-Raycast"
+    },
+    "rotationSmoothingFactor": {
+      "value": 0.2,
+      "javaType": "float",
+      "source": "net/minecraft/entity/projectile/ExplosiveProjectileEntity.java :: ExplosiveProjectileEntity.tick : L167-L168",
+      "note": "Glaettungsfaktor fuer Pitch und Yaw pro Tick"
+    },
+    "airDrag": {
+      "value": 0.95,
+      "javaType": "float",
+      "source": "net/minecraft/entity/projectile/ExplosiveProjectileEntity.java :: ExplosiveProjectileEntity.getDrag : L201-L203, tick : L169, L191-L193",
+      "note": "Luftreibung pro Tick (wird NACH Addition von powerX/Y/Z multipliziert -> Terminal Velocity 1.9 Bloecke/Tick)"
+    },
+    "waterDrag": {
+      "value": 0.8,
+      "javaType": "float",
+      "source": "net/minecraft/entity/projectile/ExplosiveProjectileEntity.java :: ExplosiveProjectileEntity.tick : L185, L191-L193",
+      "note": "Wasserreibung pro Tick bei isTouchingWater()"
+    },
+    "gravityPerTick": {
+      "value": 0.0,
+      "javaType": "double",
+      "source": "net/minecraft/entity/projectile/ExplosiveProjectileEntity.java :: ExplosiveProjectileEntity.tick : L188-L193",
+      "note": "Explizit keine Gravitation im gesamten tick()-Verlauf"
+    },
+    "inGroundDespawnTicks": {
+      "value": 600,
+      "javaType": "int",
+      "source": "net/minecraft/entity/projectile/ExplosiveProjectileEntity.java :: ExplosiveProjectileEntity.tick : L90",
+      "note": "Despawn-Zeit in Ticks (30 s), falls inGround == true"
+    },
+    "directHitDamage": {
+      "value": 6.0,
+      "javaType": "float",
+      "source": "net/minecraft/entity/projectile/FireballEntity.java :: FireballEntity.onEntityHit : L31",
+      "note": "Direkter Aufprallschaden auf eine Entity vor der Explosion (DamageSource.fire)"
+    },
+    "defaultExplosionPower": {
+      "value": 1,
+      "javaType": "int",
+      "source": "net/minecraft/entity/projectile/FireballEntity.java :: FireballEntity.explosionPower : L12, net/minecraft/entity/mob/GhastEntity.java :: GhastEntity.fireballStrength : L26",
+      "note": "Standard-Explosionsstaerke einer Vanilla-FireballEntity (Entity-Wirkungsradius r = 2.0F)"
+    }
+  },
+  "explosion": {
+    "entityRadiusMultiplier": {
+      "value": 2.0,
+      "javaType": "float",
+      "source": "net/minecraft/world/explosion/Explosion.java :: Explosion.collectBlocksAndDamageEntities : L108",
+      "note": "Wirkungsradius fuer Entities: float r = this.power * 2.0F"
+    },
+    "damageMultiplier": {
+      "value": 8.0,
+      "javaType": "double",
+      "source": "net/minecraft/world/explosion/Explosion.java :: Explosion.collectBlocksAndDamageEntities : L133",
+      "note": "Faktor in (int)((ad * ad + ad) / 2.0 * 8.0 * r + 1.0)"
+    },
+    "damageBaseOffset": {
+      "value": 1.0,
+      "javaType": "double",
+      "source": "net/minecraft/world/explosion/Explosion.java :: Explosion.collectBlocksAndDamageEntities : L133",
+      "note": "Konstanter Summand +1.0 in der Explosionsschadensformel"
+    },
+    "blastProtectionKnockbackFactorPerLevel": {
+      "value": 0.15,
+      "javaType": "float",
+      "source": "net/minecraft/enchantment/ProtectionEnchantment.java :: ProtectionEnchantment.method_4658 : L85",
+      "note": "Faktor in d -= MathHelper.floor(d * (level * 0.15F)) fuer Blast-Protection-Knockback-Reduktion"
+    },
+    "packetSyncMaxDistSq": {
+      "value": 4096.0,
+      "javaType": "double",
+      "source": "net/minecraft/server/world/ServerWorld.java :: ServerWorld.createExplosion : L799",
+      "note": "Maximale quadratische Distanz (64.0^2) fuer den Versand von ExplosionS2CPacket an Spieler"
+    }
+  }
+}

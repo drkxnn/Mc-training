@@ -1,11 +1,13 @@
 import { attackEntity, onUpdateWalkingPlayer, replayRandom, type AttackResult, type SprintPacket } from './combat';
 import {
-  COMBAT, PLACEMENT, TICK, TICK_MS, VANILLA_189_PROFILE, type ServerPhysicsProfile,
+  BOW, COMBAT, PLACEMENT, TICK, TICK_MS, VANILLA_189_PROFILE, VANILLA_FIREBALL_PROFILE,
+  type FireballProfile, type ServerPhysicsProfile,
 } from './constants';
 import { LivingEntityState, stepLivingMovement, type MovementInput } from './entities';
 import { updateFov } from './interpolation';
 import { applyMouseDelta, clamp } from './math';
 import { placeBlock, type PlacementResult } from './placement';
+import { bowCharge, ProjectileSystem, type ProjectileEvent } from './projectiles';
 import { getMouseOver, type MouseOver } from './raycast';
 import { SOLID_BLOCK, VoxelWorld, type BlockState } from './world';
 
@@ -19,14 +21,14 @@ export interface TickInput extends MovementInput {
   attackHeld?: boolean;
   useHeld?: boolean;
   breakingBlock?: boolean;
-  heldItem?: 'block' | 'sword';
+  heldItem?: 'block' | 'sword' | 'bow' | 'snowball' | 'ender_pearl' | 'fireball';
 }
 
 type EdgeClamp = NonNullable<ReturnType<typeof stepLivingMovement>>;
 type Action =
   | { type: 'tick'; target: MouseOver }
   | ({ type: 'sneakEdgeClamp'; entity: LivingEntityState } & EdgeClamp)
-  | PlacementResult | AttackResult
+  | PlacementResult | AttackResult | ProjectileEvent
   | { type: 'sprintPacket'; packet: SprintPacket }
   | { type: 'sprintReset' }
   | { type: 'knockbackApplied'; target: LivingEntityState; motionX: number; motionY: number; motionZ: number;
@@ -39,6 +41,8 @@ export interface SimulationOptions {
   player?: LivingEntityState;
   entities?: LivingEntityState[];
   profile?: Partial<ServerPhysicsProfile>;
+  fireballProfile?: Partial<FireballProfile>;
+  disableRandomSpread?: boolean;
   creative?: boolean;
   block?: BlockState;
   readInput?: () => TickInput;
@@ -60,6 +64,11 @@ export class Mc189Simulation {
   readonly player: LivingEntityState;
   readonly entities: LivingEntityState[];
   readonly profile: Readonly<ServerPhysicsProfile>;
+  readonly fireballProfile: Readonly<FireballProfile>;
+  readonly disableRandomSpread: boolean;
+  private readonly shots: ProjectileSystem;
+  private nextEntityId = 1;
+  private bowFromInput = false;
   readonly creative: boolean;
   block: BlockState;
   tickCount = 0;
@@ -79,18 +88,68 @@ export class Mc189Simulation {
     this.entities = options.entities ?? [];
     this.profile = Object.freeze({ ...VANILLA_189_PROFILE, ...options.profile });
     for (const [key, value] of Object.entries(this.profile)) {
-      if (key === 'wTapRequiresServerSprintReset') continue;
+      if (key === 'wTapRequiresServerSprintReset' || key === 'snowballPlayerKnockback') {
+        if (typeof value !== 'boolean') throw new RangeError('Invalid combat profile setting: ' + key);
+        continue;
+      }
       if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || (key === 'knockbackFriction' && value === 0)
-        || ((key === 'missPenaltyTicks' || key === 'maxHurtResistantTime') && !Number.isSafeInteger(value))) {
+        || (['missPenaltyTicks', 'maxHurtResistantTime', 'powerLevel', 'punchLevel'].includes(key) && !Number.isSafeInteger(value))) {
         throw new RangeError('Invalid combat profile setting: ' + key);
       }
     }
+    this.fireballProfile = Object.freeze({ ...VANILLA_FIREBALL_PROFILE, ...options.fireballProfile });
+    for (const [key, value] of Object.entries(this.fireballProfile)) {
+      if (key === 'selfDamage' && value === null) continue;
+      if (key === 'throwFromItem' || key === 'breakPlacedBlocks') {
+        if (typeof value === 'boolean') continue;
+      } else if (typeof value === 'number' && Number.isFinite(value) && value >= 0
+        && (key !== 'cooldownTicks' || Number.isSafeInteger(value))) continue;
+      throw new RangeError('Invalid fireball profile setting: ' + key);
+    }
+    this.disableRandomSpread = options.disableRandomSpread ?? false;
     this.creative = options.creative ?? false;
     this.block = options.block ?? SOLID_BLOCK;
     this.readInput = options.readInput;
     this.entityInput = options.entityInput;
     this.random = replayRandom(options.seed);
-    for (const e of [this.player, ...this.entities]) e.maxHurtResistantTime = this.profile.maxHurtResistantTime;
+    this.shots = new ProjectileSystem(this, this.random, (event, time) => this.emit(event, time));
+    this.player.isPlayer = true;
+    for (const e of [this.player, ...this.entities]) {
+      e.id = this.nextEntityId++;
+      e.maxHurtResistantTime = this.profile.maxHurtResistantTime;
+    }
+  }
+
+  get projectiles() { return this.shots.active; }
+
+  throwSnowball(owner = this.player, time?: number) {
+    return this.shots.shoot('snowball', owner, 0, time);
+  }
+
+  throwEnderPearl(owner = this.player, time?: number) {
+    if (owner === this.player && this.creative) return null;
+    return this.shots.shoot('ender_pearl', owner, 0, time);
+  }
+
+  launchFireball(owner = this.player, time?: number) {
+    return this.shots.launch(owner, time);
+  }
+
+  startBowDraw() {
+    const p = this.player;
+    if (p.isUsingItem) return;
+    this.bowFromInput = false;
+    p.isDrawingBow = p.isUsingItem = true;
+    p.bowChargeTicks = 0;
+  }
+
+  releaseBow() {
+    const p = this.player;
+    if (!p.isDrawingBow) return null;
+    const charge = bowCharge(p.bowChargeTicks);
+    this.bowFromInput = p.isDrawingBow = p.isUsingItem = false;
+    p.bowChargeTicks = 0;
+    return charge < BOW.minChargeThreshold ? null : this.shots.shoot('arrow', p, charge);
   }
 
   subscribe(listener: (event: PhysicsEvent) => void) {
@@ -130,6 +189,10 @@ export class Mc189Simulation {
       return;
     }
     const hit = this.target;
+    if (hit.type === 'FIREBALL') {
+      this.shots.deflect(hit.projectile, this.player, true, time);
+      return;
+    }
     if (hit.type !== 'ENTITY') {
       if (hit.type === 'BLOCK' && !this.creative) this.breakingBlock = true;
       if (hit.type === 'MISS' && !this.creative) this.leftClickCounter = this.profile.missPenaltyTicks;
@@ -148,7 +211,14 @@ export class Mc189Simulation {
   private use(input: TickInput, time?: number) {
     if (input.breakingBlock ?? this.breakingBlock) return;
     this.rightClickDelayTimer = PLACEMENT.rightClickDelayTicks;
-    if (input.heldItem === 'sword') {
+    if (input.heldItem === 'snowball') this.throwSnowball(this.player, time);
+    else if (input.heldItem === 'ender_pearl') this.throwEnderPearl(this.player, time);
+    else if (input.heldItem === 'fireball') {
+      if (this.fireballProfile.throwFromItem) this.launchFireball(this.player, time);
+    } else if (input.heldItem === 'bow') {
+      this.startBowDraw();
+      this.bowFromInput = true;
+    } else if (input.heldItem === 'sword') {
       this.player.isUsingItem = this.player.isBlocking = true;
       this.player.useTicks = COMBAT.swordBlockMaxUseTicks;
     } else {
@@ -158,7 +228,9 @@ export class Mc189Simulation {
 
   private handleClicks(input: TickInput) {
     const p = this.player;
-    if (p.isUsingItem) {
+    if (p.isDrawingBow) {
+      if (this.bowFromInput && !input.useHeld && !input.useItem) this.releaseBow();
+    } else if (p.isUsingItem) {
       if (!input.useHeld && !input.useItem) {
         p.isUsingItem = p.isBlocking = false;
         p.useTicks = 0;
@@ -170,7 +242,7 @@ export class Mc189Simulation {
     }
     if (input.useHeld && !p.isUsingItem) {
       if (this.rightClickDelayTimer === 0) this.use(input);
-      else if (input.heldItem !== 'sword') {
+      else if (!input.heldItem || input.heldItem === 'block') {
         const clicks = input.useClicks;
         if (!(typeof clicks === 'number' ? clicks : clicks?.length)) {
           this.emit({ type: 'blockPlaceFailed', reason: 'COOLDOWN' });
@@ -197,7 +269,7 @@ export class Mc189Simulation {
   stepTick(input?: TickInput) {
     this.tickCount++;
     if (this.rightClickDelayTimer > 0) this.rightClickDelayTimer--;
-    this.target = getMouseOver(this.world, this.player, this.entities, this.creative, this.profile);
+    this.target = getMouseOver(this.world, this.player, this.entities, this.creative, this.profile, 1, this.projectiles);
     const keys = input ?? this.readInput?.() ?? {};
     if (this.leftClickCounter > 0) this.leftClickCounter--;
     this.handleClicks(keys);
@@ -214,7 +286,11 @@ export class Mc189Simulation {
         this.emit({ type: 'sprintReset' });
       }
     }
-    for (const e of this.entities) this.move(e, this.entityInput?.(e, this.tickCount) ?? {});
+    for (const e of this.entities) {
+      if (!e.id) e.id = this.nextEntityId++;
+      this.move(e, this.entityInput?.(e, this.tickCount) ?? {});
+    }
+    this.shots.tick();
     this.emit({ type: 'tick', target: this.target });
   }
 }

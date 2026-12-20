@@ -22,6 +22,32 @@ export function cos(angle: number) {
 
 export const floorDouble = Math.floor;
 
+// MathHelper.atan2 (projectile spec §1.1). Its inverse square root and
+// quantized arcsine differ from Math.atan2 even after rounding to float.
+const bits = new DataView(new ArrayBuffer(8));
+bits.setBigUint64(0, 4805340802404319232n);
+const bias = bits.getFloat64(0);
+const arc = Float64Array.from({ length: 257 }, (_, i) => Math.asin(i / 256));
+const arcCos = arc.map(Math.cos);
+
+export function atan2(y: number, x: number) {
+  const squared = x * x + y * y;
+  bits.setFloat64(0, squared);
+  bits.setBigUint64(0, 6910469410427058090n - (bits.getBigUint64(0) >> 1n));
+  const estimate = bits.getFloat64(0);
+  const scale = estimate * (1.5 - 0.5 * squared * estimate * estimate);
+  const swapped = Math.abs(y) > Math.abs(x);
+  const major = Math.abs(swapped ? y : x) * scale;
+  const minor = Math.abs(swapped ? x : y) * scale;
+  const sample = bias + minor - bias;
+  const index = sample * 256;
+  const error = minor * arcCos[index] - major * sample;
+  let angle = arc[index] + (6 + error * error) * error * (1 / 6);
+  if (swapped) angle = Math.PI / 2 - angle;
+  if (x < 0) angle = Math.PI - angle;
+  return y < 0 ? -angle : angle;
+}
+
 export function wrapAngleTo180(angle: number) {
   const a = f(angle) % TICK.wrapDegreesModulus;
   if (a >= TICK.wrapDegreesHalfRange) return f(a - TICK.wrapDegreesModulus);

@@ -1,6 +1,6 @@
 import { AxisAlignedBB } from './aabb';
 import {
-  COMBAT, EDGE, HITBOX, MOVEMENT as M, VANILLA_189_PROFILE, type ServerPhysicsProfile,
+  BOW, COMBAT, EDGE, HITBOX, MOVEMENT as M, VANILLA_189_PROFILE, type ServerPhysicsProfile,
 } from './constants';
 import { cos, DEG_TO_RAD, floorDouble, heading, sin } from './math';
 import type { VoxelWorld } from './world';
@@ -18,6 +18,13 @@ export interface MovementInput {
 }
 
 export class LivingEntityState {
+  id = 0;
+  isPlayer = false;
+  alive = true;
+  invulnerable = false;
+  blastProtectionLevel = 0;
+  isDrawingBow = false;
+  bowChargeTicks = 0;
   posX: number;
   posY: number;
   posZ: number;
@@ -234,11 +241,17 @@ export function stepLivingMovement(
   if (e.hurtResistantTime > 0) e.hurtResistantTime--;
   if (e.sprintTicksLeft > 0 && --e.sprintTicksLeft === 0) e.setSprinting(false);
   if (e.sprintToggleTimer > 0) e.sprintToggleTimer--;
-  if (input.useItem !== undefined) e.isUsingItem = input.useItem;
+  if (e.isDrawingBow) {
+    e.isUsingItem = true;
+    if (++e.bowChargeTicks >= BOW.maxUseTimeTicks) {
+      e.isDrawingBow = e.isUsingItem = false;
+      e.bowChargeTicks = 0;
+    }
+  } else if (input.useItem !== undefined) e.isUsingItem = input.useItem;
   const axis = (value = 0) => {
     let v = f(value);
     if (input.sneak) v = f(v * M.sneakInputMultiplier);
-    if (e.isUsingItem && !e.riding) v = f(v * M.itemUseInputMultiplier);
+    if (e.isUsingItem && !e.riding) v = f(v * (e.isDrawingBow ? BOW.useMovementInputMultiplier : M.itemUseInputMultiplier));
     return v;
   };
   const forward = axis(input.moveForward), strafe = axis(input.moveStrafe);

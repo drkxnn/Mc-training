@@ -4,12 +4,14 @@ import {
   type BlockState, type LivingEntityState, type Mc189Simulation, type Vec3, type VoxelWorld,
 } from '../physics/mc189';
 import { CanvasPointerLock } from './pointerLock';
+import { ProjectileMeshes } from './projectileMeshes';
 import { blockTransform, VoxelMeshes, type BlockColor } from './voxelMeshes';
 
 export interface Mc189RendererOptions {
   blockColor?: BlockColor;
   showHitboxes?: boolean;
   showExpanded?: boolean;
+  showProjectileTrails?: boolean;
   onLockChange?: (locked: boolean) => void;
   onLockError?: (message: string) => void;
 }
@@ -87,6 +89,7 @@ export class Mc189Renderer {
   private readonly scene = new THREE.Scene();
   private readonly camera = new THREE.PerspectiveCamera(CAMERA.defaultFov, 1, 0.03, 160);
   private readonly blocks: VoxelMeshes;
+  private readonly shots = new ProjectileMeshes();
   private readonly cube = new THREE.BoxGeometry();
   private readonly edges = new THREE.EdgesGeometry(this.cube);
   private readonly selection = new THREE.LineSegments(this.edges, new THREE.LineBasicMaterial({ color: 0x080a0c }));
@@ -98,6 +101,7 @@ export class Mc189Renderer {
   private disposed = false;
   showHitboxes: boolean;
   showExpanded: boolean;
+  showProjectileTrails: boolean;
 
   constructor(canvas: HTMLCanvasElement, options: Mc189RendererOptions = {}) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -105,12 +109,14 @@ export class Mc189Renderer {
     this.pointerLock = new CanvasPointerLock(canvas, options);
     this.showHitboxes = options.showHitboxes ?? true;
     this.showExpanded = options.showExpanded ?? false;
+    this.showProjectileTrails = options.showProjectileTrails ?? false;
     this.blocks = new VoxelMeshes(options.blockColor);
     this.scene.background = new THREE.Color(0xeaf0f5);
     const sun = new THREE.DirectionalLight(0xffffff, 1.6);
     sun.position.set(6, 12, 4);
     this.selection.matrixAutoUpdate = false;
     this.scene.add(new THREE.HemisphereLight(0xffffff, 0xc3cedc, 1.9), sun, this.blocks.group, this.selection);
+    this.scene.add(this.shots.group);
     const resize = () => {
       if (this.disposed) return;
       const width = Math.max(1, canvas.clientWidth), height = Math.max(1, canvas.clientHeight);
@@ -144,7 +150,8 @@ export class Mc189Renderer {
     if (this.world !== sim.world) this.syncWorld(sim.world);
     updateCamera(this.camera, sim, fov);
     const t = sim.renderPartialTicks;
-    const target = getMouseOver(sim.world, sim.player, sim.entities, sim.creative, sim.profile, t);
+    this.shots.sync(sim.projectiles, t, this.showProjectileTrails);
+    const target = getMouseOver(sim.world, sim.player, sim.entities, sim.creative, sim.profile, t, sim.projectiles);
     this.selection.visible = target.type === 'BLOCK';
     if (target.type === 'BLOCK') {
       const p = target.blockPos;
@@ -177,6 +184,7 @@ export class Mc189Renderer {
     this.observer.disconnect();
     this.pointerLock.dispose();
     this.blocks.dispose();
+    this.shots.dispose();
     for (const model of this.models.values()) model.dispose();
     this.models.clear();
     this.cube.dispose();

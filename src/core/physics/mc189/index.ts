@@ -6,6 +6,7 @@ export * from './entities';
 export * from './raycast';
 export * from './combat';
 export * from './placement';
+export * from './projectiles';
 export * from './simulation';
 export * from './interpolation';
 export * from './inputBridge';

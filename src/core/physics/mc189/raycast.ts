@@ -1,7 +1,8 @@
 import { distanceSquared, type Intercept, type Vec3 } from './aabb';
-import { COMBAT, PLACEMENT, VANILLA_189_PROFILE, type ServerPhysicsProfile } from './constants';
+import { COMBAT, FIREBALL, PLACEMENT, VANILLA_189_PROFILE, type ServerPhysicsProfile } from './constants';
 import type { LivingEntityState } from './entities';
-import { getInterpolatedEntity } from './interpolation';
+import { getInterpolatedEntity, getInterpolatedPose } from './interpolation';
+import type { ProjectileState } from './projectiles';
 import { cos, DEG_TO_RAD, floorDouble, sin } from './math';
 import type { VoxelWorld } from './world';
 
@@ -15,7 +16,13 @@ export interface EntityHit {
   hitVec: Vec3;
   distance: number;
 }
-export type MouseOver = BlockHit | EntityHit | { type: 'MISS' };
+export interface FireballHit {
+  type: 'FIREBALL';
+  projectile: ProjectileState;
+  hitVec: Vec3;
+  distance: number;
+}
+export type MouseOver = BlockHit | EntityHit | FireballHit | { type: 'MISS' };
 
 export function getBlockReachDistance(creative = false) {
   return creative ? PLACEMENT.blockReachCreative : PLACEMENT.blockReachSurvival;
@@ -46,13 +53,13 @@ function boundary(pos: number, end: number, cell: number, target: number) {
 }
 
 /** §5.2. Recompute the three crossings from the last boundary, including negative cells. */
-export function traceSegment(world: VoxelWorld, origin: Vec3, end: Vec3): BlockHit | null {
+export function traceSegment(world: VoxelWorld, origin: Vec3, end: Vec3, solidOnly = false): BlockHit | null {
   const tx = floorDouble(end.x), ty = floorDouble(end.y), tz = floorDouble(end.z);
   let p = origin, x = floorDouble(p.x), y = floorDouble(p.y), z = floorDouble(p.z);
   let steps = PLACEMENT.rayTraceMaxSteps;
   while (true) {
     const block = world.getBlock(x, y, z);
-    if (block) {
+    if (block && !block.water && (!solidOnly || block.solid)) {
       const hit = block.bounds.calculateIntercept(
         { x: p.x - x, y: p.y - y, z: p.z - z },
         { x: end.x - x, y: end.y - y, z: end.z - z },
@@ -96,13 +103,14 @@ export function rayTraceBlocks(world: VoxelWorld, viewer: LivingEntityState, cre
 export function getMouseOver(
   world: VoxelWorld, viewer: LivingEntityState, entities: readonly LivingEntityState[],
   creative = false, profile: ServerPhysicsProfile = VANILLA_189_PROFILE, partialTicks = 1,
+  projectiles: readonly ProjectileState[] = [],
 ): MouseOver {
   const { origin, look } = viewRay(viewer, partialTicks);
   const blockReach = getBlockReachDistance(creative);
   const block = traceSegment(world, origin, endPoint(origin, look, blockReach));
   const reach = creative ? COMBAT.entityReachCreative : profile.entityReachSurvival;
   const end = endPoint(origin, look, Math.max(reach, blockReach));
-  let nearest: EntityHit | undefined;
+  let nearest: EntityHit | FireballHit | undefined;
   let limit = block?.distance ?? Infinity;
   for (const entity of entities) {
     if (entity === viewer) continue;
@@ -116,6 +124,17 @@ export function getMouseOver(
     if (hit && hit.distance < limit) {
       limit = hit.distance;
       nearest = { type: 'ENTITY', entity, hitVec: hit.hitVec, distance: hit.distance };
+    }
+  }
+  for (const projectile of projectiles) {
+    if (projectile.type !== 'fireball') continue;
+    const { x, y, z } = getInterpolatedPose(projectile, partialTicks);
+    const bounds = projectile.boundingBox.offset(x - projectile.posX, y - projectile.posY, z - projectile.posZ)
+      .expand(FIREBALL.targetingMargin);
+    const hit = bounds.contains(origin) ? { distance: 0, hitVec: origin } : bounds.calculateIntercept(origin, end);
+    if (hit && hit.distance < limit) {
+      limit = hit.distance;
+      nearest = { type: 'FIREBALL', projectile, hitVec: hit.hitVec, distance: hit.distance };
     }
   }
   // An out-of-reach entity can obscure a reachable block (§6.2).

@@ -160,7 +160,19 @@ function createTraining(canvas: HTMLCanvasElement) {
 - `bridge-rhythm` kann `createBridgePlatform(1, 1)` verwenden und über `sim.subscribe` die Ereignisse `sneakEdgeClamp`, `blockPlaced`, `blockPlaceFailed` und `playerFell` auswerten. `tick` und `timeMs` zählen ab Simulationsstart, `inputTimeMs` enthält bei Klicks den ursprünglichen Zeitstempel von `performance.now()`.
 - `wtap-cps` kann mit `readInput: () => ({ ...bridge.readInput(), heldItem: 'sword' })` blocken und `sprintPacket`, `sprintReset`, `attackHit` und `knockbackApplied` vergleichen. Beim Beenden die von `subscribe` zurückgegebene Funktion und `dispose()` aufrufen.
 
-**Referenzmessungen und Annahmen** (`npm run test:physics`)
+### Projektile und Bogen
+
+`sim.throwSnowball()`, `sim.throwEnderPearl()` und `sim.launchFireball()` verwenden standardmäßig den Spieler. Ein Dummy aus `sim.entities` kann als Werfer übergeben werden. `sim.startBowDraw()` hält den Bogen bis `sim.releaseBow()` gespannt. Vor Tick 3 liefert das Loslassen `null`, ab Tick 20 einen kritischen Pfeil. Alternativ steuern `heldItem`, `useClicks` und `useHeld` die Benutzung. Ein Linksklick kann einen anvisierten Feuerball zurückschlagen.
+
+Die Simulation aktualisiert `sim.projectiles` nach der Bewegung aller lebenden Entities. `sim.subscribe` meldet `projectileSpawned`, `projectileHitBlock`, `projectileHitEntity`, `enderPearlTeleport`, `fireballDeflected` und `fireballExploded`. Der Strahl endet am Trefferpunkt `hitVec`. Teleport und Explosion verwenden gemäß [Projektil-Spezifikation](docs/mc189-physics/MC189_PROJECTILES_SPEC.md) die Projektilposition am Tickanfang. Der Renderer interpoliert die Flugbahn und zeichnet mit `showProjectileTrails: true` kurze Spuren.
+
+`new Mc189Simulation({ disableRandomSpread: true, fireballProfile: BEDWARS_FIREBALL_PROFILE })` ermöglicht reproduzierbare Würfe. `seed` steuert den Zufallsgenerator für Streuung und Treffer. Über `profile` lassen sich `powerLevel`, `punchLevel` und `snowballPlayerKnockback` setzen. Dummies zählen standardmäßig als Nichtspieler. Für PvP-Ziele setzt das Modul `isPlayer = true`.
+
+`VANILLA_FIREBALL_PROFILE` ist die Vorgabe. Ein direkter API-Aufruf erzeugt einen Feuerball aus dem Stand, die Vanilla-Feuerkugel als Item erlaubt keinen Wurf. Das BedWars-Preset aktiviert `throwFromItem` und startet auf Augenhöhe. Sein `FireballProfile` legt `launchSpeed`, `cooldownTicks`, `blastRadius`, `horizontalForce`, `verticalForce` und die Eigenschadensgrenze `selfDamage` fest (`null` für Vanilla-Schaden). `breakPlacedBlocks` entfernt nur Blöcke, die `placeBlock` gesetzt hat oder die über `world.setBlock(x, y, z, block, true)` markiert wurden. Die BedWars-Werte sind Trainingsparameter, da der Vanilla-Code keine Serverprofile enthält.
+
+### Referenzmessungen und Annahmen (`npm run test:physics`)
+
+- Ohne Streuung erreicht ein voll gespannter, horizontaler Pfeil 3 Blöcke/Tick. Im BedWars-Preset erreicht ein stehender Spieler bei 180° Yaw und 60° Pitch auf ebener Fläche 3,905005 Blöcke über der Starthöhe.
 
 - §3.3 setzt vor Tick 6 die verbleibende Aufwärtsgeschwindigkeit 0,00301626 auf null. Die Sprunghöhe beträgt damit 1,249187 Blöcke. Die Vergleichsrechnung ohne diese Schwelle ergibt 1,252203. Die Landung erfolgt in Tick 12. Drei aufeinanderfolgende Sprint-Sprünge auf normalen Blöcken erreichen 3,62917, 4,15090 und 4,25184 Blöcke.
 - §4.2 löst Y vor X und Z auf. Nach 60 Sneak-Ticks verlässt die Hitbox in Tick 61 den Block. In Tick 62 sinkt Y erstmals. `playerFell` meldet diesen Übergang vom Boden in den Fall.

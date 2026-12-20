@@ -1,13 +1,41 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { InstancedMesh, LineSegments, Matrix4, PerspectiveCamera, Vector3 } from 'three';
+import { InstancedMesh, Line, LineSegments, Matrix4, Mesh, PerspectiveCamera, Vector3 } from 'three';
 import {
   createFlatArena, getInterpolatedEntity, getRotationVector, HITBOX, ICE, LivingEntityState,
   Mc189Simulation, moveFlying, VoxelWorld,
 } from '../../physics/mc189';
 import { updateCamera } from '../mc189Renderer';
 import { VoxelMeshes } from '../voxelMeshes';
+import { ProjectileMeshes } from '../projectileMeshes';
 import { CanvasPointerLock } from '../pointerLock';
+
+test('projectile poses interpolate and trails retire on impact without disposing shared geometry', () => {
+  const sim = new Mc189Simulation({ disableRandomSpread: true });
+  const models = new ProjectileMeshes();
+  sim.startBowDraw();
+  for (let i = 0; i < 20; i++) sim.stepTick();
+  sim.player.yaw = 90;
+  const arrow = sim.releaseBow()!;
+  sim.stepTick();
+  models.sync(sim.projectiles, 0.5, true);
+  const [mesh, trail] = models.group.children;
+  assert.ok(mesh instanceof Mesh && trail instanceof Line);
+  assert.equal(mesh.position.x, (arrow.prevPosX + arrow.posX) / 2);
+  assert.ok(mesh.getWorldDirection(new Vector3()).x < -0.999);
+  let disposed = 0;
+  for (const obj of [mesh.geometry, mesh.material, trail.geometry, trail.material]) {
+    obj.addEventListener('dispose', () => disposed++);
+  }
+  arrow.inGround = true;
+  models.sync(sim.projectiles, 1, true);
+  assert.equal(disposed, 2);
+  assert.equal(models.group.children.length, 1);
+  models.sync([], 1, false);
+  assert.equal(models.group.children.length, 0);
+  models.dispose();
+  assert.equal(disposed, 4);
+});
 
 test('Three camera aligns with the quantized ray, forward and strafe at every heading', () => {
   const sim = new Mc189Simulation();

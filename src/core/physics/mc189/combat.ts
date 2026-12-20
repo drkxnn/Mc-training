@@ -20,7 +20,7 @@ export function isCriticalHit(e: LivingEntityState) {
   return e.fallDistance > 0 && !e.onGround && !e.isClimbing && !e.inWater && !e.blind && !e.riding;
 }
 
-// Deterministic entropy source for the Math.random() calls in §6.4 only.
+// Deterministic entropy source for combat and projectile replays.
 // xorshift32 is replay infrastructure, separate from the vanilla impulse.
 export function replayRandom(seed = 1) {
   let state = seed | 0;
@@ -85,20 +85,35 @@ export function attackEntity(
     { x: target.posX, y: target.posY, z: target.posZ });
   if (distanceSq >= limit) return { type: 'attackMiss', reason: 'SERVER_REACH' };
 
-  target.maxHurtResistantTime = profile.maxHurtResistantTime;
-  const fullHit = target.hurtResistantTime <= target.maxHurtResistantTime / C.invulnerabilityThresholdDivisor;
-  if (!fullHit && amount <= target.lastDamage) return { type: 'attackMiss', reason: 'INVULNERABLE' };
-
-  let damage = fullHit ? amount : f(amount - target.lastDamage);
-  target.lastDamage = amount;
-  if (target.isBlocking && damage > 0) damage = f(f(C.swordBlockDamageOffset + damage) * C.swordBlockDamageMultiplier);
-  target.damageTaken = f(target.damageTaken + damage);
+  const hit = applyDamage(target, amount, profile);
+  if (!hit) return { type: 'attackMiss', reason: 'INVULNERABLE' };
+  const { fullHit, damage } = hit;
   const level = fullHit ? a.knockbackLevel + (sprint ? W_TAP.sprintBonusLevel : 0) : 0;
   if (fullHit) {
-    target.hurtResistantTime = target.maxHurtResistantTime;
-    target.hurtTime = C.hurtAnimationTicks;
     knockBack(a, target, level, profile, random);
     if (level > 0) a.serverSprintState = false;
   }
   return { type: 'attackHit', target, damage, critical, sprintBonus: fullHit && sprint, knockbackLevel: level, fullHit };
+}
+
+/** Damage acceptance and i-frames are shared. Each source applies its own impulses. */
+export function applyDamage(target: LivingEntityState, amount: number, profile: ServerPhysicsProfile,
+  bypassArmor = false) {
+  if (!target.alive || target.invulnerable) return null;
+  amount = f(amount);
+  target.maxHurtResistantTime = profile.maxHurtResistantTime;
+  const fullHit = target.hurtResistantTime <= target.maxHurtResistantTime / C.invulnerabilityThresholdDivisor;
+  if (!fullHit && amount <= target.lastDamage) return null;
+
+  let damage = fullHit ? amount : f(amount - target.lastDamage);
+  target.lastDamage = amount;
+  if (!bypassArmor && target.isBlocking && damage > 0) {
+    damage = f(f(C.swordBlockDamageOffset + damage) * C.swordBlockDamageMultiplier);
+  }
+  target.damageTaken = f(target.damageTaken + damage);
+  if (fullHit) {
+    target.hurtResistantTime = target.maxHurtResistantTime;
+    target.hurtTime = C.hurtAnimationTicks;
+  }
+  return { fullHit, damage };
 }
