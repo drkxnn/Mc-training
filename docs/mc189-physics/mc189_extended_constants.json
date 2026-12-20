@@ -1,0 +1,514 @@
+{
+  "mining": {
+    "effectiveToolDivisor": {
+      "value": 30.0,
+      "javaType": "float",
+      "source": "net/minecraft/block/Block.java :: Block.calcBlockBreakingData : L819",
+      "note": "Teiler in player.getMiningSpeed(this) / f / 30.0F bei isUsingEffectiveTool(this) == true"
+    },
+    "ineffectiveToolDivisor": {
+      "value": 100.0,
+      "javaType": "float",
+      "source": "net/minecraft/block/Block.java :: Block.calcBlockBreakingData : L819",
+      "note": "Teiler in player.getMiningSpeed(this) / f / 100.0F bei isUsingEffectiveTool(this) == false"
+    },
+    "instantBreakThreshold": {
+      "value": 1.0,
+      "javaType": "float",
+      "source": "net/minecraft/client/network/ClientPlayerInteractionManager.java :: ClientPlayerInteractionManager.attackBlock : L168, updateBlockBreakingProgress : L229",
+      "note": "Abbruch-/Fertigstellungsschwelle fuer Sofort-Abbau (calcBlockBreakingData >= 1.0F) bzw. regulaeren Abbau (currentBreakingProgress >= 1.0F)"
+    },
+    "serverFinishProgressThreshold": {
+      "value": 0.7,
+      "javaType": "float",
+      "source": "net/minecraft/server/network/ServerPlayerInteractionManager.java :: ServerPlayerInteractionManager.method_10764 : L154",
+      "note": "Serverseitige Akzeptanzschwelle fuer STOP_DESTROY_BLOCK: calcBlockBreakingData * (i + 1) >= 0.7F"
+    },
+    "blockHitDelayTicks": {
+      "value": 5,
+      "javaType": "int",
+      "source": "net/minecraft/client/network/ClientPlayerInteractionManager.java :: ClientPlayerInteractionManager.attackBlock : L155, updateBlockBreakingProgress : L204, L235",
+      "note": "blockBreakingCooldown = 5 Ticks nach Fertigstellung eines nicht-sofortigen Block-Abbaus bzw. im Creative-Modus"
+    },
+    "soundStepIntervalTicks": {
+      "value": 4.0,
+      "javaType": "float",
+      "source": "net/minecraft/client/network/ClientPlayerInteractionManager.java :: ClientPlayerInteractionManager.updateBlockBreakingProgress : L215",
+      "note": "Intervall fuer Abbau-Geraeusche: blockBreakingSoundCooldown % 4.0F == 0.0F"
+    },
+    "crackStageScale": {
+      "value": 10.0,
+      "javaType": "float",
+      "source": "net/minecraft/client/network/ClientPlayerInteractionManager.java :: ClientPlayerInteractionManager.attackBlock : L177, updateBlockBreakingProgress : L238",
+      "note": "Skalierung der Riss-Stufen: Client (int)(currentBreakingProgress * 10.0F) - 1 (-1..8), Server (int)(f * 10.0F) (0..9, ServerPlayerInteractionManager.java : L141)"
+    },
+    "crackStageClientOffset": {
+      "value": -1,
+      "javaType": "int",
+      "source": "net/minecraft/client/network/ClientPlayerInteractionManager.java :: ClientPlayerInteractionManager.attackBlock : L177, updateBlockBreakingProgress : L238",
+      "note": "Client-Offset in setBlockBreakingInfo: liefert -1 bei Fortschritt < 0.1F und 0..8 bei 0.1F..0.999F"
+    },
+    "efficiencyMinBaseSpeedExclusive": {
+      "value": 1.0,
+      "javaType": "float",
+      "source": "net/minecraft/entity/player/PlayerEntity.java :: PlayerEntity.getMiningSpeed : L640",
+      "note": "Efficiency greift nur, wenn die Werkzeug-Basisgeschwindigkeit f > 1.0F ist"
+    },
+    "efficiencyFlatBonus": {
+      "value": 1,
+      "javaType": "int",
+      "source": "net/minecraft/entity/player/PlayerEntity.java :: PlayerEntity.getMiningSpeed : L644",
+      "note": "Konstanter Summand in f += i * i + 1 fuer Efficiency-Stufe i > 0"
+    },
+    "hasteBonusPerLevel": {
+      "value": 0.2,
+      "javaType": "float",
+      "source": "net/minecraft/entity/player/PlayerEntity.java :: PlayerEntity.getMiningSpeed : L649",
+      "note": "Multiplikator pro Haste-Stufe: f *= 1.0F + (amplifier + 1) * 0.2F (+20% je Level)"
+    },
+    "waterSubmergedPenaltyDivisor": {
+      "value": 5.0,
+      "javaType": "float",
+      "source": "net/minecraft/entity/player/PlayerEntity.java :: PlayerEntity.getMiningSpeed : L672",
+      "note": "Divisor f /= 5.0F bei isSubmergedIn(Material.WATER) && !EnchantmentHelper.hasAquaAffinity(this)"
+    },
+    "airbornePenaltyDivisor": {
+      "value": 5.0,
+      "javaType": "float",
+      "source": "net/minecraft/entity/player/PlayerEntity.java :: PlayerEntity.getMiningSpeed : L676",
+      "note": "Divisor f /= 5.0F wenn !this.onGround"
+    },
+    "miningFatigueLevel1Multiplier": {
+      "value": 0.3,
+      "javaType": "float",
+      "source": "net/minecraft/entity/player/PlayerEntity.java :: PlayerEntity.getMiningSpeed : L656",
+      "note": "Mining Fatigue I (amplifier 0) Multiplikator"
+    },
+    "miningFatigueLevel2Multiplier": {
+      "value": 0.09,
+      "javaType": "float",
+      "source": "net/minecraft/entity/player/PlayerEntity.java :: PlayerEntity.getMiningSpeed : L659",
+      "note": "Mining Fatigue II (amplifier 1) Multiplikator"
+    },
+    "miningFatigueLevel3Multiplier": {
+      "value": 0.0027,
+      "javaType": "float",
+      "source": "net/minecraft/entity/player/PlayerEntity.java :: PlayerEntity.getMiningSpeed : L662",
+      "note": "Mining Fatigue III (amplifier 2) Multiplikator"
+    },
+    "miningFatigueLevel4Multiplier": {
+      "value": 0.00081,
+      "javaType": "float",
+      "source": "net/minecraft/entity/player/PlayerEntity.java :: PlayerEntity.getMiningSpeed : L666",
+      "note": "Mining Fatigue IV+ (amplifier >= 3) Multiplikator (8.1E-4F)"
+    }
+  },
+  "blocks": {
+    "woolHardness": {
+      "value": 0.8,
+      "javaType": "float",
+      "source": "net/minecraft/block/Block.java :: Block.setup : L1640",
+      "note": "Wolle (wool, ID 35, Material.WOOL): setStrength(0.8F)"
+    },
+    "planksHardness": {
+      "value": 2.0,
+      "javaType": "float",
+      "source": "net/minecraft/block/Block.java :: Block.setup : L1584",
+      "note": "Holzplanken (planks, ID 5, Material.WOOD): setStrength(2.0F).setResistance(5.0F)"
+    },
+    "endStoneHardness": {
+      "value": 3.0,
+      "javaType": "float",
+      "source": "net/minecraft/block/Block.java :: Block.setup : L1798",
+      "note": "Endstein (end_stone, ID 121, Material.STONE): setStrength(3.0F).setResistance(15.0F)"
+    },
+    "obsidianHardness": {
+      "value": 50.0,
+      "javaType": "float",
+      "source": "net/minecraft/block/Block.java :: Block.setup : L1667",
+      "note": "Obsidian (obsidian, ID 49, Material.STONE): setStrength(50.0F).setResistance(2000.0F)"
+    },
+    "glassHardness": {
+      "value": 0.3,
+      "javaType": "float",
+      "source": "net/minecraft/block/Block.java :: Block.setup : L1615, L1749",
+      "note": "Glas und gefaerbtes Glas (glass ID 20, stained_glass ID 95, Material.GLASS): setStrength(0.3F)"
+    },
+    "bedHardness": {
+      "value": 0.2,
+      "javaType": "float",
+      "source": "net/minecraft/block/Block.java :: Block.setup : L1631",
+      "note": "Bett (bed, ID 26, Material.WOOL): setSound(WOOD).setStrength(0.2F)"
+    },
+    "stainedClayHardness": {
+      "value": 1.25,
+      "javaType": "float",
+      "source": "net/minecraft/block/Block.java :: Block.setup : L1868, L1886",
+      "note": "Gefaerbter/gehaerteter Ton (stained_hardened_clay ID 159, hardened_clay ID 172, Material.STONE): setStrength(1.25F)"
+    },
+    "ladderHardness": {
+      "value": 0.4,
+      "javaType": "float",
+      "source": "net/minecraft/block/Block.java :: Block.setup : L1691",
+      "note": "Leiter (ladder, ID 65, Material.DECORATION): setStrength(0.4F)"
+    },
+    "tntHardness": {
+      "value": 0.0,
+      "javaType": "float",
+      "source": "net/minecraft/block/Block.java :: Block.setup : L1661",
+      "note": "TNT (tnt, ID 46, Material.TNT): setStrength(0.0F)"
+    },
+    "unbreakableHardness": {
+      "value": -1.0,
+      "javaType": "float",
+      "source": "net/minecraft/block/Block.java :: Block.setUnbreakable : L538",
+      "note": "Unzerstoerbare Bloecke (z. B. Bedrock, Barrier): setStrength(-1.0F), calcBlockBreakingData liefert 0.0F"
+    }
+  },
+  "tools": {
+    "handBaseSpeed": {
+      "value": 1.0,
+      "javaType": "float",
+      "source": "net/minecraft/entity/player/PlayerInventory.java :: PlayerInventory.getMiningSpeed : L378, net/minecraft/item/ToolItem.java :: ToolItem.getMiningSpeedMultiplier : L33",
+      "note": "Basis-Abbaugeschwindigkeit ohne passendes Werkzeug bzw. mit leerer Hand"
+    },
+    "woodToolSpeed": {
+      "value": 2.0,
+      "javaType": "float",
+      "source": "net/minecraft/item/Item.java :: Item.ToolMaterialType.WOOD : L1027",
+      "note": "Werkzeug-Basisgeschwindigkeit fuer Holz-Werkzeuge"
+    },
+    "stoneToolSpeed": {
+      "value": 4.0,
+      "javaType": "float",
+      "source": "net/minecraft/item/Item.java :: Item.ToolMaterialType.STONE : L1028",
+      "note": "Werkzeug-Basisgeschwindigkeit fuer Stein-Werkzeuge"
+    },
+    "ironToolSpeed": {
+      "value": 6.0,
+      "javaType": "float",
+      "source": "net/minecraft/item/Item.java :: Item.ToolMaterialType.IRON : L1029",
+      "note": "Werkzeug-Basisgeschwindigkeit fuer Eisen-Werkzeuge"
+    },
+    "diamondToolSpeed": {
+      "value": 8.0,
+      "javaType": "float",
+      "source": "net/minecraft/item/Item.java :: Item.ToolMaterialType.DIAMOND : L1030",
+      "note": "Werkzeug-Basisgeschwindigkeit fuer Diamant-Werkzeuge"
+    },
+    "goldToolSpeed": {
+      "value": 12.0,
+      "javaType": "float",
+      "source": "net/minecraft/item/Item.java :: Item.ToolMaterialType.GOLD : L1031",
+      "note": "Werkzeug-Basisgeschwindigkeit fuer Gold-Werkzeuge"
+    },
+    "woodMiningLevel": {
+      "value": 0,
+      "javaType": "int",
+      "source": "net/minecraft/item/Item.java :: Item.ToolMaterialType.WOOD : L1027",
+      "note": "Abbau-Stufe (miningLevel) fuer Holz- und Gold-Werkzeuge"
+    },
+    "stoneMiningLevel": {
+      "value": 1,
+      "javaType": "int",
+      "source": "net/minecraft/item/Item.java :: Item.ToolMaterialType.STONE : L1028",
+      "note": "Abbau-Stufe (miningLevel) fuer Stein-Werkzeuge"
+    },
+    "ironMiningLevel": {
+      "value": 2,
+      "javaType": "int",
+      "source": "net/minecraft/item/Item.java :: Item.ToolMaterialType.IRON : L1029",
+      "note": "Abbau-Stufe (miningLevel) fuer Eisen-Werkzeuge"
+    },
+    "diamondMiningLevel": {
+      "value": 3,
+      "javaType": "int",
+      "source": "net/minecraft/item/Item.java :: Item.ToolMaterialType.DIAMOND : L1030, net/minecraft/item/PickaxeItem.java :: PickaxeItem.isEffectiveOn : L45",
+      "note": "Abbau-Stufe (miningLevel) fuer Diamant-Werkzeuge (einziges Level mit isEffectiveOn(Blocks.OBSIDIAN) == true)"
+    },
+    "shearsWoolSpeed": {
+      "value": 5.0,
+      "javaType": "float",
+      "source": "net/minecraft/item/ShearsItem.java :: ShearsItem.getMiningSpeedMultiplier : L43",
+      "note": "Schere auf Blocks.WOOL (strikt == Blocks.WOOL, gilt NICHT fuer Blocks.BED)"
+    },
+    "shearsCobwebFoliageSpeed": {
+      "value": 15.0,
+      "javaType": "float",
+      "source": "net/minecraft/item/ShearsItem.java :: ShearsItem.getMiningSpeedMultiplier : L41",
+      "note": "Schere auf Blocks.COBWEB oder Material.FOLIAGE"
+    },
+    "swordCobwebSpeed": {
+      "value": 15.0,
+      "javaType": "float",
+      "source": "net/minecraft/item/SwordItem.java :: SwordItem.getMiningSpeedMultiplier : L36",
+      "note": "Schwert auf Blocks.COBWEB"
+    },
+    "swordPlantSpeed": {
+      "value": 1.5,
+      "javaType": "float",
+      "source": "net/minecraft/item/SwordItem.java :: SwordItem.getMiningSpeedMultiplier : L44",
+      "note": "Schwert auf PLANT, REPLACEABLE_PLANT, SWORD, FOLIAGE oder PUMPKIN"
+    }
+  },
+  "bed": {
+    "partWidth": {
+      "value": 1.0,
+      "javaType": "float",
+      "source": "net/minecraft/block/BedBlock.java :: BedBlock.setBoundingBox : L133",
+      "note": "Breite (X) einer Bett-Haelfte (FOOT bzw. HEAD)"
+    },
+    "partLength": {
+      "value": 1.0,
+      "javaType": "float",
+      "source": "net/minecraft/block/BedBlock.java :: BedBlock.setBoundingBox : L133",
+      "note": "Laenge (Z) einer Bett-Haelfte (FOOT bzw. HEAD)"
+    },
+    "height": {
+      "value": 0.5625,
+      "javaType": "float",
+      "source": "net/minecraft/block/BedBlock.java :: BedBlock.setBoundingBox : L133",
+      "note": "Hoehe eines Bettes: 0.5625F (= 9/16 Block)"
+    },
+    "footprintBlocks": {
+      "value": 2,
+      "javaType": "int",
+      "source": "net/minecraft/item/BedItem.java :: BedItem.use : L35-L49, net/minecraft/block/BedBlock.java :: BedBlock.neighborUpdate : L113-L124",
+      "note": "Ein Bett belegt 2 benachbarte Bloecke (FOOT + HEAD entlang horizontaler FACING-Richtung)"
+    }
+  },
+  "tnt": {
+    "defaultFuseTicks": {
+      "value": 80,
+      "javaType": "int",
+      "source": "net/minecraft/entity/TntEntity.java :: TntEntity.<init> : L24",
+      "note": "Standard-Zuendzeit (80 Ticks); durch Post-Dekrement if (this.fuseTimer-- <= 0) in L60 erfolgt explode() im 81. tick()"
+    },
+    "chainExplosionFuseBaseTicks": {
+      "value": 10,
+      "javaType": "int",
+      "source": "net/minecraft/block/TntBlock.java :: TntBlock.onDestroyedByExplosion : L49",
+      "note": "Basis-Zuendzeit bei Kettenexplosion: tntEntity.fuseTimer / 8 = 10 Ticks"
+    },
+    "chainExplosionFuseRandomBound": {
+      "value": 20,
+      "javaType": "int",
+      "source": "net/minecraft/block/TntBlock.java :: TntBlock.onDestroyedByExplosion : L49",
+      "note": "Exklusive Zufallsobergrenze: random.nextInt(fuseTimer / 4) = nextInt(20), ergibt 10..29 Ticks"
+    },
+    "spawnCenterXZOffset": {
+      "value": 0.5,
+      "javaType": "float",
+      "source": "net/minecraft/block/TntBlock.java :: TntBlock.onDestroyedByExplosion : L48, activateTnt : L62",
+      "note": "Zentrierungs-Offset beim Spawnen der TntEntity: pos.getX() + 0.5F, pos.getZ() + 0.5F"
+    },
+    "igniteHorizontalHopSpeed": {
+      "value": 0.02,
+      "javaType": "float",
+      "source": "net/minecraft/entity/TntEntity.java :: TntEntity.<init> : L21, L23",
+      "note": "Horizontale Startgeschwindigkeit beim Zuenden in zufaelliger Richtung g: -sin(g)*0.02F, -cos(g)*0.02F"
+    },
+    "igniteVerticalHopVelocity": {
+      "value": 0.2,
+      "javaType": "float",
+      "source": "net/minecraft/entity/TntEntity.java :: TntEntity.<init> : L22",
+      "note": "Vertikaler Start-Hop beim Zuenden: this.velocityY = 0.2F"
+    },
+    "hitboxWidth": {
+      "value": 0.98,
+      "javaType": "float",
+      "source": "net/minecraft/entity/TntEntity.java :: TntEntity.<init> : L14",
+      "note": "Kollisionsbreite (X und Z) der TntEntity"
+    },
+    "hitboxHeight": {
+      "value": 0.98,
+      "javaType": "float",
+      "source": "net/minecraft/entity/TntEntity.java :: TntEntity.<init> : L14",
+      "note": "Kollisionshoehe (Y) der TntEntity"
+    },
+    "eyeHeight": {
+      "value": 0.0,
+      "javaType": "float",
+      "source": "net/minecraft/entity/TntEntity.java :: TntEntity.getEyeHeight : L92",
+      "note": "Augenhoehe der TntEntity (explizit 0.0F)"
+    },
+    "gravityPerTick": {
+      "value": 0.04,
+      "javaType": "float",
+      "source": "net/minecraft/entity/TntEntity.java :: TntEntity.tick : L49",
+      "note": "Gravitation pro Tick vor move(): this.velocityY -= 0.04F"
+    },
+    "airDrag": {
+      "value": 0.98,
+      "javaType": "float",
+      "source": "net/minecraft/entity/TntEntity.java :: TntEntity.tick : L51-L53",
+      "note": "Luftreibung pro Tick nach move() auf allen 3 Achsen"
+    },
+    "groundHorizontalFriction": {
+      "value": 0.7,
+      "javaType": "float",
+      "source": "net/minecraft/entity/TntEntity.java :: TntEntity.tick : L55-L56",
+      "note": "Zusaetzliche Bodenreibung nach *= 0.98F (effektiv 0.98F * 0.7F = 0.686F)"
+    },
+    "groundVerticalBounceMultiplier": {
+      "value": -0.5,
+      "javaType": "double",
+      "source": "net/minecraft/entity/TntEntity.java :: TntEntity.tick : L57",
+      "note": "Vertikaler Faktor bei onGround nach move() (nach Nullung durch Entity.move effektiv 0.0)"
+    },
+    "explosionPower": {
+      "value": 4.0,
+      "javaType": "float",
+      "source": "net/minecraft/entity/TntEntity.java :: TntEntity.explode : L72",
+      "note": "Vanilla-Explosionsstaerke eines TNT-Blocks"
+    },
+    "explosionYOffsetDivisor": {
+      "value": 16.0,
+      "javaType": "float",
+      "source": "net/minecraft/entity/TntEntity.java :: TntEntity.explode : L73",
+      "note": "Explosionszentrum-Y: this.y + this.height / 16.0F (= this.y + 0.06125F)"
+    },
+    "explosionEntityRadiusMultiplier": {
+      "value": 2.0,
+      "javaType": "float",
+      "source": "net/minecraft/world/explosion/Explosion.java :: Explosion.collectBlocksAndDamageEntities : L108",
+      "note": "Entity-Wirkungsradius r = this.power * 2.0F (= 8.0F bei TNT)"
+    },
+    "explosionDamageMultiplier": {
+      "value": 8.0,
+      "javaType": "double",
+      "source": "net/minecraft/world/explosion/Explosion.java :: Explosion.collectBlocksAndDamageEntities : L133",
+      "note": "Multiplikator in (int)((ad * ad + ad) / 2.0 * 8.0 * r + 1.0)"
+    },
+    "explosionDamageBaseOffset": {
+      "value": 1.0,
+      "javaType": "double",
+      "source": "net/minecraft/world/explosion/Explosion.java :: Explosion.collectBlocksAndDamageEntities : L133",
+      "note": "Konstanter Offset +1.0 in der Explosionsschadensformel"
+    }
+  },
+  "ladder": {
+    "hitboxThickness": {
+      "value": 0.125,
+      "javaType": "float",
+      "source": "net/minecraft/block/LadderBlock.java :: LadderBlock.setBoundingBox : L43",
+      "note": "Wandstaerke der Leiter-Kollisionsbox in 1.8.9 (2/16 Block)"
+    },
+    "horizontalClampSpeed": {
+      "value": 0.15,
+      "javaType": "float",
+      "source": "net/minecraft/entity/LivingEntity.java :: LivingEntity.travel : L1148-L1150",
+      "note": "Horizontales Clamping auf [-0.15F, +0.15F] vor move() bei isClimbing()"
+    },
+    "maxFallSpeed": {
+      "value": -0.15,
+      "javaType": "double",
+      "source": "net/minecraft/entity/LivingEntity.java :: LivingEntity.travel : L1152-L1154",
+      "note": "Maximale Fallgeschwindigkeit auf einer Leiter: if (velocityY < -0.15) velocityY = -0.15"
+    },
+    "climbUpVelocity": {
+      "value": 0.2,
+      "javaType": "double",
+      "source": "net/minecraft/entity/LivingEntity.java :: LivingEntity.travel : L1163-L1165",
+      "note": "Steiggeschwindigkeit bei horizontalCollision && isClimbing() (kein Space-Klettern in 1.8.9)"
+    },
+    "sneakHoldMinVelocityY": {
+      "value": 0.0,
+      "javaType": "double",
+      "source": "net/minecraft/entity/LivingEntity.java :: LivingEntity.travel : L1156-L1159",
+      "note": "Sneak-Halten auf Leiter fuer PlayerEntity: if (velocityY < 0.0) velocityY = 0.0"
+    },
+    "fallDistanceReset": {
+      "value": 0.0,
+      "javaType": "float",
+      "source": "net/minecraft/entity/LivingEntity.java :: LivingEntity.travel : L1151",
+      "note": "fallDistance wird vor move() bei isClimbing() auf 0.0F gesetzt"
+    }
+  },
+  "water": {
+    "bucketRayTraceReach": {
+      "value": 5.0,
+      "javaType": "double",
+      "source": "net/minecraft/item/Item.java :: Item.onHit : L467, net/minecraft/item/BucketItem.java :: BucketItem.onStartUse : L28",
+      "note": "Raycast-Reichweite fuer Eimer (auch im Survival-Modus 5.0 statt 4.5F)"
+    },
+    "waterCheckVerticalExpand": {
+      "value": -0.4,
+      "javaType": "float",
+      "source": "net/minecraft/entity/Entity.java :: Entity.updateWaterState : L763",
+      "note": "Vertikale Verkleinerung der Pruef-AABB in getBoundingBox().expand(0.0, -0.4F, 0.0)"
+    },
+    "waterCheckContract": {
+      "value": 0.001,
+      "javaType": "double",
+      "source": "net/minecraft/entity/Entity.java :: Entity.updateWaterState : L763, net/minecraft/util/math/Box.java :: Box.increment : L178-L186",
+      "note": "Box.increment(0.001, 0.001, 0.001) schrumpft die Pruef-AABB auf allen 6 Seiten um 0.001"
+    },
+    "sourceFluidLevel": {
+      "value": 0,
+      "javaType": "int",
+      "source": "net/minecraft/block/AbstractFluidBlock.java :: AbstractFluidBlock.<init> : L27, net/minecraft/item/BucketItem.java :: BucketItem.onStartUse : L45",
+      "note": "Fluid-Level einer Wasserquelle (0)"
+    },
+    "fluidHeightDenominator": {
+      "value": 9.0,
+      "javaType": "float",
+      "source": "net/minecraft/block/AbstractFluidBlock.java :: AbstractFluidBlock.getHeightPercent : L48",
+      "note": "Nenner in (level + 1) / 9.0F -> Quellwasser-Oberflaeche bei 1 - 1/9 = 8/9 Blockhoehe"
+    },
+    "currentPushStrength": {
+      "value": 0.014,
+      "javaType": "double",
+      "source": "net/minecraft/world/World.java :: World.method_3610 : L1504",
+      "note": "Stroemungsimpuls pro Tick entlang normalisiertem Fluidvektor"
+    },
+    "horizontalDrag": {
+      "value": 0.8,
+      "javaType": "float",
+      "source": "net/minecraft/entity/LivingEntity.java :: LivingEntity.travel : L1196, L1211, L1213",
+      "note": "Basis-Wasserreibung horizontal (ohne Depth Strider)"
+    },
+    "verticalDrag": {
+      "value": 0.8,
+      "javaType": "float",
+      "source": "net/minecraft/entity/LivingEntity.java :: LivingEntity.travel : L1212",
+      "note": "Vertikale Wasserreibung vor Gravitation"
+    },
+    "baseAcceleration": {
+      "value": 0.02,
+      "javaType": "float",
+      "source": "net/minecraft/entity/LivingEntity.java :: LivingEntity.travel : L1197, L1209",
+      "note": "Basis-Beschleunigung im Wasser (ohne Depth Strider)"
+    },
+    "gravityPerTick": {
+      "value": 0.02,
+      "javaType": "double",
+      "source": "net/minecraft/entity/LivingEntity.java :: LivingEntity.travel : L1214",
+      "note": "Gravitation im Wasser pro Tick nach *= 0.8F: this.velocityY -= 0.02"
+    },
+    "swimUpAccelPerTick": {
+      "value": 0.04,
+      "javaType": "float",
+      "source": "net/minecraft/entity/LivingEntity.java :: LivingEntity.method_2634 : L1109, tickMovement : L1427-L1428",
+      "note": "Hochschwimm-Impuls pro Tick bei gehaltenem jumping: this.velocityY += 0.04F"
+    },
+    "ledgeExitVelocityY": {
+      "value": 0.3,
+      "javaType": "float",
+      "source": "net/minecraft/entity/LivingEntity.java :: LivingEntity.travel : L1216",
+      "note": "Ufer-Hop-Geschwindigkeit bei horizontalCollision und freiem Raum ueber der Kante"
+    },
+    "ledgeCheckYOffset": {
+      "value": 0.6,
+      "javaType": "float",
+      "source": "net/minecraft/entity/LivingEntity.java :: LivingEntity.travel : L1215",
+      "note": "Vertikaler Pruef-Offset fuer Ufer-Hop: velocityY + 0.6F - y + oldY"
+    },
+    "fallDistanceReset": {
+      "value": 0.0,
+      "javaType": "float",
+      "source": "net/minecraft/entity/Entity.java :: Entity.updateWaterState : L768",
+      "note": "fallDistance wird beim Beruehren von Wasser auf 0.0F zurueckgesetzt"
+    }
+  }
+}
