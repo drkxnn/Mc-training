@@ -28,10 +28,13 @@ export interface TickInput extends MovementInput {
 }
 
 type EdgeClamp = NonNullable<ReturnType<typeof stepLivingMovement>>;
+type AttackEvent =
+  | Extract<AttackResult, { type: 'attackMiss' }>
+  | (Extract<AttackResult, { type: 'attackHit' }> & { hitDistance: number });
 type Action =
   | { type: 'tick'; target: MouseOver }
   | ({ type: 'sneakEdgeClamp'; entity: LivingEntityState } & EdgeClamp)
-  | PlacementResult | AttackResult | ProjectileEvent
+  | PlacementResult | AttackEvent | ProjectileEvent
   | { type: 'sprintPacket'; packet: SprintPacket }
   | { type: 'sprintReset' }
   | { type: 'knockbackApplied'; target: LivingEntityState; motionX: number; motionY: number; motionZ: number;
@@ -302,19 +305,20 @@ export class Mc189Simulation {
       const target = hit.entity;
       const snapshot = snapshotAttack(this.player, this.profile);
       applyAttackerHitSlowdown(this.player, this.profile);
-      this.delay(this.rttTicks, 'pre', () => this.resolveHit(target, snapshot, time));
+      this.delay(this.rttTicks, 'pre', () => this.resolveHit(target, snapshot, hit.distance, time));
       return;
     }
     const result = attackEntity(this.player, hit.entity, this.world, this.profile, this.random);
-    this.emitHit(result, time);
+    this.emitHit(result, hit.distance, time);
   }
 
-  private resolveHit(target: LivingEntityState, snapshot: AttackSnapshot, time?: number) {
-    this.emitHit(resolveAttack(this.player, snapshot, target, this.world, this.profile, this.random), time);
+  private resolveHit(target: LivingEntityState, snapshot: AttackSnapshot, distance: number, time?: number) {
+    this.emitHit(resolveAttack(this.player, snapshot, target, this.world, this.profile, this.random), distance, time);
   }
 
-  private emitHit(result: AttackResult, time?: number) {
-    this.emit(result, time);
+  private emitHit(result: AttackResult, hitDistance: number, time?: number) {
+    // Keep the original targeting ray even if the player turned during the RTT.
+    this.emit(result.type === 'attackHit' ? { ...result, hitDistance } : result, time);
     if (result.type === 'attackHit' && result.fullHit) {
       const { target, sprintBonus, knockbackLevel } = result;
       const { motionX, motionY, motionZ } = target;
