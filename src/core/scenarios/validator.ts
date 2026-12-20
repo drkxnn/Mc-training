@@ -46,6 +46,7 @@ const profile = (defaults: object) => object(Object.fromEntries(
     if (typeof v === 'boolean') rule = bool;
     else if (['punchLevel', 'powerLevel', 'cooldownTicks', 'maxHurtResistantTime', 'missPenaltyTicks'].includes(k))
       rule = k.endsWith('Level') ? range(0, 10, true) : ticks;
+    else if (k === 'maxAttackClicksPerTick') rule = range(0, 100, true);
     else if (k === 'knockbackFriction') rule = range(1, 10);
     else if (k === 'attackerHitSlowdown') rule = range(0, 1);
     else if (k === 'blastRadius' || k === 'entityReachSurvival') rule = range(0, 16);

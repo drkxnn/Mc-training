@@ -3,6 +3,7 @@ export * from './math';
 export * from './aabb';
 export * from './world';
 export * from './entities';
+export * from './movement';
 export * from './raycast';
 export * from './combat';
 export * from './placement';

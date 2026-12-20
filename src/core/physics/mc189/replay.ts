@@ -21,6 +21,11 @@ export type RecordedEventKind =
   | 'attackHit'
   | 'attackMiss'
   | 'knockbackApplied'
+  | 'jumpResetTriggered'
+  | 'kbReduceSlowdownApplied'
+  | 'criticalHit'
+  | 'blockHitApplied'
+  | 'hitSelectWindowHit'
   | 'sprintPacket'
   | 'sprintReset'
   | 'projectileSpawned'
@@ -326,6 +331,16 @@ function describePhysicsEvent(e: PhysicsEvent): RecordedTickEvent | null {
       return { tick: e.tick, kind: 'attackMiss', label: `Fehlschlag -> ${e.reason}` };
     case 'knockbackApplied':
       return { tick: e.tick, kind: 'knockbackApplied', label: e.sprintBonus ? 'Sprint-KB' : 'Base-KB' };
+    case 'jumpResetTriggered':
+      return { tick: e.tick, kind: 'jumpResetTriggered', label: 'Jump-Reset' };
+    case 'kbReduceSlowdownApplied':
+      return { tick: e.tick, kind: 'kbReduceSlowdownApplied', label: 'KB-Reduce (0.6×)' };
+    case 'criticalHit':
+      return { tick: e.tick, kind: 'criticalHit', label: 'Critical-Hit' };
+    case 'blockHitApplied':
+      return { tick: e.tick, kind: 'blockHitApplied', label: 'Block-Hit' };
+    case 'hitSelectWindowHit':
+      return { tick: e.tick, kind: 'hitSelectWindowHit', label: 'Hitselect-Konter' };
     case 'sprintPacket':
       return { tick: e.tick, kind: 'sprintPacket', label: e.packet === 'STOP_SPRINTING' ? 'Stop-Sprint' : 'Start-Sprint' };
     case 'sprintReset':

@@ -1,5 +1,5 @@
 import {
-  applyAttackerHitSlowdown, attackEntity, onUpdateWalkingPlayer, replayRandom, resolveAttack, snapshotAttack,
+  applyAttackerHitSlowdown, onUpdateWalkingPlayer, replayRandom, resolveAttack, snapshotAttack,
   type AttackResult, type AttackSnapshot, type SprintPacket,
 } from './combat';
 import {
@@ -20,11 +20,15 @@ export interface TickInput extends MovementInput {
   backHeld?: boolean;
   /** Press counts for replays or original monotonic timestamps from InputManager. */
   attackClicks?: number | readonly number[];
+  /** Explicit click count within this 50 ms tick (used when attackClicks is omitted). */
+  attackClicksThisTick?: number;
+  /** Optional knockback enchantment level override applied to the player for this tick. */
+  knockbackEnchantLevel?: number;
   useClicks?: number | readonly number[];
   attackHeld?: boolean;
   useHeld?: boolean;
   breakingBlock?: boolean;
-  heldItem?: 'block' | 'sword' | 'bow' | 'snowball' | 'ender_pearl' | 'fireball';
+  heldItem?: 'block' | 'sword' | 'kb_stick' | 'bow' | 'snowball' | 'ender_pearl' | 'fireball';
 }
 
 type EdgeClamp = NonNullable<ReturnType<typeof stepLivingMovement>>;
@@ -39,6 +43,17 @@ type Action =
   | { type: 'sprintReset' }
   | { type: 'knockbackApplied'; target: LivingEntityState; motionX: number; motionY: number; motionZ: number;
       sprintBonus: boolean; knockbackLevel: number }
+  | { type: 'jumpResetTriggered'; entity: LivingEntityState; prevMotionY: number;
+      motionX: number; motionY: number; motionZ: number; sprintBonus: boolean }
+  | { type: 'kbReduceSlowdownApplied'; attacker: LivingEntityState; target: LivingEntityState;
+      knockbackLevel: number; factor: number; clickIndexInTick: number; duringTargetHurtTime: boolean;
+      motionX: number; motionZ: number }
+  | { type: 'criticalHit'; attacker: LivingEntityState; target: LivingEntityState;
+      damage: number; fallDistance: number; sprinting: boolean }
+  | { type: 'blockHitApplied'; entity: LivingEntityState; role: 'mitigation' | 'blockhit';
+      rawDamage: number; damage: number }
+  | { type: 'hitSelectWindowHit'; attacker: LivingEntityState; target: LivingEntityState;
+      ticksSinceHurt: number; attackerHurtResistantTime: number }
   | { type: 'playerFell'; fromY: number };
 
 export type PhysicsEvent = Action & { tick: number; timeMs: number; inputTimeMs?: number };
@@ -56,13 +71,18 @@ export interface SimulationOptions {
   seed?: number;
 }
 
-function consume(clicks: TickInput['attackClicks'], run: (time?: number) => void) {
+function consume(clicks: TickInput['attackClicks'], run: (time?: number, index?: number) => void, max = 0) {
   if (typeof clicks === 'number') {
     if (!Number.isSafeInteger(clicks) || clicks < 0) throw new RangeError('Expected nonnegative click count');
-    for (let i = 0; i < clicks; i++) run();
-  } else {
-    clicks?.forEach(time => run(time));
+    const limit = max > 0 ? Math.min(clicks, max) : clicks;
+    for (let i = 0; i < limit; i++) run(undefined, i);
+    return limit;
+  } else if (clicks) {
+    const limit = max > 0 ? Math.min(clicks.length, max) : clicks.length;
+    for (let i = 0; i < limit; i++) run(clicks[i], i);
+    return limit;
   }
+  return 0;
 }
 
 /**
@@ -89,7 +109,12 @@ export class Mc189Simulation {
   renderPartialTicks = 0;
   leftClickCounter = 0;
   rightClickDelayTimer = 0;
+  attackClicksThisTick = 0;
   private breakingBlock = false;
+  private lastHitTarget: LivingEntityState | null = null;
+  private lastHitRawDamage = 0;
+  private lastHitDamage = 0;
+  private blockHitPendingForLastHit = false;
   target: MouseOver = { type: 'MISS' };
   private readonly random: () => number;
   private readonly listeners = new Set<(event: PhysicsEvent) => void>();
@@ -109,13 +134,14 @@ export class Mc189Simulation {
     this.entities = options.entities ?? [];
     this.profile = Object.freeze({ ...VANILLA_189_PROFILE, ...options.profile });
     for (const [key, value] of Object.entries(this.profile)) {
-      if (key === 'wTapRequiresServerSprintReset' || key === 'snowballPlayerKnockback') {
+      if (key === 'wTapRequiresServerSprintReset' || key === 'snowballPlayerKnockback'
+        || key === 'clientSideAttackSlowdownDuringHurtTime') {
         if (typeof value !== 'boolean') throw new RangeError('Invalid combat profile setting: ' + key);
         continue;
       }
       if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || (key === 'knockbackFriction' && value === 0)
         || (key === 'simulatedPingMs' && value > MAX_SIMULATED_PING_MS)
-        || (['missPenaltyTicks', 'maxHurtResistantTime', 'powerLevel', 'punchLevel'].includes(key) && !Number.isSafeInteger(value))) {
+        || (['missPenaltyTicks', 'maxHurtResistantTime', 'powerLevel', 'punchLevel', 'maxAttackClicksPerTick'].includes(key) && !Number.isSafeInteger(value))) {
         throw new RangeError('Invalid combat profile setting: ' + key);
       }
     }
@@ -180,18 +206,21 @@ export class Mc189Simulation {
    */
   applyServerVelocity<T>(target: LivingEntityState, mode: ServerVelocityMode, effect: () => T): T {
     if (!this.oneWayTicks || target !== this.player) return effect();
-    const { motionX, motionY, motionZ } = target;
+    const { motionX, motionY, motionZ, pendingKnockback: prevPendingKb } = target;
     const result = effect();
     const x = target.motionX, y = target.motionY, z = target.motionZ;
+    const nextPendingKb = target.pendingKnockback;
     target.motionX = motionX;
     target.motionY = motionY;
     target.motionZ = motionZ;
+    target.pendingKnockback = prevPendingKb;
     if (x === motionX && y === motionY && z === motionZ) return result;
     this.delay(this.oneWayTicks, 'post', () => {
       if (mode === 'set') {
         target.motionX = x;
         target.motionY = y;
         target.motionZ = z;
+        if (nextPendingKb) target.pendingKnockback = true;
       } else {
         target.motionX += x - motionX;
         target.motionY += y - motionY;
@@ -284,7 +313,7 @@ export class Mc189Simulation {
     return ticks;
   }
 
-  private attack(time?: number) {
+  private attack(time?: number, clickIndexInTick = 0) {
     if (this.leftClickCounter > 0) {
       this.emit({ type: 'attackMiss', reason: 'COOLDOWN' }, time);
       return;
@@ -300,29 +329,90 @@ export class Mc189Simulation {
       this.emit({ type: 'attackMiss', reason: hit.type }, time);
       return;
     }
-    if (this.rttTicks) {
-      // Client: swing and hit slowdown now. Server: reach, damage and knockback after one RTT.
-      const target = hit.entity;
-      const snapshot = snapshotAttack(this.player, this.profile);
-      applyAttackerHitSlowdown(this.player, this.profile);
-      this.delay(this.rttTicks, 'pre', () => this.resolveHit(target, snapshot, hit.distance, time));
+    const target = hit.entity;
+    const duringTargetHurtTime = target.hurtResistantTime > target.maxHurtResistantTime / COMBAT.invulnerabilityThresholdDivisor;
+    const snapshot = snapshotAttack(this.player, this.profile, this.world);
+    if (!snapshot.hasDamage) {
+      this.emit({ type: 'attackMiss', reason: 'INVULNERABLE' }, time);
       return;
     }
-    const result = attackEntity(this.player, hit.entity, this.world, this.profile, this.random);
-    this.emitHit(result, hit.distance, time);
+    if (this.profile.clientSideAttackSlowdownDuringHurtTime) {
+      const slow = applyAttackerHitSlowdown(this.player, this.profile);
+      if (slow) {
+        this.emit({
+          type: 'kbReduceSlowdownApplied', attacker: this.player, target,
+          ...slow, clickIndexInTick, duringTargetHurtTime,
+        }, time);
+      }
+    }
+    if (this.rttTicks) {
+      // Client: swing and hit slowdown now. Server: reach, damage and knockback after one RTT.
+      this.delay(this.rttTicks, 'pre', () =>
+        this.resolveHit(target, snapshot, hit.distance, clickIndexInTick, duringTargetHurtTime, time));
+      return;
+    }
+    const result = resolveAttack(this.player, snapshot, target, this.world, this.profile, this.random);
+    if (!this.profile.clientSideAttackSlowdownDuringHurtTime && result.type === 'attackHit') {
+      const slow = applyAttackerHitSlowdown(this.player, this.profile);
+      if (slow) {
+        this.emit({
+          type: 'kbReduceSlowdownApplied', attacker: this.player, target,
+          ...slow, clickIndexInTick, duringTargetHurtTime,
+        }, time);
+      }
+    }
+    this.emitHit(result, hit.distance, snapshot.fallDistance, time);
   }
 
-  private resolveHit(target: LivingEntityState, snapshot: AttackSnapshot, distance: number, time?: number) {
-    this.emitHit(resolveAttack(this.player, snapshot, target, this.world, this.profile, this.random), distance, time);
+  private resolveHit(
+    target: LivingEntityState, snapshot: AttackSnapshot, distance: number,
+    clickIndexInTick: number, duringTargetHurtTime: boolean, time?: number,
+  ) {
+    const result = resolveAttack(this.player, snapshot, target, this.world, this.profile, this.random);
+    if (!this.profile.clientSideAttackSlowdownDuringHurtTime && result.type === 'attackHit') {
+      const slow = applyAttackerHitSlowdown(this.player, this.profile);
+      if (slow) {
+        this.emit({
+          type: 'kbReduceSlowdownApplied', attacker: this.player, target,
+          ...slow, clickIndexInTick, duringTargetHurtTime,
+        }, time);
+      }
+    }
+    this.emitHit(result, distance, snapshot.fallDistance, time);
   }
 
-  private emitHit(result: AttackResult, hitDistance: number, time?: number) {
+  private emitHit(result: AttackResult, hitDistance: number, fallDistance = this.player.fallDistance, time?: number) {
     // Keep the original targeting ray even if the player turned during the RTT.
     this.emit(result.type === 'attackHit' ? { ...result, hitDistance } : result, time);
-    if (result.type === 'attackHit' && result.fullHit) {
-      const { target, sprintBonus, knockbackLevel } = result;
-      const { motionX, motionY, motionZ } = target;
-      this.emit({ type: 'knockbackApplied', target, motionX, motionY, motionZ, sprintBonus, knockbackLevel }, time);
+    if (result.type === 'attackHit') {
+      if (result.critical) {
+        this.emit({
+          type: 'criticalHit', attacker: this.player, target: result.target,
+          damage: result.damage, fallDistance, sprinting: result.sprintBonus,
+        }, time);
+      }
+      if (result.swordBlocked) {
+        this.emit({
+          type: 'blockHitApplied', entity: result.target, role: 'mitigation',
+          rawDamage: result.rawDamage ?? result.damage, damage: result.damage,
+        }, time);
+      }
+      if (result.fullHit) {
+        const { target, sprintBonus, knockbackLevel } = result;
+        const { motionX, motionY, motionZ } = target;
+        this.emit({ type: 'knockbackApplied', target, motionX, motionY, motionZ, sprintBonus, knockbackLevel }, time);
+        if (this.player.hurtResistantTime > this.player.maxHurtResistantTime / COMBAT.invulnerabilityThresholdDivisor) {
+          this.emit({
+            type: 'hitSelectWindowHit', attacker: this.player, target,
+            ticksSinceHurt: Math.max(0, this.player.maxHurtResistantTime - this.player.hurtResistantTime),
+            attackerHurtResistantTime: this.player.hurtResistantTime,
+          }, time);
+        }
+      }
+      this.lastHitTarget = result.target;
+      this.lastHitRawDamage = result.rawDamage ?? result.damage;
+      this.lastHitDamage = result.damage;
+      this.blockHitPendingForLastHit = true;
     }
   }
 
@@ -339,6 +429,16 @@ export class Mc189Simulation {
     } else if (input.heldItem === 'sword') {
       this.player.isUsingItem = this.player.isBlocking = true;
       this.player.useTicks = COMBAT.swordBlockMaxUseTicks;
+      if (this.blockHitPendingForLastHit && this.lastHitTarget
+        && this.lastHitTarget.hurtResistantTime > this.lastHitTarget.maxHurtResistantTime / COMBAT.invulnerabilityThresholdDivisor) {
+        this.emit({
+          type: 'blockHitApplied', entity: this.player, role: 'blockhit',
+          rawDamage: this.lastHitRawDamage, damage: this.lastHitDamage,
+        }, time);
+        this.blockHitPendingForLastHit = false;
+      }
+    } else if (input.heldItem === 'kb_stick') {
+      // Knockback stick has no right-click action in 1.8.9.
     } else {
       this.emit(placeBlock(this.world, this.target, [this.player, ...this.entities], this.block, this.creative), time);
     }
@@ -346,17 +446,27 @@ export class Mc189Simulation {
 
   private handleClicks(input: TickInput) {
     const p = this.player;
-    if (p.isDrawingBow) {
-      if (this.bowFromInput && !input.useHeld && !input.useItem) this.releaseBow();
-    } else if (p.isUsingItem) {
-      if (!input.useHeld && !input.useItem) {
-        p.isUsingItem = p.isBlocking = false;
-        p.useTicks = 0;
+    if (input.knockbackEnchantLevel !== undefined) p.knockbackEnchantLevel = input.knockbackEnchantLevel;
+    const stickOverride = input.heldItem === 'kb_stick' && input.knockbackEnchantLevel === undefined && p.knockbackEnchantLevel === 0;
+    if (stickOverride) p.knockbackEnchantLevel = 1;
+    try {
+      if (p.isDrawingBow) {
+        if (this.bowFromInput && !input.useHeld && !input.useItem) this.releaseBow();
+      } else if (p.isUsingItem) {
+        if (!input.useHeld && !input.useItem) {
+          p.isUsingItem = p.isBlocking = false;
+          p.useTicks = 0;
+        }
+        // Even on the release tick both queues are discarded (§6.6).
+      } else {
+        const rawAttackClicks = input.attackClicks !== undefined ? input.attackClicks : input.attackClicksThisTick;
+        this.attackClicksThisTick = consume(
+          rawAttackClicks, (time, idx) => this.attack(time, idx), this.profile.maxAttackClicksPerTick,
+        );
+        consume(input.useClicks, time => this.use(input, time));
       }
-      // Even on the release tick both queues are discarded (§6.6).
-    } else {
-      consume(input.attackClicks, time => this.attack(time));
-      consume(input.useClicks, time => this.use(input, time));
+    } finally {
+      if (stickOverride) p.knockbackEnchantLevel = 0;
     }
     if (input.useHeld && !p.isUsingItem) {
       if (this.rightClickDelayTimer === 0) this.use(input);
@@ -377,7 +487,9 @@ export class Mc189Simulation {
   private move(entity: LivingEntityState, input: MovementInput) {
     updateFov(entity);
     const grounded = entity.onGround;
-    const edge = stepLivingMovement(entity, input, this.world, this.profile);
+    const edge = stepLivingMovement(entity, input, this.world, this.profile, snapshot => {
+      this.emit({ type: 'jumpResetTriggered', entity, ...snapshot });
+    });
     if (edge) this.emit({ type: 'sneakEdgeClamp', entity, ...edge });
     if (entity === this.player && grounded && !entity.onGround && entity.posY < entity.prevPosY) {
       this.emit({ type: 'playerFell', fromY: entity.prevPosY });
@@ -386,15 +498,20 @@ export class Mc189Simulation {
 
   stepTick(input?: TickInput) {
     this.tickCount++;
+    this.attackClicksThisTick = 0;
     this.shotsDone = false;
     if (this.rightClickDelayTimer > 0) this.rightClickDelayTimer--;
     this.target = getMouseOver(this.world, this.player, this.entities, this.creative, this.profile, 1, this.projectiles);
     const keys = input ?? this.readInput?.() ?? {};
+    const p = this.player;
+    if (p.isBlocking && keys.heldItem !== undefined && keys.heldItem !== 'sword') {
+      p.isBlocking = p.isUsingItem = false;
+      p.useTicks = 0;
+    }
     if (this.leftClickCounter > 0) this.leftClickCounter--;
     this.runDelayed('pre');
     this.handleClicks(keys);
 
-    const p = this.player;
     if (p.isBlocking && --p.useTicks === 0) p.isBlocking = p.isUsingItem = false;
     this.move(p, keys);
     const packet = onUpdateWalkingPlayer(p);

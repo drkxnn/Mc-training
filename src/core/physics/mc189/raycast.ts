@@ -113,7 +113,7 @@ export function getMouseOver(
   let nearest: EntityHit | FireballHit | undefined;
   let limit = block?.distance ?? Infinity;
   for (const entity of entities) {
-    if (entity === viewer) continue;
+    if (entity === viewer || !entity.alive) continue;
     let bounds = entity.boundingBox;
     if (partialTicks !== 1) {
       const { x, y, z } = getInterpolatedEntity(entity, partialTicks);

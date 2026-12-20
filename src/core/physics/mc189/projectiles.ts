@@ -395,7 +395,7 @@ export class ProjectileSystem {
     p.powerZ = p.motionZ * FIREBALL.accelerationMagnitude;
     const { profile } = this.sim;
     const sprint = profile.wTapRequiresServerSprintReset ? attacker.serverSprintState : attacker.isSprinting;
-    const level = attacker.knockbackLevel + (sprint ? W_TAP.sprintBonusLevel : 0);
+    const level = attacker.knockbackEnchantLevel + (sprint ? W_TAP.sprintBonusLevel : 0);
     if (melee && level > 0) {
       const angle = heading(attacker.yaw);
       p.motionX -= f(f(sin(angle) * level) * profile.knockbackExtraHorizontal);

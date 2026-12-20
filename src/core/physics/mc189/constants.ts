@@ -1,5 +1,6 @@
 import source from '../../../../docs/mc189-physics/mc189_constants.json';
 import projectiles from '../../../../docs/mc189-physics/mc189_projectiles_constants.json';
+import extended from '../../../../docs/mc189-physics/mc189_extended_constants.json';
 
 type Entry = { value: number; javaType: string; source: string };
 
@@ -33,6 +34,13 @@ export const BOW = bind(projectiles.bow);
 export const ARROW = bind(projectiles.arrow);
 export const FIREBALL = bind(projectiles.fireball);
 export const EXPLOSION = bind(projectiles.explosion);
+export const MINING = bind(extended.mining);
+export const BLOCKS = bind(extended.blocks);
+export const TOOLS = bind(extended.tools);
+export const BED = bind(extended.bed);
+export const TNT = bind(extended.tnt);
+export const LADDER = bind(extended.ladder);
+export const WATER_PHYSICS = bind(extended.water);
 
 export interface FireballProfile {
   throwFromItem: boolean;
@@ -76,6 +84,13 @@ export interface ServerPhysicsProfile {
   entityReachSurvival: number;
   missPenaltyTicks: number;
   /**
+   * 1.8.9 multiplayer client parity: OtherClientPlayerEntity.damage() returns true even during
+   * the target's hurtResistantTime window, applying attacker hit slowdown locally on every click.
+   */
+  clientSideAttackSlowdownDuringHurtTime: boolean;
+  /** Maximum left-clicks processed per 50 ms tick (0 = unlimited for drag/butterfly clicking). */
+  maxAttackClicksPerTick: number;
+  /**
    * Simulated round-trip time in ms (0..150, default 0). Not a vanilla setting.
    * See pingDelayTicks for the exact tick conversion.
    */
@@ -115,5 +130,7 @@ export const VANILLA_189_PROFILE: Readonly<ServerPhysicsProfile> = Object.freeze
   wTapRequiresServerSprintReset: true,
   entityReachSurvival: COMBAT.entityReachSurvival,
   missPenaltyTicks: COMBAT.missPenaltyTicks,
+  clientSideAttackSlowdownDuringHurtTime: true,
+  maxAttackClicksPerTick: 0,
   simulatedPingMs: 0,
 });
