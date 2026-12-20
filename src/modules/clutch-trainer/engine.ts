@@ -23,7 +23,7 @@ export function survivalRates(sessions: readonly SessionResult[]) {
 }
 
 export interface ClutchConfig {
-  mode: 'single-hit' | 'double-hit' | 'fireball-splash';
+  mode: 'single-hit' | 'double-hit' | 'fireball-splash' | 'ladder-clutch' | 'water-mlg';
   direction: 'links' | 'rechts' | 'zufällig';
   sprint: boolean;
   strength: number;
@@ -51,6 +51,12 @@ export class ClutchRun extends RoundRun {
   private lastImpulse = 0;
   private airborne = false;
   private landed = false;
+  private placedTick?: number;
+  private caught = false;
+  private landing?: Extract<PhysicsEvent, { type: 'mlgLanding' }>;
+  readonly fallDamage = new Average();
+  readonly timing = new Average();
+  lastLanding = '';
 
   constructor(readonly config: ClutchConfig, read: () => TickInput) {
     super('clutch-trainer', read);
@@ -59,7 +65,11 @@ export class ClutchRun extends RoundRun {
 
   get cps() { return this.clicks * 1000 / Math.max(TICK_MS, this.activeTicks * TICK_MS); }
   get ready() { return this.impact === undefined || this.sim.tickCount < this.impact; }
+  get drop() { return this.config.mode === 'water-mlg' || this.config.mode === 'ladder-clutch'; }
+  get dropHeight() { return Math.min(40, Math.max(15, this.config.height)); }
+  get countdown() { return Math.max(0, SIGNAL - this.sim.tickCount); }
   get label() {
+    if (this.drop) return this.config.mode + ' · ' + this.dropHeight + ' Blöcke';
     return this.config.mode + (this.config.mode === 'fireball-splash' ? '' : this.config.sprint ? ' Sprint' : ' Standard')
       + ' · ' + this.config.strength.toFixed(1) + '×';
   }
@@ -70,6 +80,19 @@ export class ClutchRun extends RoundRun {
     this.placed = this.stable = this.lastImpulse = 0;
     this.impact = this.reactionMs = undefined;
     this.airborne = this.landed = false;
+    if (this.drop) {
+      this.placedTick = this.landing = undefined;
+      this.caught = false;
+      this.impact = SIGNAL;
+      const h = this.dropHeight;
+      const world = new VoxelWorld().fillBox({ x: -3, y: 0, z: -3 }, { x: 3, y: 0, z: 3 }, START)
+        .setBlock(0,h,0,START);
+      const player = new LivingEntityState(0.5,h+1,0.5,true);
+      const ladder = this.config.mode === 'ladder-clutch';
+      if (ladder) world.fillBox({ x: -2, y: 1, z: 1 }, { x: 2, y: h+2, z: 1 }, START);
+      player.pitch = player.prevPitch = ladder ? 70 : 90;
+      return new Mc189Simulation({ world, player, profile: { simulatedPingMs: this.ping } });
+    }
     const z = -Math.floor(length / 2);
     const world = new VoxelWorld().fillBox({ x: 0, y: height - 1, z }, { x: 0, y: height - 1, z: z + length - 1 }, START);
     const player = new LivingEntityState(0.5, height, 0.5, true);
@@ -110,9 +133,41 @@ export class ClutchRun extends RoundRun {
       this.impact = this.lastImpulse = e.tick + this.sim.oneWayTicks;
     }
     if (e.type === 'blockPlaced') this.placed++;
+    if (e.type === 'blockPlaced' || e.type === 'waterPlaced') this.placedTick = e.tick;
+    if (e.type === 'ladderGrabbed' && e.fallHeight > 0) this.caught = true;
+    if (e.type === 'mlgLanding') this.landing = e;
+  }
+
+  private dropTick(keys: TickInput) {
+    const { sim } = this;
+    const tick = sim.tickCount + 1;
+    const ladder = this.config.mode === 'ladder-clutch';
+    const active = tick > SIGNAL;
+    if (tick === SIGNAL) soundEngine.play('accent');
+    if (tick === SIGNAL+1) sim.world.removeBlock(0,this.dropHeight,0);
+    const use = this.placedTick === undefined;
+    const clicks = keys.useClicks;
+    sim.stepTick(active ? { ...keys, heldItem: ladder ? 'ladder' : 'water_bucket',
+      attackHeld: false, attackClicks: 0, useHeld: use && keys.useHeld,
+      useClicks: !use ? 0 : typeof clicks === 'number' ? Math.min(1, clicks) : clicks?.slice(0,1) } : {});
+    if (tick === SIGNAL+1) this.recorder.annotate({ plannedDrop: true });
+    if (!active || (!this.caught && !sim.player.onGround && sim.player.posY > -3 && tick < SIGNAL+100)) return;
+    const damage = this.landing?.fallDamage ?? sim.player.damageTaken;
+    const delta = ladder ? (this.caught && this.placedTick !== undefined ? tick-this.placedTick : undefined)
+      : this.landing?.timingDeltaTicks ?? undefined;
+    const won = damage === 0 && (ladder ? this.caught : !!this.landing?.inWater && delta !== undefined);
+    this.fallDamage.add(damage);
+    this.timing.add(delta);
+    this.lastLanding = (delta === undefined ? '–' : delta + ' T / ' + delta*TICK_MS + ' ms') + ' · Schaden ' + damage;
+    this.record(won, won ? ladder ? 'Leiter gegriffen' : 'MLG gelungen' : 'Fall nicht abgefangen',
+      { height: this.dropHeight, fallDamage: damage, saved: won,
+        ...(delta !== undefined && { timingDeltaTicks: delta }) }, (delta ?? 0)*TICK_MS);
+    if (this.attempts === this.config.goal) this.done = true;
+    else this.reset();
   }
 
   protected step(keys: TickInput) {
+    if (this.drop) return this.dropTick(keys);
     const { sim, config } = this;
     const tick = sim.tickCount + 1;
     const p = sim.player;
@@ -156,6 +211,11 @@ export class ClutchRun extends RoundRun {
   }
 
   result(startedAt: string) {
+    if (this.drop) return this.summary(startedAt, {
+      mode: this.config.mode, height: this.dropHeight, goal: this.config.goal, endless: this.config.goal === 'endless',
+      survivalPercent: this.rate, avgFallDamage: this.fallDamage.value ?? 0,
+      ...(this.timing.value !== null && { avgTimingDeltaTicks: this.timing.value }),
+    }, this.timing.value === null ? null : this.timing.value * TICK_MS);
     return this.summary(startedAt, {
       ...this.config, kbLabel: this.label, endless: this.config.goal === 'endless', survivalPercent: this.rate,
       placementCps: this.cps, ...(this.wins && { blocksPerSave: this.blocksPerSave.value! }),

@@ -96,14 +96,18 @@ export function analyzeWeaknesses(sessions: readonly SessionResult[],
         break;
       }
       case 'clutch-trainer':
+        success(mode(rows, 'water-mlg'), 'Water-MLG', 'Ziele senkrecht nach unten und setze das Wasser kurz vor der Landung.');
+        success(mode(rows, 'ladder-clutch'), 'Ladder-Clutch', 'Ziele beim Fallen auf die Wand auf Fußhöhe.');
         success(mode(rows, 'double-hit'), 'Double-Hit-Rettungen', 'Plane nach dem zweiten Treffer einen weiteren Block ein.');
-        success(rows, 'Clutch-Rettungen', 'Setze die Verlängerung früher an der Seitenwand an.', 50);
+        success(rows.filter(s => !['water-mlg','ladder-clutch'].includes(String(custom(s,'mode')))),
+          'Clutch-Rettungen', 'Setze die Verlängerung früher an der Seitenwand an.', 50);
         break;
       case 'fireball-jump': {
+        success(mode(rows, 'tnt-jump'), 'TNT-Jump', 'Stimme den Anlauf auf die 80 Ticks bis zur Explosion ab.');
         const samples = rows.flatMap(s => Array.isArray(s.events) ? s.events.map(e => e?.meta?.deltaMs).filter(finite) : []);
         const timing = mean((samples.length ? samples : rows.map(s => s.metrics.avgDeltaMs).filter(finite)).map(Math.abs));
         if (finite(timing)) add(timing / 100 - 1, (samples.length ? 'Ø |Sprung → Einschlag|' : 'Ø |Run-Delta|') + ' · ' + fmt(timing) + ' ms',
-          'Absprung und Explosion liegen über zwei Ticks auseinander. Passe den Wurfzeitpunkt an.');
+          'Absprung und Explosion liegen über zwei Ticks auseinander. Passe den Absprung an.');
         success(rows, 'Ziel erreicht', 'Stimme Blickwinkel und Absprung auf die Lücke ab.', 50);
         break;
       }
@@ -116,6 +120,14 @@ export function analyzeWeaknesses(sessions: readonly SessionResult[],
         success(rows, 'Parkour-Zieleinläufe', 'Übe den Abschnitt nach dem letzten Checkpoint mit der Rücksetztaste.', 50);
         if (sum(rows, 'wallFalls') > rows.length)
           add(sum(rows, 'wallFalls') / rows.length - 1, 'Stürze an der Wand', 'Setze die Verlängerung seitlich unter die Füße.');
+        break;
+      case 'bed-break':
+        success(mode(rows, 'block-in-pressure'), 'Block-In', 'Schließe zuerst die Seiten und das Dach vor dem Rush.');
+        if (sum(rows, 'switchLossTicks') > rows.length * 3)
+          add(sum(rows, 'switchLossTicks') / (3 * rows.length) - 1, 'Werkzeugwechsel', 'Wechsle direkt nach dem Abbau statt mitten im Block.');
+        if (sum(rows, 'airLossTicks') > rows.length * 2)
+          add(sum(rows, 'airLossTicks') / (2 * rows.length) - 1, 'Abbau in der Luft', 'Bleibe beim Abbauen auf dem Boden.');
+        success(rows, 'Bett zerstört', 'Übe die Werkzeugfolge für die gewählte Verteidigung.', 50);
         break;
       case 'bridge-fight':
         success(rows, 'Siege auf der Brücke', 'Übe seitlichen Knockback und sichere den Rückweg.', 50);

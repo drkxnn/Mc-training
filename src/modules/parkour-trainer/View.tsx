@@ -49,7 +49,7 @@ export function View() {
         <span key={item} className={run.item === item ? 'font-bold underline' : ''}>
           {formatInputCode(hotkeys[i])} {names[item]} ×{item === 'water_bucket' ? Number(run.sim.bucketFull) : run.stock[item]}
         </span>)}
-        {run.sim.primedTnt.map(t => <span key={t.id}>Zündung in {t.fuse} T</span>)}</div>
+        {run.sim.primedTnt.map(t => <span key={t.id}>Explosion in {t.fuse + 1} T</span>)}</div>
       <div>{run.feedback}</div>
     </TrainingViewport>
     <p>CP-Bestzeiten {records.splits.map(clock).join(' · ') || '–'} · Letztes Ziel {run.lastTime === undefined ? '–' : clock(run.lastTime)}</p>

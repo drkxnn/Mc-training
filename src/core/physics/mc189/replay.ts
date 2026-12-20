@@ -130,6 +130,12 @@ export interface ReplayClip {
 }
 
 export interface ReplayMetrics {
+  blockIn?: boolean;
+  bedBreakTicks?: number;
+  rushHit?: boolean;
+  lostMiningTicks?: number;
+  miningAirborne?: boolean;
+  plannedDrop?: boolean;
   checkpointBest?: number;
   wallSplitTicks?: number;
   parkourFall?: string;

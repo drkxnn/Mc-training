@@ -29,3 +29,16 @@ test('fall causes never count ordinary failed placements as falls', () => {
   const rows = runs('bridge-rhythm', { 'fall:UNSNEAK_VOR_PLACE': 2, RECHTSKLICK_COOLDOWN: 20 });
   assert.match(analyzeWeaknesses(rows).top[0].metric, /6× UNSNEAK_VOR_PLACE/);
 });
+
+test('all phase 3 drills have dedicated recommendations', () => {
+  for (const [moduleId, custom, expected] of [
+    ['kb-reducing', { mode: 'jump-reset', perfectPercent: 20 }, 'Perfect Jump Reset'],
+    ['parkour-trainer', { wallFalls: 4 }, 'Wand'],
+    ['bed-break', { switchLossTicks: 10 }, 'Werkzeugwechsel'],
+    ['clutch-trainer', { mode: 'water-mlg' }, 'Water-MLG'],
+    ['fireball-jump', { mode: 'tnt-jump' }, 'TNT-Jump'],
+  ] as const) {
+    const [finding] = analyzeWeaknesses(runs(moduleId, custom)).top;
+    assert.ok(finding.metric.includes(expected));
+  }
+});

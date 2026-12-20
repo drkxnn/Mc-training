@@ -1,6 +1,39 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ClutchRun, defaults } from './engine';
+import { analyzeReplayAnnotations } from '../../core/analytics/replayAnnotator';
+
+test('water MLG covers 15–40 blocks including the 32-block pass-through and a real launch jump', () => {
+  for (let height = 15; height <= 40; height++) {
+    for (const jump of height === 32 ? [false,true] : [false]) {
+      const r = new ClutchRun({ ...defaults, mode: 'water-mlg', height }, () => ({ jump, useClicks: 1 }));
+      while (r.ticks < 100 && !r.attempts) r.advance(50);
+      assert.equal(r.wins, Number(height !== 32 || jump), 'height ' + height);
+      if (height === 32 && !jump) assert.equal(r.fallDamage.value, 28);
+    }
+  }
+});
+
+test('ladder grabs and water MLG record actual landing delta, damage and clean next arena', () => {
+  for (const mode of ['water-mlg', 'ladder-clutch'] as const) {
+    for (const click of [0,39]) {
+      let tick = 0;
+      const r = new ClutchRun({ ...defaults, mode, height: 25 }, () => ({ useClicks: ++tick === click ? 1 : 0 }));
+      while (!r.attempts && tick < 100) r.advance(50);
+      assert.equal(r.wins, Number(!!click));
+      const result = r.result('');
+      assert.equal(result.metrics.custom!.avgFallDamage, click ? 0 : 21);
+      if (click) assert.equal(result.events![0].meta!.timingDeltaTicks, 0);
+      else assert.ok(r.lastFailClip);
+      const full = r.recorder.captureFullRun()!;
+      const markers = analyzeReplayAnnotations({ ...full, moduleId: 'clutch-trainer' });
+      assert.ok(!markers.some(m => m.title === 'Kante verlassen'));
+      assert.ok(markers.some(m => m.title === (!click ? 'Fallschaden' : mode === 'water-mlg' ? 'Water-MLG gelungen' : 'Ladder-Clutch')));
+      assert.equal(r.sim.bucketFull, true);
+      assert.equal(r.sim.world.getBlock(0,1,0), undefined);
+    }
+  }
+});
 
 for (const mode of ['single-hit', 'double-hit', 'fireball-splash'] as const) {
 test(mode + ' side ray, placement, stable save and clean world reset on both sides', () => {

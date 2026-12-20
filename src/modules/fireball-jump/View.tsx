@@ -28,8 +28,12 @@ export function View() {
     <fieldset disabled={controller.active || !!currentStep()} className="flex flex-wrap items-center gap-3 [&_select]:border [&_select]:p-1">
       <label>Drill <select value={config.mode} onChange={e => set({ ...config, mode: e.target.value as JumpConfig['mode'] })}>
         <option value="gap-jump">Gap-Jump</option><option value="highground">Highground</option>
+        <option value="tnt-jump">TNT-Jump</option>
       </select></label>
-      {config.mode === 'gap-jump'
+      {run.tnt ? <>
+        <Range label="TNT-Lücke" min={12} max={24} value={config.tntGap ?? 12} change={tntGap => set({ ...config, tntGap })} />
+        <Range label="Highground +" min={0} max={5} value={config.tntHeight ?? 0} change={tntHeight => set({ ...config, tntHeight })} />
+      </> : config.mode === 'gap-jump'
         ? <Range label="Lücke" min={8} max={18} value={config.gap} change={gap => set({ ...config, gap })} />
         : <Range label="Höhe +" min={3} max={8} value={config.height} change={height => set({ ...config, height })} />}
       <Attempts value={config.goal} change={goal => set({ ...config, goal })} />
@@ -37,7 +41,7 @@ export function View() {
         {' '}Progressiv (+1 Block je Erfolg bis zum Maximum)</label>
       <label><input type="checkbox" checked={config.requireSwitch} onChange={e => set({ ...config, requireSwitch: e.target.checked })} />
         {' '}Hotbar-Wechsel erforderlich</label>
-      <details className="basis-full">
+      {!run.tnt && <details className="basis-full">
         <summary className="cursor-pointer">Feuerball-Profil</summary>
         <div className="mt-2 flex flex-wrap items-center gap-3">
           {parameters.map(([key, label, min, max]) => <Range key={key} label={label} min={min} max={max} step={0.1}
@@ -46,23 +50,26 @@ export function View() {
             BedWars-Werte wiederherstellen
           </button>
         </div>
-      </details>
+      </details>}
     </fieldset>
-    <p>Mit {formatInputCode(keys.jump)} abspringen und mit {formatInputCode(keys.useItem)} hinter die Füße werfen.
-      Lande auf Grün. Pro Versuch hast du einen Feuerball.</p>
+    {run.tnt ? <p>Mit {formatInputCode(keys.useItem)} TNT platzieren. Nach 80 Ticks knapp vor der ersten Explosion mit {formatInputCode(keys.jump)} abspringen.
+      Für weite Sprünge bis zu drei Ladungen rasch nebeneinander setzen. Lande auf Grün.</p> :
+      <p>Mit {formatInputCode(keys.jump)} abspringen und mit {formatInputCode(keys.useItem)} hinter die Füße werfen.
+        Lande auf Grün. Pro Versuch hast du einen Feuerball.</p>}
     <TrainingViewport controller={controller} canvas={canvas}>
       <strong>{run.gap} Blöcke Lücke · Höhe +{run.height} · {run.wins}/{run.attempts} erfolgreich ({run.rate.toFixed(1)} %)</strong>
       <div className="flex gap-2">
         <span className={run.slot === 'sword' ? 'font-bold underline' : ''}>{formatInputCode(keys.hotbar1)} Schwert</span>
-        <span className={run.slot === 'fireball' ? 'font-bold underline' : ''}>{formatInputCode(keys.hotbar2)} Feuerball ×{run.pitch === undefined ? 1 : 0}</span>
+        <span className={run.slot !== 'sword' ? 'font-bold underline' : ''}>{formatInputCode(keys.hotbar2)} {run.tnt ? 'TNT ×' + (3-run.charges) : 'Feuerball ×' + (run.pitch === undefined ? 1 : 0)}</span>
+        {run.sim.primedTnt.map(t => <span key={t.id}>Explosion in {t.fuse + 1} T</span>)}
       </div>
-      <div>Absprung → Einschlag {run.deltaTicks ?? '–'} T / {ms(run.deltaMs)} · Pitch {(run.pitch ?? run.sim.player.pitch).toFixed(1)}°</div>
+      <div>Absprung → {run.tnt ? 'erste Explosion' : 'Einschlag'} {run.deltaTicks ?? '–'} T / {ms(run.deltaMs)} · Pitch {(run.pitch ?? run.sim.player.pitch).toFixed(1)}°</div>
       <div>Weite {run.distance.toFixed(2)} · Höhe {run.peak.toFixed(2)}</div>
       {run.last && <div>{run.feedback} · {run.last}</div>}
     </TrainingViewport>
     {controller.phase === 'finished' && <section>
       <h3 className="font-semibold">Auswertung · {run.wins}/{run.attempts} erfolgreich ({run.rate.toFixed(1)} %)</h3>
-      <p>Ø Absprung → Einschlag {run.deltas.value?.toFixed(2) ?? '–'} T / {ms(run.deltas.value === null ? null : run.deltas.value * TICK_MS)}
+      <p>Ø Absprung → {run.tnt ? 'erste Explosion' : 'Einschlag'} {run.deltas.value?.toFixed(2) ?? '–'} T / {ms(run.deltas.value === null ? null : run.deltas.value * TICK_MS)}
         {' '}· Ø Pitch {run.pitches.value?.toFixed(1) ?? '–'}° · Ø Weite {run.distances.value?.toFixed(2) ?? '–'}
         {' '}· Ø Maximalhöhe {run.peaks.value?.toFixed(2) ?? '–'} Blöcke</p>
     </section>}

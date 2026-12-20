@@ -13,6 +13,7 @@ export type KnownModuleId =
   | 'bridge-fight'
   | 'kb-reducing'
   | 'parkour-trainer'
+  | 'bed-break'
   | 'custom-scenarios';
 
 export type ModuleId = KnownModuleId | (string & {});

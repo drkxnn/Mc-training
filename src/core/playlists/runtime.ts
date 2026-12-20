@@ -47,7 +47,9 @@ export function playlistConfig<T extends object>(moduleId: KnownModuleId, config
     case 'bridge-fight': return { ...config, bot: mode, mode: 'endless' };
     case 'kb-reducing': return { ...config, mode, goal: 'endless' };
     case 'parkour-trainer': return { ...config, course: mode, mode: 'endless' };
+    case 'bed-break': return { ...config, mode, goal: 'endless' };
     case 'clutch-trainer':
+      return { ...config, mode, goal: 'endless', ...(['water-mlg','ladder-clutch'].includes(mode) && { height: 25 }) };
     case 'fireball-jump': return { ...config, mode, goal: 'endless' };
     default: return config;
   }

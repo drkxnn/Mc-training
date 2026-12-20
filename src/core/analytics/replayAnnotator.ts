@@ -23,8 +23,8 @@ export function analyzeReplayAnnotations(replay: Pick<FullRun, 'frames'> & { mod
   let poor = false, strong = false;
   for (const frame of frames) {
     const { tick, metrics: m } = frame;
-    function mark(category: ReplayAnnotation['category'], title: string, detail: string) {
-      if (tick - (previous.get(title) ?? -Infinity) < 25) return;
+    function mark(category: ReplayAnnotation['category'], title: string, detail: string, interval = 25) {
+      if (tick - (previous.get(title) ?? -Infinity) < interval) return;
       previous.set(title, tick);
       markers.push({ id: tick + '-' + title, tick, timeSec: tick / 20, category, title, detail });
     }
@@ -33,6 +33,7 @@ export function analyzeReplayAnnotations(replay: Pick<FullRun, 'frames'> & { mod
       if (++hits === 4) mark('good', combat ? 'Starke Combo' : 'Treffer-Serie', '4 Treffer in Folge');
     }
     if (frame.arenaReset) {
+      previous.clear();
       hits = misses = baseKb = tracking.length = placed.length = 0;
       poor = strong = false;
       lastPlace = undefined;
@@ -51,6 +52,19 @@ export function analyzeReplayAnnotations(replay: Pick<FullRun, 'frames'> & { mod
     }
     while (placed.length && placed[0] <= tick - 40) placed.shift();
     for (const e of frame.events) {
+      if (e.landing?.type === 'mlgLanding' && moduleId === 'clutch-trainer') {
+        const { inWater, timingDeltaTicks, fallDamage } = e.landing;
+        if (inWater && timingDeltaTicks !== null && !fallDamage)
+          mark('highlight', 'Water-MLG gelungen', timingDeltaTicks + ' T vor der Landung');
+        else if (fallDamage) mark('mistake', 'Fallschaden', fallDamage + ' Schaden bei der Landung');
+      }
+      if (e.landing?.type === 'ladderGrabbed' && e.landing.fallHeight > 0 && moduleId === 'clutch-trainer')
+        mark('good', 'Ladder-Clutch', 'Nach ' + e.landing.fallHeight.toFixed(1) + ' Blöcken abgefangen');
+      if (e.tnt?.type === 'tntExploded') {
+        const delta = e.tnt.jumpDeltaTicks;
+        mark(delta === null || delta > 2 ? 'mistake' : 'highlight', 'TNT-Explosion',
+          delta === null ? 'Kein Absprung' : 'Absprung ' + delta + ' T / ' + delta * 50 + ' ms vor Zündung');
+      }
       if (e.kind === 'blockPlaced' && bridge) {
         placed.push(tick);
         lastPlace = frame.player.isSneaking ? tick : undefined;
@@ -63,7 +77,7 @@ export function analyzeReplayAnnotations(replay: Pick<FullRun, 'frames'> & { mod
       }
       if (bridge && e.kind === 'blockPlaceFailed' && e.reason === 'NO_TARGET')
         mark('mistake', 'NO_TARGET', 'Beim Platzieren war keine Blockfläche anvisiert.');
-      if (bridge && e.kind === 'playerFell') mark('mistake', 'Kante verlassen', e.label);
+      if (bridge && !m?.plannedDrop && e.kind === 'playerFell') mark('mistake', 'Kante verlassen', e.label);
       if (e.kind === 'attackHit') hit();
       if (e.kind === 'attackMiss' && e.reason !== 'COOLDOWN' && e.reason !== 'INVULNERABLE') {
         hits = 0;
@@ -89,9 +103,16 @@ export function analyzeReplayAnnotations(replay: Pick<FullRun, 'frames'> & { mod
       if (m.hitselect) mark('highlight', 'Hitselect gelungen', 'Konter im Immunitätsfenster mit Hit-Slowdown');
     }
     if (moduleId === 'parkour-trainer' && m) {
-      if (m.checkpointBest) mark('good', 'Checkpoint-Bestzeit', 'Checkpoint ' + m.checkpointBest);
+      if (m.checkpointBest) mark('good', 'Checkpoint-Bestzeit', 'Checkpoint ' + m.checkpointBest, 1);
       if (m.wallSplitTicks) mark('highlight', 'Schneller Wall-Block-Abschnitt', (m.wallSplitTicks / 20).toFixed(2) + ' s');
       if (m.parkourFall) mark('mistake', 'Fall am Hindernis', m.parkourFall);
+    }
+    if (moduleId === 'bed-break' && m) {
+      if (m.miningAirborne) mark('mistake', 'Abbau in der Luft', 'Langsamerer Blockabbau ohne Bodenkontakt');
+      if (m.blockIn) mark('good', 'Block-In geschlossen', 'Seiten und Dach gesichert');
+      if (m.bedBreakTicks) mark('highlight', 'Bett zerstört', (m.bedBreakTicks / 20).toFixed(2) + ' s');
+      if (m.rushHit) mark('mistake', 'Rush-Treffer', 'Der Gegner hat den Abbau unterbrochen');
+      if (m.lostMiningTicks) mark('mistake', 'Werkzeugwechsel', m.lostMiningTicks + ' Ticks Fortschritt verloren');
     }
     if (m?.gridHit) hit();
     if (m?.fallCause) mark('mistake', 'Fall-Ursache', m.fallCause);

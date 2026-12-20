@@ -23,10 +23,11 @@ export const modes: Record<Exclude<KnownModuleId, 'custom-scenarios'>, string[]>
   'aim-tracking': ['long-strafes', 'fast-strafes', 'combo-circle'],
   'projectile-aim': ['grid-targets', 'bridge-runner', 'fireball-deflect'],
   'pearl-trainer': ['progressive-platforms', 'void-clutch', 'obstacle-arc'],
-  'clutch-trainer': ['single-hit', 'double-hit', 'fireball-splash'],
-  'fireball-jump': ['gap-jump', 'highground'],
+  'clutch-trainer': ['single-hit', 'double-hit', 'fireball-splash', 'ladder-clutch', 'water-mlg'],
+  'fireball-jump': ['gap-jump', 'highground', 'tnt-jump'],
   'kb-reducing': ['cps-reduce', 'jump-reset', 'hitselect'],
   'parkour-trainer': ['classic-speed', 'neo-precision', 'wall-block-parkour', 'ladder-water-parkour', 'bedwars-gauntlet'],
+  'bed-break': ['speed-break', 'block-in-pressure'],
   'bridge-fight': ['rush', 'blocker', 'trade-hold'],
 };
 

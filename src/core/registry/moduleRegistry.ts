@@ -11,6 +11,7 @@ import { quickbuyDrillModule } from '../../modules/quickbuy-drill';
 import { wtapCpsModule } from '../../modules/wtap-cps';
 import { kbReducingModule } from '../../modules/kb-reducing';
 import { parkourTrainerModule } from '../../modules/parkour-trainer';
+import { bedBreakModule } from '../../modules/bed-break';
 import type { ModuleContract, ModuleId, ModulePhase, ModuleStatus } from '../types';
 
 const REGISTERED_MODULES: readonly ModuleContract[] = [
@@ -27,6 +28,7 @@ const REGISTERED_MODULES: readonly ModuleContract[] = [
   customScenariosModule,
   kbReducingModule,
   parkourTrainerModule,
+  bedBreakModule,
 ];
 
 const MODULE_MAP = new Map<ModuleId, ModuleContract>(
