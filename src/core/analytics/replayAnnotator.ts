@@ -78,6 +78,16 @@ export function analyzeReplayAnnotations(replay: Pick<FullRun, 'frames'> & { mod
       }
       if (e.kind === 'fireballDeflected' && e.own) mark('highlight', 'Fireball-Deflect', 'Feuerball zurückgeschlagen');
     }
+    if (moduleId === 'kb-reducing' && m) {
+      if (m.jumpResetDelta === 0) mark('highlight', 'Perfect Jump Reset', 'Absprung im Impuls-Tick');
+      if (m.jumpResetDelta !== undefined && m.jumpResetDelta !== 0) {
+        const n = Math.abs(m.jumpResetDelta);
+        mark('mistake', 'Jump ' + n + (n === 1 ? ' Tick' : ' Ticks') + (m.jumpResetDelta < 0 ? ' zu früh' : ' zu spät'), 'Ziel ist Tick 0');
+      }
+      if (m.reductionPercent !== undefined && m.reductionPercent >= 50)
+        mark('good', 'Starkes KB-Reduce', m.reductionPercent.toFixed(1) + ' % weniger Rückstoß');
+      if (m.hitselect) mark('highlight', 'Hitselect gelungen', 'Konter im Immunitätsfenster mit Hit-Slowdown');
+    }
     if (m?.gridHit) hit();
     if (m?.fallCause) mark('mistake', 'Fall-Ursache', m.fallCause);
     if (m?.placeToUnsneakMs !== undefined && m.placeToUnsneakMs > 110)

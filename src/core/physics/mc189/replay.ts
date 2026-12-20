@@ -130,6 +130,10 @@ export interface ReplayClip {
 }
 
 export interface ReplayMetrics {
+  jumpResetDelta?: number;
+  reductionPercent?: number;
+  hitselect?: boolean;
+  impactClicks?: number;
   fallCause?: string;
   placeToUnsneakMs?: number;
   clutchBlocks?: number;

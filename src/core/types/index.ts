@@ -11,6 +11,7 @@ export type KnownModuleId =
   | 'clutch-trainer'
   | 'fireball-jump'
   | 'bridge-fight'
+  | 'kb-reducing'
   | 'custom-scenarios';
 
 export type ModuleId = KnownModuleId | (string & {});

@@ -9,6 +9,7 @@ import { pearlTrainerModule } from '../../modules/pearl-trainer';
 import { projectileAimModule } from '../../modules/projectile-aim';
 import { quickbuyDrillModule } from '../../modules/quickbuy-drill';
 import { wtapCpsModule } from '../../modules/wtap-cps';
+import { kbReducingModule } from '../../modules/kb-reducing';
 import type { ModuleContract, ModuleId, ModulePhase, ModuleStatus } from '../types';
 
 const REGISTERED_MODULES: readonly ModuleContract[] = [
@@ -23,6 +24,7 @@ const REGISTERED_MODULES: readonly ModuleContract[] = [
   fireballJumpModule,
   bridgeFightModule,
   customScenariosModule,
+  kbReducingModule,
 ];
 
 const MODULE_MAP = new Map<ModuleId, ModuleContract>(

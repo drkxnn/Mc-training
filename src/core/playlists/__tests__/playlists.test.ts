@@ -9,7 +9,8 @@ import { examples } from '../../scenarios/examples';
 test('playlist starter durations, invalid mode rejection and custom references', () => {
   const lists = starters();
   assert.equal(estimate(lists[0].steps), 'ca. 10 min 0 s');
-  assert.equal(Object.keys(modes).length, 10);
+  assert.equal(Object.keys(modes).length, 11);
+  assert.ok(validStep(step('kb-reducing', 'KB', 'jump-reset')));
   assert.deepEqual(readPlaylists(lists), lists);
   assert.ok(validStep(step('custom-scenarios', 'Clutch', examples[2].id)));
   lists[0].steps[0].subMode = 'bogus';

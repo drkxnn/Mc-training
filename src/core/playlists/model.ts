@@ -25,6 +25,7 @@ export const modes: Record<Exclude<KnownModuleId, 'custom-scenarios'>, string[]>
   'pearl-trainer': ['progressive-platforms', 'void-clutch', 'obstacle-arc'],
   'clutch-trainer': ['single-hit', 'double-hit', 'fireball-splash'],
   'fireball-jump': ['gap-jump', 'highground'],
+  'kb-reducing': ['cps-reduce', 'jump-reset', 'hitselect'],
   'bridge-fight': ['rush', 'blocker', 'trade-hold'],
 };
 
