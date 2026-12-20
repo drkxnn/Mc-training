@@ -10,7 +10,8 @@ export type KnownModuleId =
   | 'pearl-trainer'
   | 'clutch-trainer'
   | 'fireball-jump'
-  | 'bridge-fight';
+  | 'bridge-fight'
+  | 'custom-scenarios';
 
 export type ModuleId = KnownModuleId | (string & {});
 
@@ -18,7 +19,7 @@ export type ModuleStatus = 'ready' | 'beta' | 'planned';
 
 export type ModuleCategory = 'hotkeys' | 'movement' | 'combat' | 'shop' | 'aim';
 
-export type ModulePhase = 1 | 2;
+export type ModulePhase = 1 | 2 | 3;
 
 export type InputDevice = 'keyboard' | 'mouse';
 
@@ -176,6 +177,7 @@ export interface ModuleContract {
 }
 
 export interface AppBackupPayload {
+  scenarios?: import('../scenarios/schema').DrillBlueprintV1[];
   schemaVersion: 1;
   exportedAt: string;
   settings: AppSettings;

@@ -1,5 +1,7 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import type { DrillBlueprintV1 } from '../scenarios/schema';
+import { validateScenarioHeadless } from '../scenarios/validator';
 import type {
   AppBackupPayload,
   AppSettings,
@@ -15,6 +17,15 @@ import type {
 
 export const STORAGE_KEY = 'mc-trainer:v1';
 export const MAX_STORED_SESSIONS = 500;
+
+function readScenarios(raw: unknown) {
+  const valid = new Map<string, DrillBlueprintV1>();
+  if (Array.isArray(raw)) for (const item of raw) {
+    const checked = validateScenarioHeadless(item);
+    if (checked.ok) valid.set(checked.value.id, checked.value);
+  }
+  return [...valid.values()];
+}
 
 export const KEYBIND_DEFINITIONS: readonly KeybindDefinition[] = [
   // Movement
@@ -209,6 +220,7 @@ export function parseBackupJson(rawJson: string):
     settings: sanitizeSettings(parsed.settings),
     keybinds: sanitizeKeybinds(parsed.keybinds),
     sessions: validSessions.slice(0, MAX_STORED_SESSIONS),
+    scenarios: readScenarios(parsed.scenarios),
   };
 
   return { ok: true, payload };
@@ -320,6 +332,9 @@ export function computeGlobalStats(sessions: readonly SessionResult[]): GlobalSt
 }
 
 export interface AppStoreState {
+  scenarios: DrillBlueprintV1[];
+  saveScenario: (scenario: DrillBlueprintV1) => void;
+  deleteScenario: (id: string) => void;
   settings: AppSettings;
   keybinds: KeybindConfig;
   sessions: SessionResult[];
@@ -346,6 +361,13 @@ export const useAppStore = create<AppStoreState>()(
       },
       keybinds: { ...DEFAULT_KEYBINDS },
       sessions: [],
+      scenarios: [],
+      saveScenario: scenario => {
+        const checked = validateScenarioHeadless(scenario);
+        if (!checked.ok) throw new Error(checked.errors.join('\n'));
+        set(state => ({ scenarios: [scenario, ...state.scenarios.filter(s => s.id !== scenario.id)] }));
+      },
+      deleteScenario: id => set(state => ({ scenarios: state.scenarios.filter(s => s.id !== id) })),
 
       updateSettings: (partial) =>
         set((state) => ({
@@ -397,8 +419,9 @@ export const useAppStore = create<AppStoreState>()(
         })),
 
       exportBackupJson: () => {
-        const { settings, keybinds, sessions } = get();
+        const { settings, keybinds, sessions, scenarios } = get();
         const payload: AppBackupPayload = {
+          scenarios,
           schemaVersion: 1,
           exportedAt: new Date().toISOString(),
           settings,
@@ -417,6 +440,7 @@ export const useAppStore = create<AppStoreState>()(
           settings: parsed.payload.settings,
           keybinds: parsed.payload.keybinds,
           sessions: parsed.payload.sessions,
+          scenarios: parsed.payload.scenarios ?? [],
         });
         return {
           ok: true,
@@ -432,6 +456,7 @@ export const useAppStore = create<AppStoreState>()(
           },
           keybinds: { ...DEFAULT_KEYBINDS },
           sessions: [],
+          scenarios: [],
         }),
     }),
     {
@@ -441,6 +466,7 @@ export const useAppStore = create<AppStoreState>()(
         settings: state.settings,
         keybinds: state.keybinds,
         sessions: state.sessions,
+        scenarios: state.scenarios,
       }),
       merge: (persistedState, currentState) => {
         const raw = isRecord(persistedState) ? persistedState : {};
@@ -453,6 +479,7 @@ export const useAppStore = create<AppStoreState>()(
           settings: sanitizeSettings(raw.settings),
           keybinds: sanitizeKeybinds(raw.keybinds),
           sessions: rawSessions,
+          scenarios: readScenarios(raw.scenarios),
         };
       },
     },

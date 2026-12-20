@@ -6,7 +6,7 @@ import {
 } from '../physics/mc189';
 import { useAppStore } from '../storage/appStore';
 import type { NormalizedInputEvent, SessionResult } from '../types';
-import { Mc189Renderer, type Mc189RendererOptions, type ReplayPlaybackState } from './mc189Renderer';
+import { Mc189Renderer, type Mc189RendererOptions, type RenderTargetBox, type ReplayPlaybackState } from './mc189Renderer';
 
 export interface TrainingRun {
   sim: Mc189Simulation;
@@ -15,6 +15,7 @@ export interface TrainingRun {
   lastFailClip?: ReplayClip | null;
   lastFailReason?: string;
   getGhostPose?(): GhostFrame | null;
+  getTargetBoxes?(): readonly RenderTargetBox[];
   advance(deltaMs: number): void;
   onInput?(event: NormalizedInputEvent): void;
   result(startedAt: string): SessionResult;
@@ -180,6 +181,7 @@ export class TrainingController<R extends TrainingRun> {
   private render() {
     if (!this.renderer || this.replay?.active) return;
     this.renderer.setGhostPose(this.run.getGhostPose?.() ?? null);
+    if (this.run.getTargetBoxes) this.renderer.setTargetBoxes(this.run.getTargetBoxes());
     this.renderer.render(this.run.sim, useAppStore.getState().settings.fov);
   }
 
