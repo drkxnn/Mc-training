@@ -7,11 +7,11 @@ import { useAppStore } from '../storage/appStore';
 import type { KnownModuleId, SessionResult, TimingEvent } from '../types';
 import type { TrainingRun } from './trainingController';
 
-export const START = Object.freeze({ ...SOLID_BLOCK });
-export const GOAL = Object.freeze({ ...SOLID_BLOCK });
+export const START = Object.freeze({ ...SOLID_BLOCK, surface: 'buildable_all' as const });
+export const GOAL = Object.freeze({ ...SOLID_BLOCK, goal: true });
 export const arenaOptions = {
   blockColor: (_: unknown, block: typeof SOLID_BLOCK) =>
-    block === START ? 0xb5c9d9 : block === GOAL ? 0x49bf78 : 0xe7bf86,
+    block === START ? 0xa8c0d4 : block === GOAL ? 0x3fa85b : 0x7ea9cc,
   showProjectileTrails: true,
 };
 
@@ -34,6 +34,7 @@ export class Average {
 // The controller owns pointer lock. Swap only the simulation between attempts,
 // including its pending server packets, world and rolling recorder subscription.
 export abstract class RoundRun implements TrainingRun {
+  abstract readonly hotbar: import('../ui/hotbar').Hotbar;
   sim!: Mc189Simulation;
   done = false;
   ticks = 0;

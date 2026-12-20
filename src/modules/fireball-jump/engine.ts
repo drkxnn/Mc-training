@@ -1,3 +1,4 @@
+import { loadout } from '../../core/ui/hotbar';
 import {
   BEDWARS_FIREBALL_PROFILE, LivingEntityState, Mc189Simulation, MOVEMENT, TICK_MS, VoxelWorld,
   type FireballProfile, type PhysicsEvent, type TickInput,
@@ -23,6 +24,7 @@ export const defaults: JumpConfig = {
 };
 
 export class JumpRun extends RoundRun {
+  get hotbar() { return loadout(['sword', this.tnt ? 'tnt' : 'fireball'], this.slot === 'sword' ? 1 : 2, [, this.tnt ? 3 - this.charges : Number(this.pitch === undefined)]); }
   slot: 'sword' | 'fireball' | 'tnt' = 'fireball';
   charges = 0;
   private detonated = 0;

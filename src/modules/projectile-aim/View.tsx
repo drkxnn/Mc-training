@@ -1,3 +1,5 @@
+import { projectileBar } from '../../core/ui/hotbar';
+import { McHotbar } from '../../core/ui/McHotbar';
 import { playlistConfig } from '../../core/playlists/runtime';
 import { ReplaySave } from '../../ui/ReplaySave';
 import { useEffect, useRef, useState } from 'react';
@@ -730,6 +732,7 @@ export function ProjectileAimView({ module }: ModuleViewProps) {
           ref={canvasRef}
           className={`block h-full w-full ${phase === 'running' ? 'cursor-none' : 'cursor-pointer'}`}
         />
+        <McHotbar {...projectileBar(snapshot.config.mode, snapshot.config.weapon, snapshot.activeWeapon)} />
 
         {/* Crisp Centered Crosshair */}
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
@@ -889,37 +892,12 @@ export function ProjectileAimView({ module }: ModuleViewProps) {
               </div>
             </div>
 
-            {/* Mix-mode 3-slot Hotbar */}
-            {snapshot.config.weapon === 'mix' && snapshot.config.mode !== 'fireball-deflect' && (
-              <div className="pointer-events-none absolute inset-x-0 bottom-2 flex justify-center">
-                <div className="flex gap-1 bg-black/75 p-1 font-mono text-xs text-white">
-                  {(
-                    [
-                      ['bow', keybinds.hotbar1, 'Bogen'],
-                      ['snowball', keybinds.hotbar2, 'Schnee'],
-                      ['fireball', keybinds.hotbar3, 'Fireball'],
-                    ] as const
-                  ).map(([slotWeapon, code, label]) => (
-                    <div
-                      key={slotWeapon}
-                      className={`border px-2.5 py-1 ${
-                        snapshot.activeWeapon === slotWeapon
-                          ? 'border-white bg-white font-bold text-neutral-900'
-                          : 'border-white/30 text-white/80'
-                      }`}
-                    >
-                      [{formatInputCode(code)}] {label}
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
           </>
         )}
 
         {/* Idle / Finished Overlay */}
         {(phase === 'idle' || phase === 'finished') && (
-          <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-end gap-1 pb-3">
+          <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-end gap-1 pb-17">
             <button
               type="button"
               onClick={() => engine.start()}

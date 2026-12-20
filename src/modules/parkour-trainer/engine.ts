@@ -1,3 +1,4 @@
+import { loadout } from '../../core/ui/hotbar';
 import { soundEngine } from '../../core/audio/soundEngine';
 import {
   LivingEntityState, Mc189Simulation, snapshotGhost, TICK_MS, type PhysicsEvent, type TickInput,
@@ -32,6 +33,7 @@ function onPad(p: LivingEntityState, [x,y,z,w,l]: Platform) {
 }
 
 export class ParkourRun extends RoundRun {
+  get hotbar() { return loadout(slots, slots.indexOf(this.item) + 1, slots.map(s => this.stock[s] ?? 0)); }
   readonly course: Course;
   checkpoint = 0;
   falls = 0;

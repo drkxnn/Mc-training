@@ -8,7 +8,10 @@ export const HORIZONTAL = {
 } as const;
 export type BlockKind = 'ladder' | 'water' | 'wool' | 'wood_planks' | 'endstone' | 'obsidian' | 'blast_glass' | 'bed_head' | 'bed_foot';
 
+export type Surface = 'buildable_all' | 'player_placed' | 'no_place' | 'ladder_only' | 'water_only';
 export interface BlockState {
+  readonly surface?: Surface;
+  readonly goal?: boolean;
   readonly kind?: BlockKind;
   readonly facing?: Facing;
   readonly hardness?: number;
@@ -25,6 +28,7 @@ export const SOLID_BLOCK: BlockState = Object.freeze({
   solid: true, slipperiness: MOVEMENT.defaultBlockSlipperiness,
   bounds: new AxisAlignedBB(0, 0, 0, 1, 1, 1),
 });
+export const terrain = (surface: Surface) => Object.freeze({ ...SOLID_BLOCK, surface });
 export const WOOL = Object.freeze({ ...SOLID_BLOCK, kind: 'wool', hardness: BLOCKS.woolHardness, tool: 'shears' });
 export const WOOD_PLANKS = Object.freeze({ ...SOLID_BLOCK, kind: 'wood_planks', hardness: BLOCKS.planksHardness, tool: 'axe' });
 export const ENDSTONE = Object.freeze({ ...SOLID_BLOCK, kind: 'endstone', hardness: BLOCKS.endStoneHardness, tool: 'pickaxe' });
@@ -131,6 +135,14 @@ export class VoxelWorld {
       }
     }
     return this;
+  }
+
+  // Keep the original material identity (mining, explosions and old arenas rely on it).
+  getSurface(x: number, y: number, z: number): Surface | undefined {
+    const block = this.getBlock(x, y, z);
+    if (!block) return;
+    if (this.isPlaced(x, y, z) && isFullCube(block)) return 'player_placed';
+    return block.surface ?? 'buildable_all';
   }
 
   isPlaced(x: number, y: number, z: number) {

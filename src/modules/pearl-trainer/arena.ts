@@ -26,12 +26,12 @@ export const OBSTACLE_BLOCK: BlockState = Object.freeze({ ...SOLID_BLOCK });
 export const CLUTCH_PLACED_BLOCK: BlockState = Object.freeze({ ...SOLID_BLOCK });
 
 export function blockColorForPearlArena(_pos: Vec3, block: BlockState): number {
-  if (block === TARGET_BLOCK) return 0x2ea87e;
+  if (block === TARGET_BLOCK) return 0x3fa85b;
   if (block === TARGET_WALL_BLOCK) return 0x3b7a75;
-  if (block === BRIDGE_BLOCK) return 0xe6d3ae;
+  if (block === BRIDGE_BLOCK) return 0x7ea9cc;
   if (block === OBSTACLE_BLOCK) return 0xb86655;
-  if (block === CLUTCH_PLACED_BLOCK) return 0xf0d669;
-  return 0xcfd6de;
+  if (block === CLUTCH_PLACED_BLOCK) return 0xcfa36e;
+  return 0xa8c0d4;
 }
 
 export interface PlatformBounds {

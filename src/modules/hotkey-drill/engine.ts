@@ -755,6 +755,7 @@ export class HotkeyDrillEngine {
     }
 
     const pressedSlot = this.resolveSlotForCode(event.code, event.action);
+    if (pressedSlot) this.currentSlot = pressedSlot;
     const errKey = `${prompt.label}|${event.code}|${reason}`;
     const existing = this.errorMap.get(errKey);
     if (existing) {

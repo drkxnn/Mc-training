@@ -1,5 +1,5 @@
-import { GOAL, START } from '../../core/render/roundRun';
-import { ladderBlock, SOLID_BLOCK, VoxelWorld, type BlockState } from '../../core/physics/mc189';
+import { GOAL } from '../../core/render/roundRun';
+import { ladderBlock, terrain as surfaceBlock, VoxelWorld, type BlockState } from '../../core/physics/mc189';
 
 // Coordinates refer to the lower corner of the floor block. Travel is usually along +Z.
 export type Platform = [x: number, y: number, z: number, width: number, length: number];
@@ -32,7 +32,7 @@ export const courses = {
     title: 'Classic Speed', start: [-1, 0, -6, 3, 7],
     segments: [
       { hint: '3-Block-Sprung', target: [-1, 0, 4, 3, 5] },
-      { hint: '4-Block-Sprint-Jump mit Vorsprung auf Gelb', target: [-1, 0, 13, 3, 5] },
+      { hint: '4-Block-Sprint-Jump mit Anlauf', target: [-1, 0, 13, 3, 5] },
       { hint: 'Zwei Stufen nach oben', terrain: [[0, 1, 20, 2, 3, 1]], target: [0, 2, 25, 3, 4] },
       { hint: '45° nach links, dann zurück', terrain: [[5, 2, 31, 3, 3, 1]], target: [0, 1, 36, 3, 4] },
     ],
@@ -84,18 +84,26 @@ export const courses = {
 } satisfies Record<string, Course>;
 
 export type CourseId = keyof typeof courses;
-export const CHECKPOINT = Object.freeze({ ...SOLID_BLOCK });
-export const WALL = Object.freeze({ ...SOLID_BLOCK });
+export const CHECKPOINT = surfaceBlock('no_place');
+export const WALL = surfaceBlock('buildable_all');
+const ladderWall = surfaceBlock('ladder_only');
+const landing = surfaceBlock('water_only');
+const launch = surfaceBlock('buildable_all');
 
 export function buildCourse(course: Course) {
   const world = new VoxelWorld();
   function fill([x,y,z,w,l]: Platform | Box, h: number, block: BlockState) {
     world.fillBox({ x,y,z }, { x: x+w-1, y: y+h-1, z: z+l-1 }, block);
   }
-  fill(course.start, 1, START);
-  course.segments.forEach(({ target, terrain }, i) => {
-    for (const box of terrain ?? []) fill(box, box[5], box[6] ?? WALL);
-    fill(target, 1, i === course.segments.length - 1 ? GOAL : CHECKPOINT);
+  fill(course.start, 1, CHECKPOINT);
+  course.segments.forEach(({ target, terrain, requirement }, i) => {
+    const wall = requirement === 'wall' ? WALL
+      : requirement === 'catch' || requirement === 'climb' ? ladderWall : CHECKPOINT;
+    for (const box of terrain ?? []) fill(box, box[5], box[6] ?? wall);
+    // The pad before a TNT jump must accept the charge.
+    const floor = requirement === 'mlg' ? landing :
+      course.segments[i+1]?.requirement === 'blast' ? launch : CHECKPOINT;
+    fill(target, 1, i === course.segments.length - 1 ? { ...GOAL, surface: floor.surface } : floor);
   });
   return world;
 }

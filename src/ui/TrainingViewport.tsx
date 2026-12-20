@@ -1,3 +1,4 @@
+import { McHotbar } from '../core/ui/McHotbar';
 import { useEffect, useReducer, useRef, type ReactNode } from 'react';
 import { formatInputCode } from '../core/input/inputManager';
 import { ReplaySave } from './ReplaySave';
@@ -23,6 +24,7 @@ export function TrainingViewport<R extends TrainingRun>({ controller, canvas, ch
       <canvas ref={canvas} tabIndex={0} aria-label="3D-Training" className="block h-[55vh] min-h-72 w-full" />
       <div className="pointer-events-none absolute inset-0 text-xs tabular-nums">
         {!replay?.active && <>
+          <McHotbar {...run.hotbar} />
           <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 text-xl font-bold text-black [text-shadow:0_0_2px_white]">+</div>
           <div className="absolute left-2 top-2 max-w-[95%] bg-white/90 p-2 leading-5">{children}</div>
           {phase === 'paused' && (
@@ -44,7 +46,7 @@ export function TrainingViewport<R extends TrainingRun>({ controller, canvas, ch
               <div className="text-[11px] text-white/75">Esc oder Ende beendet &amp; wertet aus</div>
             </div>
           )}
-          {phase !== 'running' && phase !== 'paused' && <div className="absolute inset-x-0 bottom-3 text-center">
+          {phase !== 'running' && phase !== 'paused' && <div className="absolute inset-x-0 bottom-17 text-center">
             <span className="bg-white/90 p-1">Klick zum Starten</span>
           </div>}
         </>}

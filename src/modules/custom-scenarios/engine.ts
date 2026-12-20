@@ -1,3 +1,4 @@
+import { loadout } from '../../core/ui/hotbar';
 import { AxisAlignedBB, LivingEntityState, TICK_MS, type PhysicsEvent, type ProjectileState, type TickInput, type Vec3 } from '../../core/physics/mc189';
 import { RoundRun } from '../../core/render/roundRun';
 import type { RenderTargetBox } from '../../core/render/mc189Renderer';
@@ -11,6 +12,7 @@ function bounds({ min, max }: Zone) {
 }
 
 export class ScenarioRunner extends RoundRun {
+  get hotbar() { return loadout(this.blueprint.loadout.items, this.slot); }
   slot = 1;
   private targets = new Map<number, RenderTargetBox>();
   private cursor = 0;

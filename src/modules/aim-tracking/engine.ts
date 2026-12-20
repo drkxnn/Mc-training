@@ -70,7 +70,7 @@ export class AimTrackingEngine {
     inputManager.start();
     this.bridge = createInputBridge(inputManager, useAppStore.getState, canvas);
     this.renderer = new Mc189Renderer(canvas, {
-      blockColor: (_, block) => block === WALL ? 0x94a9bc : 0xd5d9dc,
+      blockColor: (_, block) => block === WALL ? 0x7ea9cc : 0xa8c0d4,
       onLockChange: this.lockChanged,
       onLockError: message => {
         this.pointerLockError = message;
@@ -277,7 +277,7 @@ export class AimTrackingEngine {
 
   private renderCurrentFrame() {
     if (!this.renderer) return;
-    const target = this.renderer.render(this.sim, useAppStore.getState().settings.fov);
+    const target = this.renderer.render(this.sim, useAppStore.getState().settings.fov, 'sword');
     this.onTarget = target.type === 'ENTITY' && target.entity === this.sim.entities[0];
     this.currentDistance = spacingDistance(this.sim);
     this.inOptimalSpacing = inZone(this.currentDistance);

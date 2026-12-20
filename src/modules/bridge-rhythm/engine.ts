@@ -1,3 +1,4 @@
+import { loadout } from '../../core/ui/hotbar';
 import { soundEngine } from '../../core/audio/soundEngine';
 import { currentStep } from '../../core/playlists/runtime';
 import {
@@ -12,8 +13,8 @@ import type { KeybindConfig, NormalizedInputEvent, SessionResult } from '../../c
 import { bridgeGhostKey, loadBridgePbGhost, saveBridgePbGhost } from './configStore';
 import type { BlockTiming, BridgeConfig } from './types';
 
-export const START = Object.freeze({ ...SOLID_BLOCK });
-export const GOAL = Object.freeze({ ...SOLID_BLOCK });
+export const START = Object.freeze({ ...SOLID_BLOCK, surface: 'buildable_all' as const });
+export const GOAL = Object.freeze({ ...SOLID_BLOCK, goal: true });
 
 export function resetCode(keys: KeybindConfig) {
   const used = Object.values(keys);
@@ -39,6 +40,7 @@ function arena(config: BridgeConfig, readInput: () => TickInput) {
 }
 
 const failures: Record<PlacementFailure, string> = {
+  SURFACE_FORBIDDEN: 'BAUEN_HIER_GESPERRT',
   NO_TARGET: 'KLICK_INS_LEERE (NO_TARGET)',
   INTERSECTS_ENTITY: 'BLOCK_KOLLIDIERT_MIT_SPIELER',
   COOLDOWN: 'RECHTSKLICK_COOLDOWN',
@@ -47,6 +49,7 @@ const failures: Record<PlacementFailure, string> = {
 };
 
 export class BridgeRun implements TrainingRun {
+  get hotbar() { return loadout(['block']); }
   sim: Mc189Simulation;
   done = false;
   blocks: BlockTiming[] = [];

@@ -5,7 +5,7 @@ import { arenaOptions } from '../../core/render/roundRun';
 import { TrainingController } from '../../core/render/trainingController';
 import { useAppStore } from '../../core/storage/appStore';
 import { TrainingViewport, useTraining } from '../../ui/TrainingViewport';
-import { CHECKPOINT, courses, WALL, type CourseId } from './courses';
+import { courses, type CourseId } from './courses';
 import { clock, defaults, names, ParkourRun, resetKeys, slots } from './engine';
 
 export function View() {
@@ -13,9 +13,7 @@ export function View() {
   const keys = useAppStore(s => s.keybinds);
   const controller = useMemo(() => {
     const shortcuts = resetKeys(keys);
-    return new TrainingController(read => new ParkourRun(config, read, shortcuts), {
-      blockColor: (pos, b) => b === CHECKPOINT ? 0xf7cb49 : b === WALL ? 0x8999af : arenaOptions.blockColor(pos, b),
-    }, shortcuts);
+    return new TrainingController(read => new ParkourRun(config, read, shortcuts), arenaOptions, shortcuts);
   }, [config, keys]);
   const canvas = useTraining(controller);
   const { run } = controller;

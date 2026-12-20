@@ -1,3 +1,4 @@
+import { loadout } from '../../core/ui/hotbar';
 import {
   attackEntity, BLAST_GLASS, blockDamagePerTick, ENDSTONE, getMouseOver, HORIZONTAL, LivingEntityState,
   Mc189Simulation, OBSIDIAN, onUpdateWalkingPlayer, TICK_MS, VoxelWorld, WOOD_PLANKS, WOOL,
@@ -43,6 +44,7 @@ export function base(defense: BedConfig['defense']) {
 }
 
 export class BedRun extends RoundRun {
+  get hotbar() { return loadout(this.items, this.slot + 1, [,,,this.blocks]); }
   slot = 0;
   blocks = 0;
   secured = false;

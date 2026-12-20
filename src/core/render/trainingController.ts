@@ -1,3 +1,4 @@
+import { held, type Hotbar } from '../ui/hotbar';
 import { soundEngine } from '../audio/soundEngine';
 import { currentStep, reachedGoal } from '../playlists/runtime';
 import { inputManager } from '../input/inputManager';
@@ -11,6 +12,7 @@ import type { NormalizedInputEvent, SessionResult } from '../types';
 import { Mc189Renderer, type Mc189RendererOptions, type RenderTargetBox, type ReplayPlaybackState } from './mc189Renderer';
 
 export interface TrainingRun {
+  readonly hotbar: Hotbar;
   readonly recorder: TickRecorder;
   readonly progress: { elapsedMs: number; hits: number };
   sim: Mc189Simulation;
@@ -187,7 +189,7 @@ export class TrainingController<R extends TrainingRun> {
     if (!this.renderer || this.replay?.active) return;
     this.renderer.setGhostPose(this.run.getGhostPose?.() ?? null);
     if (this.run.getTargetBoxes) this.renderer.setTargetBoxes(this.run.getTargetBoxes());
-    this.renderer.render(this.run.sim, useAppStore.getState().settings.fov);
+    this.renderer.render(this.run.sim, useAppStore.getState().settings.fov, held(this.run.hotbar));
   }
 
   private frame = (now: number) => {

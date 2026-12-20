@@ -1,3 +1,4 @@
+import { held, pearlBar } from '../../core/ui/hotbar';
 import { playlistConfig, currentStep, reachedGoal } from '../../core/playlists/runtime';
 import { soundEngine } from '../../core/audio/soundEngine';
 import { inputManager } from '../../core/input/inputManager';
@@ -1375,7 +1376,8 @@ export class PearlTrainerEngine {
   private renderCurrentFrame() {
     if (!this.renderer || this.replay?.active) return;
     this.renderer.setTrajectories(this.run.getRenderTrajectories());
-    this.renderer.render(this.run.sim, useAppStore.getState().settings.fov);
+    this.renderer.render(this.run.sim, useAppStore.getState().settings.fov,
+      held(pearlBar(this.run.config.hotbar, this.run.activeSlot)));
   }
 
   private finishRun() {

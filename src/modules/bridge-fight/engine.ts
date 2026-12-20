@@ -1,3 +1,4 @@
+import { loadout } from '../../core/ui/hotbar';
 import { soundEngine } from '../../core/audio/soundEngine';
 import {
   attackEntity, clamp, getMouseOver, LivingEntityState, Mc189Simulation, onUpdateWalkingPlayer,
@@ -21,6 +22,7 @@ export const defaults: FightConfig = {
 const DURATION = 60000;
 
 export class FightRun extends RoundRun {
+  get hotbar() { return loadout(['sword', 'block'], this.slot === 'sword' ? 1 : 2, [,this.remaining]); }
   slot: 'sword' | 'block' = 'sword';
   placed = 0;
   voidKills = 0;

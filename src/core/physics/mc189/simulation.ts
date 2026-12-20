@@ -113,6 +113,7 @@ export class Mc189Simulation {
   private readonly shots: ProjectileSystem;
   readonly primedTnt: PrimedTnt[] = [];
   readonly tntProfile: Readonly<TntProfile>;
+  swingTick = -Infinity;
   bucketFull = true;
   private waterPlacement?: { pos: Vec3; tick: number };
   private fallStartY?: number;
@@ -276,7 +277,7 @@ export class Mc189Simulation {
 
   useWaterBucket(time?: number) {
     if (!this.bucketFull) return this.pickupWaterBucket();
-    const pos = useWaterBucket(this.world, this.player);
+    const pos = useWaterBucket(this.world, this.player, reason => this.emit({ type: 'blockPlaceFailed', reason }, time));
     if (!pos) return null;
     this.bucketFull = this.creative;
     this.waterPlacement = { pos, tick: this.tickCount };
@@ -361,6 +362,8 @@ export class Mc189Simulation {
   }
 
   private emit(action: Action, inputTimeMs?: number) {
+    if (action.type === 'blockPlaced' || action.type === 'waterPlaced' || action.type === 'tntPrimed')
+      this.swingTick = this.tickCount;
     const event = { ...action, tick: this.tickCount, timeMs: this.tickCount * TICK_MS, inputTimeMs };
     for (const listener of this.listeners) listener(event);
   }
@@ -391,6 +394,7 @@ export class Mc189Simulation {
       this.emit({ type: 'attackMiss', reason: 'COOLDOWN' }, time);
       return;
     }
+    if (this.tickCount - this.swingTick >= 3) this.swingTick = this.tickCount;
     const hit = this.target;
     if (hit.type === 'FIREBALL') {
       this.shots.deflect(hit.projectile, this.player, true, time);
@@ -564,6 +568,7 @@ export class Mc189Simulation {
     // must not suppress a use while the miss penalty prevents mining.
     const mining = (input.attackHeld || this.attackClicksThisTick > 0) && !p.isUsingItem && this.leftClickCounter === 0;
     const pos = mining && this.target.type === 'BLOCK' ? this.target.blockPos : undefined;
+    if (pos && this.tickCount - this.swingTick >= 6) this.swingTick = this.tickCount;
     const broken = this.breaking.tick(this.world, p, pos, pos ? this.miningTool(input) : this.loadout,
       !!input.attackHeld, this.creative);
     if (broken) this.emit(broken);

@@ -15,7 +15,7 @@ export function BridgeRhythmView() {
   const config = useMemo(() => playlistConfig('bridge-rhythm', base), [base]);
   const keys = useAppStore(s => s.keybinds);
   const controller = useMemo(() => new TrainingController(read => new BridgeRun(config, read), {
-    blockColor: (_, b) => b === GOAL ? 0x49bf78 : b === START ? 0xb5c9d9 : 0xe7bf86,
+    blockColor: (_, b) => b === GOAL ? 0x3fa85b : b === START ? 0xa8c0d4 : 0x7ea9cc,
   }, [resetCode(keys)]), [config]);
   const canvas = useTraining(controller);
   const { run, phase } = controller;

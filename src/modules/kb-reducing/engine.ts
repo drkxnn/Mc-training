@@ -1,3 +1,4 @@
+import { loadout } from '../../core/ui/hotbar';
 import { soundEngine } from '../../core/audio/soundEngine';
 import {
   attackEntity, clamp, getMouseOver, LivingEntityState, Mc189Simulation, onUpdateWalkingPlayer,
@@ -62,6 +63,7 @@ class KnockbackSample {
 }
 
 export class ReduceRun extends RoundRun {
+  get hotbar() { return loadout([this.config.weapon]); }
   readonly distances = new Average();
   readonly reductions = new Average();
   readonly clicks = new Average();

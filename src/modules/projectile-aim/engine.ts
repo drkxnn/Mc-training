@@ -1,3 +1,4 @@
+import { held, projectileBar } from '../../core/ui/hotbar';
 import { playlistConfig, currentStep, reachedGoal } from '../../core/playlists/runtime';
 import { soundEngine } from '../../core/audio/soundEngine';
 import { inputManager } from '../../core/input/inputManager';
@@ -1426,7 +1427,8 @@ export class ProjectileAimEngine {
     this.renderer.showProjectileTrails = this.run.config.showProjectileTrails;
     this.renderer.showHitboxes = this.run.config.showHitboxes;
     this.renderer.setTargetBoxes(this.run.getRenderTargetBoxes());
-    this.renderer.render(this.run.sim, useAppStore.getState().settings.fov);
+    this.renderer.render(this.run.sim, useAppStore.getState().settings.fov,
+      held(projectileBar(this.run.config.mode, this.run.config.weapon, this.run.activeWeapon)));
   }
 
   private finishRun() {

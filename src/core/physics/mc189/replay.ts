@@ -101,6 +101,8 @@ export interface RecordedProjectilePose {
 }
 
 export interface RecordedBlockDelta {
+  readonly placed?: boolean;
+  readonly previousPlaced?: boolean;
   readonly pos: Vec3;
   readonly previous: BlockState | undefined;
   readonly current: BlockState | undefined;
@@ -125,7 +127,7 @@ export interface RecordedTickFrame {
 export interface ReplayClip {
   readonly startTick: number;
   readonly endTick: number;
-  readonly baseBlocks: readonly { pos: Vec3; block: BlockState }[];
+  readonly baseBlocks: readonly Cell[];
   readonly frames: readonly RecordedTickFrame[];
 }
 
@@ -172,15 +174,15 @@ function restoreBounds(b: AxisAlignedBB) {
 }
 
 export function applyDeltas(world: VoxelWorld, deltas: readonly RecordedBlockDelta[]) {
-  for (const { pos: { x, y, z }, current } of deltas) {
-    if (current) world.setBlock(x, y, z, restoreBlock(current));
+  for (const { pos: { x, y, z }, current, placed } of deltas) {
+    if (current) world.setBlock(x, y, z, restoreBlock(current), placed);
     else world.removeBlock(x, y, z);
   }
 }
 
 export function reconstructWorldAtTick(run: Pick<FullRun, 'initialBlocks' | 'frames'>, tick: number) {
   const world = new VoxelWorld();
-  for (const { pos, block } of run.initialBlocks) world.setBlock(pos.x, pos.y, pos.z, restoreBlock(block));
+  for (const { pos, block, placed } of run.initialBlocks) world.setBlock(pos.x, pos.y, pos.z, restoreBlock(block), placed);
   for (const frame of run.frames) {
     if (frame.tick > tick) break;
     applyDeltas(world, frame.blockDeltas);
@@ -188,7 +190,7 @@ export function reconstructWorldAtTick(run: Pick<FullRun, 'initialBlocks' | 'fra
   return world;
 }
 
-type Cell = { pos: Vec3; block: BlockState };
+type Cell = { pos: Vec3; block: BlockState; placed?: boolean };
 
 // The base map always represents the instant immediately before the oldest retained tick.
 class RunBuffer {
@@ -210,16 +212,16 @@ class RunBuffer {
     for (const [key, { pos, block }] of previous) {
       if (!next.has(key)) this.resetDeltas.push({ pos, previous: block, current: undefined });
     }
-    for (const [key, { pos, block }] of next) {
+    for (const [key, { pos, block, placed }] of next) {
       const old = previous.get(key)?.block;
-      if (old !== block) this.resetDeltas.push({ pos, previous: old, current: block });
+      if (old !== block || previous.get(key)?.placed !== placed) this.resetDeltas.push({ pos, previous: old, current: block, placed });
     }
   }
 
   push(frame: RecordedTickFrame) {
     if (this.frames.length === MAX_FULL_TICKS) {
-      for (const { pos, current } of this.frames[this.head].blockDeltas) {
-        if (current) this.base.set(posKey(pos), { pos, block: current });
+      for (const { pos, current, placed } of this.frames[this.head].blockDeltas) {
+        if (current) this.base.set(posKey(pos), { pos, block: current, placed });
         else this.base.delete(posKey(pos));
       }
       this.wrapped = true;
@@ -417,7 +419,7 @@ export class TickRecorder {
   private unsubSim?: () => void;
   private unsubWorld?: () => void;
 
-  private knownBlocks = new Map<string, { pos: Vec3; block: BlockState }>();
+  private knownBlocks = new Map<string, Cell>();
   private pendingDeltas: RecordedBlockDelta[] = [];
   private pendingEvents: RecordedTickEvent[] = [];
   private rollingFrames: RecordedTickFrame[] = [];
@@ -449,7 +451,7 @@ export class TickRecorder {
     this.ghostSamples = [];
 
     sim.world.forEachBlock((pos, block) => {
-      this.knownBlocks.set(posKey(pos), { pos: { ...pos }, block });
+      this.knownBlocks.set(posKey(pos), { pos: { ...pos }, block, placed: sim.world.isPlaced(pos.x, pos.y, pos.z) });
     });
     this.full?.attach(previous, this.knownBlocks, pending);
     this.wasSneaking = sim.player.isSneaking;
@@ -463,10 +465,11 @@ export class TickRecorder {
       const key = posKey(pos);
       const previous = this.knownBlocks.get(key)?.block;
       if (this.rollingEnabled || this.full) {
-        this.pendingDeltas.push({ pos: { ...pos }, previous, current: block });
+        this.pendingDeltas.push({ pos: { ...pos }, previous, current: block,
+          previousPlaced: this.knownBlocks.get(key)?.placed, placed: sim.world.isPlaced(pos.x, pos.y, pos.z) });
       }
       if (block) {
-        this.knownBlocks.set(key, { pos: { ...pos }, block });
+        this.knownBlocks.set(key, { pos: { ...pos }, block, placed: sim.world.isPlaced(pos.x, pos.y, pos.z) });
       } else {
         this.knownBlocks.delete(key);
       }
@@ -556,13 +559,13 @@ export class TickRecorder {
   captureClip(): ReplayClip | null {
     if (this.rollingFrames.length === 0) return null;
     const frames = this.rollingFrames.slice();
-    const baseMap = new Map<string, { pos: Vec3; block: BlockState }>(this.knownBlocks);
+    const baseMap = new Map<string, Cell>(this.knownBlocks);
 
     // Rewind pending deltas that happened after the last completed tick
     for (let i = this.pendingDeltas.length - 1; i >= 0; i--) {
       const delta = this.pendingDeltas[i];
       const key = posKey(delta.pos);
-      if (delta.previous) baseMap.set(key, { pos: { ...delta.pos }, block: delta.previous });
+      if (delta.previous) baseMap.set(key, { pos: { ...delta.pos }, block: delta.previous, placed: delta.previousPlaced });
       else baseMap.delete(key);
     }
 
@@ -572,7 +575,7 @@ export class TickRecorder {
       for (let i = deltas.length - 1; i >= 0; i--) {
         const delta = deltas[i];
         const key = posKey(delta.pos);
-        if (delta.previous) baseMap.set(key, { pos: { ...delta.pos }, block: delta.previous });
+        if (delta.previous) baseMap.set(key, { pos: { ...delta.pos }, block: delta.previous, placed: delta.previousPlaced });
         else baseMap.delete(key);
       }
     }

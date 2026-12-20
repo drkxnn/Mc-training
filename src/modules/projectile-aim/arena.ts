@@ -58,10 +58,10 @@ export function aimAngles(from: Vec3, to: Vec3): { yaw: number; pitch: number } 
 }
 
 export function blockColorForProjectileArena(_pos: Vec3, block: BlockState): number {
-  if (block === BRIDGE_BLOCK) return 0xe8d5b2;
-  if (block === BRIDGE_END_BLOCK) return 0x8ea7bf;
+  if (block === BRIDGE_BLOCK) return 0x7ea9cc;
+  if (block === BRIDGE_END_BLOCK) return 0x3fa85b;
   if (block === ENEMY_PLATFORM_BLOCK) return 0xc7a3a9;
-  return 0xcfd6de;
+  return 0xa8c0d4;
 }
 
 export function addPlayerPlatform(world: VoxelWorld, radius = 2) {

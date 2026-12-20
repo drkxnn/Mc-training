@@ -3,6 +3,9 @@ import { ICE, PACKED_ICE, SLIME, SOURCE_HEIGHT, type BlockState, type Vec3, type
 
 export type BlockColor = (pos: Vec3, block: BlockState) => number;
 
+const colors = { player_placed: 0xcfa36e, buildable_all: 0x7ea9cc, no_place: 0x8e959e,
+  ladder_only: 0xe0b84c, water_only: 0x4cc2d6 };
+
 function defaultColor(pos: Vec3, block: BlockState) {
   switch (block.kind) {
     case 'wool': return 0x54a1dc;
@@ -15,7 +18,7 @@ function defaultColor(pos: Vec3, block: BlockState) {
   }
   if (block === ICE || block === PACKED_ICE) return 0x9bd6ef;
   if (block === SLIME) return 0x80c977;
-  return pos.y === 0 ? 0xd5d9dc : 0x95acbf;
+  return pos.y === 0 ? 0xa8c0d4 : 0x7ea9cc;
 }
 
 function key(p: Vec3) {
@@ -39,7 +42,7 @@ export class VoxelMeshes {
   private readonly faceMaterial = new THREE.MeshLambertMaterial({
     polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1,
   });
-  private readonly edgeMaterial = new THREE.LineBasicMaterial({ color: 0x536273 });
+  private readonly edgeMaterial = new THREE.LineBasicMaterial({ vertexColors: true });
   private readonly special = new Map<string, THREE.Object3D>();
   private readonly wood = new THREE.MeshLambertMaterial({ color: 0xb27032 });
   private readonly water = new THREE.MeshLambertMaterial({
@@ -50,6 +53,9 @@ export class VoxelMeshes {
   private capacity = 0;
   private faces!: THREE.InstancedMesh;
   private lines!: THREE.LineSegments;
+  private world?: VoxelWorld;
+  private readonly outline = new THREE.LineBasicMaterial({ color: 0x2b2e33 });
+  private strokes!: THREE.BufferAttribute;
   private positions!: THREE.BufferAttribute;
   private unsubscribe?: () => void;
 
@@ -66,6 +72,8 @@ export class VoxelMeshes {
     this.positions = new THREE.BufferAttribute(
       new Float32Array(this.edges.attributes.position.count * 3 * capacity), 3,
     ).setUsage(THREE.DynamicDrawUsage);
+    this.strokes = new THREE.BufferAttribute(new Float32Array(this.positions.array.length), 3);
+    geometry.setAttribute('color', this.strokes);
     geometry.setAttribute('position', this.positions);
     this.lines = new THREE.LineSegments(geometry, this.edgeMaterial);
     // Dynamic arena bounds would otherwise require a full scan on each placement.
@@ -79,15 +87,20 @@ export class VoxelMeshes {
     const { pos, block } = this.cells[i];
     const transform = blockTransform(pos, block);
     this.faces.setMatrixAt(i, transform);
-    this.faces.setColorAt(i, new THREE.Color(this.color(pos, block)));
+    const placed = this.world?.getSurface(pos.x, pos.y, pos.z) === 'player_placed';
+    const color = placed ? colors.player_placed : block.goal ? 0x3fa85b :
+      block.surface ? colors[block.surface] : this.color(pos, block);
+    this.faces.setColorAt(i, new THREE.Color(color));
+    const ink = new THREE.Color(placed ? 0x3a3530 : 0x2b2e33);
     const edge = this.edges.attributes.position;
     const point = new THREE.Vector3();
     for (let j = 0; j < edge.count; j++) {
       point.fromBufferAttribute(edge, j).applyMatrix4(transform);
+      this.strokes.setXYZ(i * edge.count + j, ink.r, ink.g, ink.b);
       this.positions.setXYZ(i * edge.count + j, point.x, point.y, point.z);
     }
-    for (const attr of [this.faces.instanceMatrix, this.faces.instanceColor!, this.positions]) {
-      const size = attr === this.positions ? edge.count * 3 : attr.itemSize;
+    for (const attr of [this.faces.instanceMatrix, this.faces.instanceColor!, this.positions, this.strokes]) {
+      const size = attr === this.positions || attr === this.strokes ? edge.count * 3 : attr.itemSize;
       attr.addUpdateRange(i * size, size);
       attr.needsUpdate = true;
     }
@@ -103,6 +116,7 @@ export class VoxelMeshes {
     this.removeBlockMesh(pos);
     const mesh = block.water ? new THREE.Mesh(this.cube, this.water) : new THREE.Group();
     if (block.water) {
+      mesh.add(new THREE.LineSegments(this.edges, this.outline));
       mesh.scale.y = SOURCE_HEIGHT;
       mesh.position.set(pos.x + 0.5, pos.y + SOURCE_HEIGHT / 2, pos.z + 0.5);
     } else {
@@ -113,6 +127,7 @@ export class VoxelMeshes {
         const part = new THREE.Mesh(this.cube, this.wood);
         part.scale.set(width, height, 0.1);
         part.position.set(x, y, 0);
+        part.add(new THREE.LineSegments(this.edges, this.outline));
         mesh.add(part);
       };
       for (const x of [-0.36, 0.36]) bar(x, 0, 0.09, 1);
@@ -157,6 +172,7 @@ export class VoxelMeshes {
   }
 
   syncWorld(world: VoxelWorld) {
+    this.world = world;
     this.unsubscribe?.();
     this.cells.length = 0;
     this.slots.clear();
@@ -189,6 +205,8 @@ export class VoxelMeshes {
     this.unsubscribe?.();
     this.releaseBuffers();
     this.clearSpecial();
+    this.outline.dispose();
+    this.world = undefined;
     this.water.dispose();
     this.wood.dispose();
     this.cube.dispose();

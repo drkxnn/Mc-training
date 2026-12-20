@@ -1,3 +1,5 @@
+import { Viewmodel } from './viewmodel';
+import type { Item } from '../ui/hotbar';
 import * as THREE from 'three';
 import {
   CAMERA, COMBAT, formatReplayTickerEvents, getInterpolatedEntity, getMouseOver, getRotationVector,
@@ -62,26 +64,48 @@ export function updateCamera(camera: THREE.PerspectiveCamera, sim: Mc189Simulati
   }
 }
 
+const zones = { head: [1.35, 1.8], torso: [.675, 1.35], legs: [0, .675] } as const;
+const zoneNames = Object.keys(zones) as (keyof typeof zones)[];
+
+// Partition the physical, axis-aligned player hitbox, independent of cosmetic yaw.
+export function closestZone(eye: Vec3, feet: Vec3) {
+  const margin = COMBAT.entityHitboxExpansion;
+  const radius = HITBOX.playerWidth / 2 + margin;
+  const dx = Math.max(0, Math.abs(eye.x - feet.x) - radius);
+  const dz = Math.max(0, Math.abs(eye.z - feet.z) - radius);
+  let nearest = zoneNames[0], min = Infinity;
+  for (const name of zoneNames) {
+    const [low, high] = zones[name];
+    const dy = Math.max(0, feet.y + low - margin - eye.y, eye.y - feet.y - high - margin);
+    const distance = Math.hypot(dx, dy, dz);
+    if (distance < min) { min = distance; nearest = name; }
+  }
+  return nearest;
+}
+
 function createModel(cube: THREE.BoxGeometry, edges: THREE.EdgesGeometry) {
   const root = new THREE.Group();
   const body = new THREE.Group();
   root.add(body);
-  const suit = new THREE.MeshLambertMaterial();
-  const trim = new THREE.MeshLambertMaterial();
-  function part(x: number, y: number, z: number, w: number, h: number, d: number, mat = suit) {
-    const mesh = new THREE.Mesh(cube, mat);
-    mesh.scale.set(w, h, d);
-    mesh.position.set(x, y, z);
+  const paint = { head: new THREE.MeshLambertMaterial(), torso: new THREE.MeshLambertMaterial(),
+    legs: new THREE.MeshLambertMaterial() };
+  const ink = new THREE.LineBasicMaterial({ color: 0x2b2e33 });
+  function part(zone: keyof typeof paint, x: number, w: number, d: number) {
+    const [low, high] = zones[zone];
+    const mesh = new THREE.Mesh(cube, paint[zone]);
+    mesh.scale.set(w, high - low, d);
+    mesh.position.set(x, (high + low)/2, 0);
+    mesh.add(new THREE.LineSegments(edges, ink));
     body.add(mesh);
   }
   const height = HITBOX.playerHeight, width = HITBOX.playerWidth;
-  part(0, height - 0.21, 0, 0.42, 0.42, 0.42);
-  part(0, HITBOX.eyeHeightStanding, 0.211, 0.32, 0.075, 0.01, trim);
-  part(0, 1.04, 0, 0.34, 0.68, 0.25);
+  part('head', 0, .45, .45);
+  part('torso', 0, .33, .24);
   for (const sign of [-1, 1]) {
-    part(sign * 0.2275, 1.035, 0, 0.1, 0.63, 0.21);
-    part(sign * 0.095, 0.35, 0, 0.16, 0.7, 0.23, trim);
+    part('torso', sign * .235, .13, .22);
+    part('legs', sign * .09, .17, .23);
   }
+
   // The axis-aligned wireframes never inherit the body's rotation.
   function outline(margin: number, color: number) {
     const wire = new THREE.LineSegments(edges, new THREE.LineBasicMaterial({ color }));
@@ -94,20 +118,21 @@ function createModel(cube: THREE.BoxGeometry, edges: THREE.EdgesGeometry) {
   const expanded = outline(COMBAT.entityHitboxExpansion, 0xe99312);
   return {
     root,
-    update(entity: LivingEntityState, t: number, targeted: boolean, showBox: boolean, showExpanded: boolean) {
+    update(entity: LivingEntityState, t: number, eye: Vec3, showBox: boolean, showExpanded: boolean) {
       const pose = getInterpolatedEntity(entity, t);
       root.position.set(pose.x, pose.y, pose.z);
       body.rotation.y = -pose.yaw * Math.PI / 180;
-      const hurt = entity.hurtResistantTime > COMBAT.maxHurtResistantTime / COMBAT.invulnerabilityThresholdDivisor;
-      suit.color.setHex(hurt ? 0xf33232 : targeted ? 0x209660 : 0x3477b5);
-      trim.color.setHex(hurt ? 0xa61616 : 0x1b2b40);
+      const hurt = entity.hurtTime > 0 || entity.hurtResistantTime > entity.maxHurtResistantTime / COMBAT.invulnerabilityThresholdDivisor;
+      const nearest = closestZone(eye, pose);
+      for (const zone of zoneNames)
+        paint[zone].color.setHex(hurt ? 0xf33232 : zone === nearest ? 0x43c66e : 0x7ca4bf);
       box.visible = showBox;
       expanded.visible = showExpanded;
     },
     dispose() {
       root.removeFromParent();
-      suit.dispose();
-      trim.dispose();
+      ink.dispose();
+      for (const mat of Object.values(paint)) mat.dispose();
       box.material.dispose();
       expanded.material.dispose();
     },
@@ -173,6 +198,8 @@ export class Mc189Renderer {
   private readonly observer: ResizeObserver;
   private world?: VoxelWorld;
   private lastSim?: Mc189Simulation;
+  private readonly viewmodel = new Viewmodel();
+  private heldItem: Item = 'hand';
   private lastFov = CAMERA.defaultFov;
   private disposed = false;
   private replayState?: {
@@ -211,7 +238,7 @@ export class Mc189Renderer {
     this.showExpanded = options.showExpanded ?? false;
     this.showProjectileTrails = options.showProjectileTrails ?? false;
     this.blocks = new VoxelMeshes(options.blockColor);
-    this.scene.background = new THREE.Color(0xeaf0f5);
+    this.scene.background = new THREE.Color(0xeef3f7);
     const sun = new THREE.DirectionalLight(0xffffff, 1.6);
     sun.position.set(6, 12, 4);
     this.cracks.visible = this.cracks.matrixAutoUpdate = false;
@@ -249,7 +276,7 @@ export class Mc189Renderer {
 
     const world = new VoxelWorld();
     for (const entry of clip.baseBlocks) {
-      world.setBlock(entry.pos.x, entry.pos.y, entry.pos.z, restoreBlock(entry.block));
+      world.setBlock(entry.pos.x, entry.pos.y, entry.pos.z, restoreBlock(entry.block), entry.placed);
     }
     const player = new LivingEntityState(0, 0, 0);
     const sim = new Mc189Simulation({ world, player, entities: [] });
@@ -319,7 +346,7 @@ export class Mc189Renderer {
     cancelAnimationFrame(r.rafId);
     const world = new VoxelWorld();
     for (const entry of r.clip.baseBlocks) {
-      world.setBlock(entry.pos.x, entry.pos.y, entry.pos.z, restoreBlock(entry.block));
+      world.setBlock(entry.pos.x, entry.pos.y, entry.pos.z, restoreBlock(entry.block), entry.placed);
     }
     r.world = world;
     r.entities.clear();
@@ -471,7 +498,7 @@ export class Mc189Renderer {
         this.models.set(entity, model);
         this.scene.add(model.root);
       }
-      model.update(entity, partial, false, this.showHitboxes, this.showExpanded);
+      model.update(entity, partial, this.camera.position, this.showHitboxes, this.showExpanded);
     }
     this.renderer.render(this.scene, this.camera);
 
@@ -529,8 +556,9 @@ export class Mc189Renderer {
     this.trajectories.sync(trajectories);
   }
 
-  render(sim: Mc189Simulation, fov = CAMERA.defaultFov) {
+  render(sim: Mc189Simulation, fov = CAMERA.defaultFov, item = this.heldItem) {
     if (this.disposed) throw new Error('Renderer disposed');
+    this.heldItem = item;
     this.lastSim = sim;
     this.lastFov = fov;
     if (this.world !== sim.world) this.syncWorld(sim.world);
@@ -559,10 +587,12 @@ export class Mc189Renderer {
         this.models.set(entity, model);
         this.scene.add(model.root);
       }
-      model.update(entity, t, target.type === 'ENTITY' && target.entity === entity,
+      model.update(entity, t, this.camera.position,
         this.showHitboxes, this.showExpanded);
     }
     this.renderer.render(this.scene, this.camera);
+    this.viewmodel.update(sim, this.camera.aspect, item);
+    this.viewmodel.render(this.renderer);
     return target;
   }
 
@@ -572,6 +602,7 @@ export class Mc189Renderer {
     this.teardownReplay(false);
     this.observer.disconnect();
     this.pointerLock.dispose();
+    this.viewmodel.dispose();
     this.blocks.dispose();
     this.tnt.dispose();
     this.shots.dispose();

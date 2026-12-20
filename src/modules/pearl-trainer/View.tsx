@@ -1,3 +1,5 @@
+import { pearlBar } from '../../core/ui/hotbar';
+import { McHotbar } from '../../core/ui/McHotbar';
 import { playlistConfig } from '../../core/playlists/runtime';
 import { ReplaySave } from '../../ui/ReplaySave';
 import { useEffect, useRef, useState } from 'react';
@@ -796,6 +798,7 @@ export function PearlTrainerView({ module }: ModuleViewProps) {
           ref={canvasRef}
           className={`block h-full w-full ${phase === 'running' ? 'cursor-none' : 'cursor-pointer'}`}
         />
+        {!snapshot.replay?.active && <McHotbar {...pearlBar(snapshot.config.hotbar, snapshot.activeSlot)} target={snapshot.switchRequiredPending ? snapshot.config.hotbar.pearlSlot : snapshot.clutchWindowActive ? snapshot.config.hotbar.blocksSlot : null} />}
 
         {/* Crisp Centered Crosshair */}
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
@@ -910,7 +913,7 @@ export function PearlTrainerView({ module }: ModuleViewProps) {
 
             {/* Last Throw Diagnosis Banner */}
             {snapshot.lastDiagnosis && (
-              <div className="pointer-events-none absolute inset-x-0 bottom-14 flex justify-center px-2">
+              <div className="pointer-events-none absolute inset-x-0 bottom-17 flex justify-center px-2">
                 <div className="max-w-xl border border-white/25 bg-black/80 px-3 py-1.5 text-center font-mono text-xs text-white">
                   <div className={`font-bold ${outcomeToneClass(snapshot.lastDiagnosis.outcome)}`}>
                     Letzter Versuch · {snapshot.lastDiagnosis.headline}
@@ -926,37 +929,6 @@ export function PearlTrainerView({ module }: ModuleViewProps) {
               </div>
             )}
 
-            {/* 3-Slot Active Hotbar */}
-            <div className="pointer-events-none absolute inset-x-0 bottom-2 flex justify-center">
-              <div className="flex gap-1 bg-black/80 p-1 font-mono text-xs text-white">
-                {(
-                  [
-                    ['sword', snapshot.config.hotbar.swordSlot, 'Schwert'],
-                    ['pearl', snapshot.config.hotbar.pearlSlot, 'Enderperle'],
-                    ['blocks', snapshot.config.hotbar.blocksSlot, 'Blöcke'],
-                  ] as const
-                ).map(([role, slot, label]) => {
-                  const selected = snapshot.activeRole === role;
-                  const highlightPrompt =
-                    (role === 'pearl' && snapshot.switchRequiredPending) ||
-                    (role === 'blocks' && snapshot.clutchWindowActive);
-                  return (
-                    <div
-                      key={role}
-                      className={`border px-2.5 py-1 ${
-                        selected
-                          ? 'border-white bg-white font-bold text-neutral-900'
-                          : highlightPrompt
-                            ? 'border-amber-400 bg-amber-900/70 text-amber-100'
-                            : 'border-white/30 text-white/80'
-                      }`}
-                    >
-                      [{slotKeyLabel(slot)}] {label}
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
           </>
         )}
 
@@ -995,7 +967,7 @@ export function PearlTrainerView({ module }: ModuleViewProps) {
 
         {/* Idle / Finished Overlay */}
         {(phase === 'idle' || phase === 'finished') && !snapshot.replay?.active && (
-          <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-end gap-1 pb-3">
+          <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-end gap-1 pb-17">
             <button
               type="button"
               onClick={() => engine.start()}

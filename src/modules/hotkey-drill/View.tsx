@@ -1,3 +1,4 @@
+import { McHotbar } from '../../core/ui/McHotbar';
 import { playlistConfig } from '../../core/playlists/runtime';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { formatInputCode } from '../../core/input/inputManager';
@@ -291,31 +292,10 @@ export function HotkeyDrillView({ module }: ModuleViewProps) {
                 </strong>
               </span>
             </div>
-            <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-9">
-              {config.slots.map((slot) => {
-                const isCurrent = snapshot.currentSlot === slot.slot;
-                return (
-                  <div
-                    key={slot.slot}
-                    className={`border p-2 text-xs ${
-                      isCurrent
-                        ? 'border-2 border-neutral-900 bg-neutral-200 font-semibold'
-                        : slot.enabled
-                          ? 'border-neutral-300 bg-white'
-                          : 'border-neutral-200 bg-neutral-100 text-neutral-400'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between font-mono text-[11px]">
-                      <span>{slot.slot}</span>
-                      <span>{formatInputCode(keybinds[slot.action])}</span>
-                    </div>
-                    <div className="mt-1 truncate text-xs" title={slot.name}>
-                      {slot.name || `Slot ${slot.slot}`}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
+            <McHotbar inline active={snapshot.currentSlot ?? 0} target={snapshot.activePrompt?.expectedSlot}
+              names={config.slots.map(slot => slot.name)}
+              items={config.slots.map(({ role, enabled }) => !enabled ? 'hand' : role === 'projectile' ? 'fireball'
+                : role === 'utility' ? 'ender_pearl' : role === 'extra' ? 'hand' : role)} />
           </div>
         </div>
       )}

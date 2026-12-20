@@ -18,7 +18,7 @@ export function CombatView() {
   const [config, setConfig] = useState<CombatConfig>(() => playlistConfig('wtap-cps', defaults));
   const keys = useAppStore(s => s.keybinds);
   const controller = useMemo(() => new TrainingController(read => new CombatRun(config, read), {
-    blockColor: (_, b) => b === WALL ? 0x94a9bc : 0xd5d9dc,
+    blockColor: (_, b) => b === WALL ? 0x7ea9cc : 0xa8c0d4,
   }), [config]);
   const canvas = useTraining(controller);
   const { run, phase } = controller;

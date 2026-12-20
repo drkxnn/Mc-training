@@ -1,3 +1,4 @@
+import { loadout } from '../../core/ui/hotbar';
 import { soundEngine } from '../../core/audio/soundEngine';
 import {
   clamp, COMBAT, DEFAULT_ROLLING_TICKS, eyePosition, TICK_MS, TickRecorder,
@@ -21,6 +22,7 @@ interface Hit {
 }
 
 export class CombatRun implements TrainingRun {
+  get hotbar() { return loadout(['sword']); }
   sim: Mc189Simulation;
   done = false;
   elapsed = 0;

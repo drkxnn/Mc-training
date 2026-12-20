@@ -1,3 +1,4 @@
+import { McHotbar } from '../../core/ui/McHotbar';
 import { playlistConfig } from '../../core/playlists/runtime';
 import { ReplaySave } from '../../ui/ReplaySave';
 import { useEffect, useRef, useState } from 'react';
@@ -320,6 +321,7 @@ export function AimTrackingView({ module }: ModuleViewProps) {
           ref={canvasRef}
           className={`block h-full w-full ${phase === 'running' ? 'cursor-none' : 'cursor-pointer'}`}
         />
+        <McHotbar active={1} items={['sword']} />
 
         {/* Crosshair (always centered = ray origin direction) */}
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
@@ -364,7 +366,7 @@ export function AimTrackingView({ module }: ModuleViewProps) {
 
         {/* Idle / pending overlay */}
         {(phase === 'idle' || phase === 'finished') && (
-          <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-end gap-1 pb-3">
+          <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-end gap-1 pb-17">
             <button
               type="button"
               onClick={() => engine.start()}

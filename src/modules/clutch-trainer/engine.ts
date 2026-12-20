@@ -1,3 +1,4 @@
+import { loadout } from '../../core/ui/hotbar';
 import { soundEngine } from '../../core/audio/soundEngine';
 import {
   attackEntity, BEDWARS_FIREBALL_PROFILE, LivingEntityState, Mc189Simulation,
@@ -39,6 +40,7 @@ export const defaults: ClutchConfig = {
 
 const SIGNAL = 12;
 export class ClutchRun extends RoundRun {
+  get hotbar() { return loadout([this.drop ? this.config.mode === 'water-mlg' ? this.sim.bucketFull ? 'water_bucket' : 'empty_bucket' : 'ladder' : 'block']); }
   side = 1;
   placed = 0;
   stable = 0;
