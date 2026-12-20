@@ -7,7 +7,8 @@ export type KnownModuleId =
   | 'quickbuy-drill'
   | 'aim-tracking'
   | 'projectile-aim'
-  | 'pearl-trainer';
+  | 'pearl-trainer'
+  | 'clutch-trainer';
 
 export type ModuleId = KnownModuleId | (string & {});
 

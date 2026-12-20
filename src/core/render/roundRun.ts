@@ -1,0 +1,116 @@
+import { soundEngine } from '../audio/soundEngine';
+import {
+  SOLID_BLOCK, TICK, TICK_MS, TickRecorder, type Mc189Simulation,
+  type PhysicsEvent, type ReplayClip, type TickInput,
+} from '../physics/mc189';
+import { useAppStore } from '../storage/appStore';
+import type { KnownModuleId, SessionResult, TimingEvent } from '../types';
+import type { TrainingRun } from './trainingController';
+
+export const START = Object.freeze({ ...SOLID_BLOCK });
+export const GOAL = Object.freeze({ ...SOLID_BLOCK });
+export const arenaOptions = {
+  blockColor: (_: unknown, block: typeof SOLID_BLOCK) =>
+    block === START ? 0xb5c9d9 : block === GOAL ? 0x49bf78 : 0xe7bf86,
+  showProjectileTrails: true,
+};
+
+export type AttemptGoal = 10 | 20 | 'endless';
+export type Metrics = Record<string, number | boolean | string>;
+export const percent = (hits: number, total: number) => total ? 100 * hits / total : 0;
+
+export class Average {
+  private total = 0;
+  private count = 0;
+  add(value: number | undefined) {
+    if (value !== undefined) {
+      this.total += value;
+      this.count++;
+    }
+  }
+  get value() { return this.count ? this.total / this.count : null; }
+}
+
+// The controller owns pointer lock. Swap only the simulation between attempts,
+// including its pending server packets, world and rolling recorder subscription.
+export abstract class RoundRun implements TrainingRun {
+  sim!: Mc189Simulation;
+  done = false;
+  ticks = 0;
+  attempts = 0;
+  wins = 0;
+  streak = 0;
+  bestStreak = 0;
+  feedback = '';
+  lastFailReason = '';
+  lastFailClip: ReplayClip | null = null;
+  readonly ping = useAppStore.getState().settings.simulatedPingMs;
+  private recorder = new TickRecorder();
+  private unsubscribe?: () => void;
+  private remainder = 0;
+  private events: TimingEvent[] = [];
+
+  constructor(private moduleId: KnownModuleId, private read: () => TickInput) {}
+  protected abstract arena(): Mc189Simulation;
+  protected abstract step(input: TickInput): void;
+  protected abstract event(event: PhysicsEvent): void;
+  abstract result(startedAt: string): SessionResult;
+
+  get rate() { return percent(this.wins, this.attempts); }
+  get losses() { return this.attempts - this.wins; }
+
+  protected reset() {
+    this.unsubscribe?.();
+    this.sim = this.arena();
+    this.recorder.attach(this.sim);
+    this.unsubscribe = this.sim.subscribe(e => this.event(e));
+  }
+
+  advance(deltaMs: number) {
+    // Preserve fractional frames and stop exactly at the final tick, even on a slow frame.
+    this.remainder = Math.min(this.remainder + deltaMs, TICK.maxTicksPerFrame * TICK_MS);
+    while (!this.done && this.remainder >= TICK_MS) {
+      this.remainder -= TICK_MS;
+      this.ticks++;
+      this.step(this.read());
+    }
+    this.sim.renderPartialTicks = this.done ? 1 : this.remainder / TICK_MS;
+  }
+
+  protected record(won: boolean, message: string, meta: Metrics, deltaMs = 0) {
+    this.feedback = message;
+    this.attempts++;
+    if (won) {
+      this.wins++;
+      this.bestStreak = Math.max(this.bestStreak, ++this.streak);
+    } else {
+      this.streak = 0;
+      this.lastFailReason = message;
+      this.lastFailClip = this.recorder.captureClip();
+    }
+    soundEngine.play(won ? 'hit' : 'miss');
+    this.events.push({
+      id: 'round-' + this.attempts, timestamp: this.ticks * TICK_MS,
+      action: null, code: '', outcome: won ? 'perfect' : 'miss', deltaMs, meta,
+    });
+    if (this.events.length > 200) this.events.shift();
+  }
+
+  protected summary(startedAt: string, custom: Metrics, avgDeltaMs: number | null): SessionResult {
+    return {
+      id: this.moduleId + '-' + Date.now(), moduleId: this.moduleId, startedAt,
+      endedAt: new Date().toISOString(), durationMs: this.ticks * TICK_MS,
+      score: Math.round(this.wins * this.rate), events: this.events.slice(),
+      metrics: {
+        hits: this.wins, misses: this.losses, totalAttempts: this.attempts,
+        accuracyPercent: this.rate, bestStreak: this.bestStreak, avgDeltaMs,
+        custom: { simulatedPingMs: this.ping, ...custom },
+      },
+    };
+  }
+
+  dispose() {
+    this.unsubscribe?.();
+    this.recorder.dispose();
+  }
+}

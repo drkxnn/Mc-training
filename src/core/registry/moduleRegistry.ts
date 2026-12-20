@@ -1,6 +1,7 @@
 import { aimTrackingModule } from '../../modules/aim-tracking';
 import { bridgeRhythmModule } from '../../modules/bridge-rhythm';
 import { hotkeyDrillModule } from '../../modules/hotkey-drill';
+import { clutchTrainerModule } from '../../modules/clutch-trainer';
 import { pearlTrainerModule } from '../../modules/pearl-trainer';
 import { projectileAimModule } from '../../modules/projectile-aim';
 import { quickbuyDrillModule } from '../../modules/quickbuy-drill';
@@ -15,6 +16,7 @@ const REGISTERED_MODULES: readonly ModuleContract[] = [
   aimTrackingModule,
   projectileAimModule,
   pearlTrainerModule,
+  clutchTrainerModule,
 ];
 
 const MODULE_MAP = new Map<ModuleId, ModuleContract>(
