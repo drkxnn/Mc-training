@@ -1,5 +1,6 @@
 import type { KeybindConfig } from '../../types';
 import { AxisAlignedBB, type Vec3 } from './aabb';
+import type { TntEvent, TntPose } from './tnt';
 import type { BlockBroken, BreakProgress } from './breaking';
 import { TICK_MS } from './constants';
 import type { RenderTargetBox } from '../../render/targetBoxMeshes';
@@ -17,6 +18,8 @@ export const MAX_TOTAL_GHOST_STORAGE_BYTES = 120_000;
 
 export type RecordedEventKind =
   | 'sneakEdgeClamp'
+  | 'tntPrimed'
+  | 'tntExploded'
   | 'blockBroken'
   | 'blockPlaced'
   | 'blockPlaceFailed'
@@ -42,6 +45,7 @@ export type RecordedEventKind =
   | 'playerHurt';
 
 export interface RecordedTickEvent {
+  readonly tnt?: TntEvent;
   readonly broken?: BlockBroken;
   readonly reason?: string;
   readonly penaltyTicks?: number;
@@ -107,6 +111,7 @@ export interface RecordedTickFrame {
   readonly player: RecordedEntityPose;
   readonly entities: readonly RecordedEntityPose[];
   readonly projectiles: readonly RecordedProjectilePose[];
+  readonly primedTnt?: readonly TntPose[];
   readonly breaking?: BreakProgress;
   readonly blockDeltas: readonly RecordedBlockDelta[];
   readonly events: readonly RecordedTickEvent[];
@@ -325,6 +330,10 @@ function describePhysicsEvent(e: PhysicsEvent): RecordedTickEvent | null {
       return null;
     case 'sneakEdgeClamp':
       return { tick: e.tick, kind: 'sneakEdgeClamp', label: 'Kante (Sneak-Clamp)' };
+    case 'tntPrimed':
+      return { tick: e.tick, kind: e.type, tnt: e, label: 'TNT aktiv' };
+    case 'tntExploded':
+      return { tick: e.tick, kind: e.type, tnt: e, label: `TNT-Explosion (${e.distance.toFixed(2)} m)` };
     case 'blockBroken':
       return { tick: e.tick, kind: e.type, broken: e,
         label: `${e.isBed ? 'Bett' : e.block.kind} abgebaut (${e.toolType}, ${e.breakDurationTicks} Ticks)` };
@@ -491,6 +500,7 @@ export class TickRecorder {
         player: snapshotEntity(player),
         entities: sim.entities.map(snapshotEntity),
         projectiles: sim.projectiles.map(snapshotProjectile),
+        primedTnt: sim.primedTnt.length ? sim.primedTnt.map(t => ({ ...t })) : undefined,
         breaking: sim.breaking.progress,
         blockDeltas: this.pendingDeltas,
         events: this.pendingEvents,

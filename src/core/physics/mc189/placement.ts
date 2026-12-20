@@ -8,8 +8,8 @@ export type PlacementResult =
   | { type: 'blockPlaced'; blockPos: Vec3; block: BlockState }
   | { type: 'blockPlaceFailed'; reason: PlacementFailure };
 
-export function placeBlock(
-  world: VoxelWorld, hit: MouseOver | null, entities: readonly LivingEntityState[],
+export function checkPlacement(
+  world: VoxelWorld, hit: MouseOver | null, entities: readonly Pick<LivingEntityState, 'boundingBox'>[],
   block: BlockState = SOLID_BLOCK, creative = false,
 ): PlacementResult {
   const fail = (reason: PlacementFailure): PlacementResult => ({ type: 'blockPlaceFailed', reason });
@@ -24,6 +24,14 @@ export function placeBlock(
   if (block.solid && entities.some(e => e.boundingBox.intersectsWith(bounds))) return fail('INTERSECTS_ENTITY');
   const existing = world.getBlock(x, y, z);
   if (existing && !existing.replaceable) return fail('ALREADY_OCCUPIED');
-  world.setBlock(x, y, z, block, true);
   return { type: 'blockPlaced', blockPos: { x, y, z }, block };
+}
+
+export function placeBlock(...args: Parameters<typeof checkPlacement>): PlacementResult {
+  const result = checkPlacement(...args);
+  if (result.type === 'blockPlaced') {
+    const { x, y, z } = result.blockPos;
+    args[0].setBlock(x, y, z, result.block, true);
+  }
+  return result;
 }

@@ -47,7 +47,7 @@ function shorten(delta: number) {
   return delta > 0 ? delta - EDGE.stepSize : delta + EDGE.stepSize;
 }
 
-function resolvePath(
+export function resolvePath(
   boxes: AxisAlignedBB[], start: AxisAlignedBB, x: number, y: number, z: number, sweepY = false,
 ) {
   const probe = sweepY ? start.stretch(x, 0, z) : start;

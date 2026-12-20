@@ -166,6 +166,12 @@ Die [Erweiterung](docs/mc189-physics/MC189_EXTENDED_MECHANICS_SPEC.md) nutzt `mc
 
 `new Mc189Simulation({ toolType: 'pickaxe_diamond', efficiencyLevel: 2, hasteLevel: 1 })` legt das Werkzeug fest. `stepTick({ attackHeld: true, heldItem: 'shears' })` überschreibt es für einen Tick. `sim.breaking.progress` enthält Ziel, `curBlockDamageMP` und Serverstufe 0 bis 9. Nach dem Abbau meldet `blockBroken` Werkzeug, Dauer und `isBed`. `sim.breaking.blockHitDelay` sperrt nach mehrtickigem Abbau die nächsten fünf Abbauversuche. Der Recorder speichert Fortschritt, Ereignis und beide Blockänderungen eines Betts.
 
+### TNT und Explosionen
+
+`sim.placeAndPrimeTnt()` oder `stepTick({ heldItem: 'tnt', useClicks: 1 })` zündet TNT an der anvisierten Fläche. `sim.primedTnt` enthält die aktiven Entities. Der Startwert 80 erreicht nach 80 Schritten null. Der Vergleich vor dem Dekrement löst die Explosion im 81. Aufruf aus. Ein Rechtsklick zählt schon im selben Tick als erster Schritt. `seed` bestimmt die Hop-Richtung.
+
+`tntProfile: { selfDamage: 2, breakPlacedBlocks: true }` begrenzt den Eigenschaden und erlaubt die Zerstörung markierter Blöcke. Standardwerte sind `null` und `false`. Die Strahlen berücksichtigen Widerstände und stoppen an Schutzglas. Die zusätzlichen Strahlparameter folgen `Explosion.java` Z. 65 bis 104 der lokalen Referenz. Feuerbälle und TNT teilen `getBlockDensity` und `applyExplosion`. `tntPrimed` und `tntExploded` stehen zusammen mit den Posen im Replay. `jumpDeltaTicks` gibt die Ticks seit dem letzten ausgeführten Sprung an, ohne Sprung gilt `null`.
+
 ### Projektile und Bogen
 
 `sim.throwSnowball()`, `sim.throwEnderPearl()` und `sim.launchFireball()` verwenden standardmäßig den Spieler. Ein Dummy aus `sim.entities` kann als Werfer übergeben werden. `sim.startBowDraw()` hält den Bogen bis `sim.releaseBow()` gespannt. Vor Tick 3 liefert das Loslassen `null`, ab Tick 20 einen kritischen Pfeil. Alternativ steuern `heldItem`, `useClicks` und `useHeld` die Benutzung. Ein Linksklick kann einen anvisierten Feuerball zurückschlagen.

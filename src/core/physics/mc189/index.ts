@@ -9,6 +9,8 @@ export * from './combat';
 export * from './placement';
 export * from './breaking';
 export * from './projectiles';
+export * from './explosion';
+export * from './tnt';
 export * from './simulation';
 export * from './interpolation';
 export * from './inputBridge';

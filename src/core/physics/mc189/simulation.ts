@@ -4,13 +4,15 @@ import {
   type AttackResult, type AttackSnapshot, type SprintPacket,
 } from './combat';
 import {
-  BOW, COMBAT, MAX_SIMULATED_PING_MS, pingDelayTicks, PLACEMENT, TICK, TICK_MS, VANILLA_189_PROFILE,
+  TNT, MOVEMENT, BOW, COMBAT, MAX_SIMULATED_PING_MS, pingDelayTicks, PLACEMENT, TICK, TICK_MS, VANILLA_189_PROFILE,
   VANILLA_FIREBALL_PROFILE, type FireballProfile, type ServerPhysicsProfile,
 } from './constants';
 import { LivingEntityState, stepLivingMovement, type MovementInput } from './entities';
 import { updateFov } from './interpolation';
 import { applyMouseDelta, clamp } from './math';
-import { placeBlock, type PlacementResult } from './placement';
+import { applyExplosion } from './explosion';
+import { PrimedTnt, destroyPlacedBlocks, type TntEvent, type TntProfile } from './tnt';
+import { checkPlacement, placeBlock, type PlacementResult } from './placement';
 import { bowCharge, ProjectileSystem, type ProjectileEvent, type ProjectileState } from './projectiles';
 import { getMouseOver, type MouseOver } from './raycast';
 import { SOLID_BLOCK, VoxelWorld, type BlockState } from './world';
@@ -29,7 +31,7 @@ export interface TickInput extends MovementInput, ToolLoadout {
   attackHeld?: boolean;
   useHeld?: boolean;
   breakingBlock?: boolean;
-  heldItem?: ToolType | 'block' | 'sword' | 'kb_stick' | 'bow' | 'snowball' | 'ender_pearl' | 'fireball';
+  heldItem?: 'tnt' | ToolType | 'block' | 'sword' | 'kb_stick' | 'bow' | 'snowball' | 'ender_pearl' | 'fireball';
 }
 
 type EdgeClamp = NonNullable<ReturnType<typeof stepLivingMovement>>;
@@ -39,7 +41,7 @@ type AttackEvent =
 type Action =
   | { type: 'tick'; target: MouseOver }
   | ({ type: 'sneakEdgeClamp'; entity: LivingEntityState } & EdgeClamp)
-  | BlockBroken | PlacementResult | AttackEvent | ProjectileEvent
+  | TntEvent | BlockBroken | PlacementResult | AttackEvent | ProjectileEvent
   | { type: 'sprintPacket'; packet: SprintPacket }
   | { type: 'sprintReset' }
   | { type: 'knockbackApplied'; target: LivingEntityState; motionX: number; motionY: number; motionZ: number;
@@ -63,6 +65,7 @@ export interface SimulationOptions extends ToolLoadout {
   player?: LivingEntityState;
   entities?: LivingEntityState[];
   profile?: Partial<ServerPhysicsProfile>;
+  tntProfile?: Partial<TntProfile>;
   fireballProfile?: Partial<FireballProfile>;
   disableRandomSpread?: boolean;
   creative?: boolean;
@@ -102,6 +105,9 @@ export class Mc189Simulation {
   readonly fireballProfile: Readonly<FireballProfile>;
   readonly disableRandomSpread: boolean;
   private readonly shots: ProjectileSystem;
+  readonly primedTnt: PrimedTnt[] = [];
+  readonly tntProfile: Readonly<TntProfile>;
+  private lastJumpTick?: number;
   private nextEntityId = 1;
   private bowFromInput = false;
   readonly creative: boolean;
@@ -153,6 +159,11 @@ export class Mc189Simulation {
     const ping = pingDelayTicks(this.profile.simulatedPingMs);
     this.oneWayTicks = ping.oneWayTicks;
     this.rttTicks = ping.rttTicks;
+    this.tntProfile = Object.freeze({ selfDamage: null, breakPlacedBlocks: false, ...options.tntProfile });
+    const { selfDamage, breakPlacedBlocks } = this.tntProfile;
+    if ((selfDamage !== null && (!Number.isFinite(selfDamage) || selfDamage < 0)) || typeof breakPlacedBlocks !== 'boolean') {
+      throw new RangeError('Invalid TNT profile');
+    }
     this.fireballProfile = Object.freeze({ ...VANILLA_FIREBALL_PROFILE, ...options.fireballProfile });
     for (const [key, value] of Object.entries(this.fireballProfile)) {
       if (key === 'selfDamage' && value === null) continue;
@@ -252,6 +263,34 @@ export class Mc189Simulation {
 
   launchFireball(owner = this.player, time?: number) {
     return this.shots.launch(owner, time, this.spawnDelay(owner));
+  }
+
+  placeAndPrimeTnt(time?: number) {
+    const hit = getMouseOver(this.world, this.player, this.entities, this.creative, this.profile, 1, this.projectiles);
+    const result = checkPlacement(this.world, hit, [this.player, ...this.entities, ...this.primedTnt], SOLID_BLOCK, this.creative);
+    if (result.type === 'blockPlaceFailed') {
+      this.emit(result, time);
+      return null;
+    }
+    const tnt = new PrimedTnt(this.nextEntityId++, result.blockPos, this.random);
+    this.primedTnt.push(tnt);
+    const position = { x: tnt.posX, y: tnt.posY, z: tnt.posZ };
+    this.emit({ type: 'tntPrimed', id: tnt.id, position, fuse: tnt.fuse }, time);
+    return tnt;
+  }
+
+  private tickTnt() {
+    if (!this.primedTnt.length) return;
+    for (const tnt of [...this.primedTnt]) {
+      const position = tnt.tick(this.world);
+      if (!position) continue;
+      this.primedTnt.splice(this.primedTnt.indexOf(tnt), 1);
+      const blast = applyExplosion(this, position, this.player,
+        Math.fround(TNT.explosionPower * TNT.explosionEntityRadiusMultiplier), this.tntProfile);
+      if (this.tntProfile.breakPlacedBlocks) destroyPlacedBlocks(this.world, position, this.random);
+      const jumpDeltaTicks = this.lastJumpTick === undefined ? null : this.tickCount - this.lastJumpTick;
+      this.emit({ type: 'tntExploded', id: tnt.id, position, jumpDeltaTicks, ...blast });
+    }
   }
 
   startBowDraw() {
@@ -424,7 +463,8 @@ export class Mc189Simulation {
   private use(input: TickInput, time?: number) {
     if (input.breakingBlock ?? this.breakingBlock) return;
     this.rightClickDelayTimer = PLACEMENT.rightClickDelayTicks;
-    if (input.heldItem === 'snowball') this.throwSnowball(this.player, time);
+    if (input.heldItem === 'tnt') this.placeAndPrimeTnt(time);
+    else if (input.heldItem === 'snowball') this.throwSnowball(this.player, time);
     else if (input.heldItem === 'ender_pearl') this.throwEnderPearl(this.player, time);
     else if (input.heldItem === 'fireball') {
       if (this.fireballProfile.throwFromItem) this.launchFireball(this.player, time);
@@ -445,7 +485,7 @@ export class Mc189Simulation {
     } else if (input.heldItem === 'kb_stick') {
       // Knockback stick has no right-click action in 1.8.9.
     } else if (!input.heldItem || input.heldItem === 'block') {
-      this.emit(placeBlock(this.world, this.target, [this.player, ...this.entities], this.block, this.creative), time);
+      this.emit(placeBlock(this.world, this.target, [this.player, ...this.entities, ...this.primedTnt], this.block, this.creative), time);
     }
   }
 
@@ -507,6 +547,9 @@ export class Mc189Simulation {
     const edge = stepLivingMovement(entity, input, this.world, this.profile, snapshot => {
       this.emit({ type: 'jumpResetTriggered', entity, ...snapshot });
     });
+    if (entity === this.player && grounded && input.jump && entity.jumpTicks === MOVEMENT.jumpCooldownTicks) {
+      this.lastJumpTick = this.tickCount;
+    }
     if (edge) this.emit({ type: 'sneakEdgeClamp', entity, ...edge });
     if (entity === this.player && grounded && !entity.onGround && entity.posY < entity.prevPosY) {
       this.emit({ type: 'playerFell', fromY: entity.prevPosY });
@@ -545,6 +588,7 @@ export class Mc189Simulation {
       this.move(e, this.entityInput?.(e, this.tickCount) ?? {});
     }
     this.shots.tick();
+    this.tickTnt();
     this.shotsDone = true;
     this.runDelayed('post');
     this.emit({ type: 'tick', target: this.target });

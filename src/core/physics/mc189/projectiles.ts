@@ -1,7 +1,8 @@
 import { AxisAlignedBB, distanceSquared, FACE_NORMAL, type BlockFace, type Vec3 } from './aabb';
+import { applyExplosion } from './explosion';
 import { applyDamage, knockBack } from './combat';
 import {
-  ARROW, BOW, ENDER_PEARL, EXPLOSION, FIREBALL, HITBOX, SNOWBALL, THROWABLE, W_TAP,
+  ARROW, BOW, ENDER_PEARL, FIREBALL, HITBOX, SNOWBALL, THROWABLE, W_TAP,
 } from './constants';
 import type { LivingEntityState } from './entities';
 import { atan2, cos, heading, sin } from './math';
@@ -210,25 +211,6 @@ function stick(world: VoxelWorld, p: ProjectileState, { hitVec, blockPos: pos }:
   p.isCritical = false;
 }
 
-// World.method_3612 (§3.3) samples from the entity towards the explosion.
-function exposure(world: VoxelWorld, box: AxisAlignedBB, center: Vec3) {
-  const w = box.maxX - box.minX, h = box.maxY - box.minY, d = box.maxZ - box.minZ;
-  const dx = 1 / (w * 2 + 1), dy = 1 / (h * 2 + 1), dz = 1 / (d * 2 + 1);
-  const offsetX = (1 - Math.floor(1 / dx) * dx) / 2;
-  const offsetZ = (1 - Math.floor(1 / dz) * dz) / 2;
-  let clear = 0, total = 0;
-  for (let x = 0; x <= 1; x = f(x + dx)) {
-    for (let y = 0; y <= 1; y = f(y + dy)) {
-      for (let z = 0; z <= 1; z = f(z + dz)) {
-        const sample = { x: box.minX + w * x + offsetX, y: box.minY + h * y, z: box.minZ + d * z + offsetZ };
-        if (!traceSegment(world, sample, center)) clear++;
-        total++;
-      }
-    }
-  }
-  return f(clear / total);
-}
-
 function createShotProjectile(
   id: number,
   type: Exclude<ProjectileType, 'fireball'>,
@@ -430,38 +412,9 @@ export class ProjectileSystem {
   }
 
   private explode(p: ProjectileState) {
-    const { world, player, entities, profile, fireballProfile: blast } = this.sim;
+    const { world, fireballProfile: blast } = this.sim;
     const center = position(p), radius = blast.blastRadius;
-    for (const target of [player, ...entities]) {
-      if (!target.alive || radius === 0) continue;
-      const x = target.posX - p.posX, z = target.posZ - p.posZ;
-      const distance = length(x, target.posY - p.posY, z);
-      const ratio = distance / radius;
-      if (ratio > 1) continue;
-      const y = target.posY + target.eyeHeight - p.posY;
-      const norm = length(x, y, z);
-      if (!norm) continue;
-      const impact = (1 - ratio) * exposure(world, target.boundingBox, center);
-      let damage = Math.floor((impact * impact + impact) / 2 * EXPLOSION.damageMultiplier * radius
-        + EXPLOSION.damageBaseOffset);
-      if (target === p.owner && blast.selfDamage !== null) damage = Math.min(damage, blast.selfDamage);
-      const local = target === player;
-      const invulnerable = target.invulnerable || (local && this.sim.creative);
-      if (damage > 0 && !invulnerable) applyDamage(target, damage, profile);
-      // Local player receives the float packet instead of a second server impulse.
-      if (local && (invulnerable || distance * distance >= EXPLOSION.packetSyncMaxDistSq)) continue;
-      const strength = local ? impact : impact - Math.floor(impact *
-        f(target.blastProtectionLevel * EXPLOSION.blastProtectionKnockbackFactorPerLevel));
-      const impulse = (component: number, force: number) => {
-        const value = component / norm * strength * force;
-        return local ? f(value) : value;
-      };
-      this.sim.applyServerVelocity(target, 'add', () => {
-        target.motionX += impulse(x, blast.horizontalForce);
-        target.motionY += impulse(y, blast.verticalForce);
-        target.motionZ += impulse(z, blast.horizontalForce);
-      });
-    }
+    applyExplosion(this.sim, center, p.owner, radius, blast);
     if (blast.breakPlacedBlocks) world.removePlacedWithin(center, radius);
     this.emit({ type: 'fireballExploded', projectile: p, position: center, radius });
   }

@@ -8,6 +8,7 @@ import {
 } from '../physics/mc189';
 import { GhostPlayerMesh } from './ghostMesh';
 import { CanvasPointerLock } from './pointerLock';
+import { TntMeshes } from './tntMeshes';
 import { ProjectileMeshes } from './projectileMeshes';
 import { TargetBoxMeshes, type RenderTargetBox } from './targetBoxMeshes';
 import { TrajectoryMeshes, type RenderTrajectory } from './trajectoryMeshes';
@@ -156,6 +157,7 @@ export class Mc189Renderer {
   private readonly scene = new THREE.Scene();
   private readonly camera = new THREE.PerspectiveCamera(CAMERA.defaultFov, 1, 0.03, 160);
   private readonly blocks: VoxelMeshes;
+  private readonly tnt = new TntMeshes();
   private readonly shots = new ProjectileMeshes();
   private readonly targetBoxes = new TargetBoxMeshes();
   private readonly trajectories = new TrajectoryMeshes();
@@ -213,7 +215,7 @@ export class Mc189Renderer {
     this.scene.add(this.cracks);
     this.selection.matrixAutoUpdate = false;
     this.scene.add(new THREE.HemisphereLight(0xffffff, 0xc3cedc, 1.9), sun, this.blocks.group, this.selection);
-    this.scene.add(this.shots.group, this.targetBoxes.group, this.trajectories.group, this.ghost.group);
+    this.scene.add(this.tnt.group, this.shots.group, this.targetBoxes.group, this.trajectories.group, this.ghost.group);
     const resize = () => {
       if (this.disposed) return;
       const width = Math.max(1, canvas.clientWidth), height = Math.max(1, canvas.clientHeight);
@@ -450,6 +452,7 @@ export class Mc189Renderer {
     updateCamera(this.camera, r.sim, r.fov);
     this.selection.visible = false;
     this.showBreaking(r.world, frames[worldIndex]?.breaking);
+    this.tnt.sync(frame.primedTnt ?? [], partial);
     this.shots.sync(activeShots, partial, this.showProjectileTrails);
 
     for (const [entity, model] of this.models) {
@@ -501,6 +504,7 @@ export class Mc189Renderer {
   }
 
   syncWorld(world: VoxelWorld) {
+    this.tnt.sync([], 0);
     this.cracks.visible = this.selection.visible = false;
     this.world = world;
     this.blocks.syncWorld(world);
@@ -530,6 +534,7 @@ export class Mc189Renderer {
     updateCamera(this.camera, sim, fov);
     const t = sim.renderPartialTicks;
     this.showBreaking(sim.world, sim.breaking.progress);
+    this.tnt.sync(sim.primedTnt, t);
     this.shots.sync(sim.projectiles, t, this.showProjectileTrails);
     const target = getMouseOver(sim.world, sim.player, sim.entities, sim.creative, sim.profile, t, sim.projectiles);
     this.selection.visible = target.type === 'BLOCK';
@@ -565,6 +570,7 @@ export class Mc189Renderer {
     this.observer.disconnect();
     this.pointerLock.dispose();
     this.blocks.dispose();
+    this.tnt.dispose();
     this.shots.dispose();
     this.targetBoxes.dispose();
     this.trajectories.dispose();

@@ -112,6 +112,10 @@ export class VoxelWorld {
     return this;
   }
 
+  isPlaced(x: number, y: number, z: number) {
+    return this.placed.has(x + ',' + y + ',' + z);
+  }
+
   removePlacedWithin(center: Vec3, radius: number) {
     for (const key of this.placed) {
       const [x, y, z] = key.split(',').map(Number);
