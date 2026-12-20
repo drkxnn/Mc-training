@@ -1,6 +1,6 @@
 import { loadout } from '../../core/ui/hotbar';
 import {
-  attackEntity, BLAST_GLASS, blockDamagePerTick, ENDSTONE, getMouseOver, HORIZONTAL, LivingEntityState,
+  attackEntity, clamp, wrapAngleTo180, BLAST_GLASS, blockDamagePerTick, ENDSTONE, getMouseOver, HORIZONTAL, LivingEntityState,
   Mc189Simulation, OBSIDIAN, onUpdateWalkingPlayer, TICK_MS, VoxelWorld, WOOD_PLANKS, WOOL,
   type PhysicsEvent, type TickInput, type ToolType,
 } from '../../core/physics/mc189';
@@ -8,8 +8,16 @@ import { Average, RoundRun, START, type AttemptGoal } from '../../core/render/ro
 import type { NormalizedInputEvent } from '../../core/types';
 
 export const defenses = {
-  wool: '1-Layer Wolle', wood: 'Holz + Wolle', endstone: 'Endstone + Wolle', butterfly: 'Butterfly / Obsidian',
+  wool: '1-Layer Wolle', planks: '1-Layer Holz', wood: 'Holz + Wolle', endstone: 'Endstone + Wolle',
+  triple: 'Endstone + Holz + Wolle', butterfly: 'Butterfly · Endstone, Glas und Wolle',
+  obsidian: 'Obsidian + Wolle', random: 'Zufällig',
 };
+type Defense = Exclude<keyof typeof defenses, 'random'>;
+const layers = {
+  wool: [WOOL], planks: [WOOD_PLANKS], wood: [WOOD_PLANKS, WOOL], endstone: [ENDSTONE, WOOL],
+  triple: [ENDSTONE, WOOD_PLANKS, WOOL], butterfly: [ENDSTONE, WOOL], obsidian: [OBSIDIAN, WOOL],
+};
+const variants = Object.keys(layers) as Defense[];
 
 export interface BedConfig {
   smartBotAi: boolean;
@@ -20,33 +28,42 @@ export interface BedConfig {
   axe: 'wood' | 'stone' | 'iron' | 'diamond' | 'none';
   efficiency: number;
   haste: number;
-  rushSeconds: number;
+  botDelaySec: number;
+  rushSeconds?: number;
+  spawnMode?: 'distance' | 'high_island';
+  distance: number;
+  height: number;
   goal: AttemptGoal;
 }
 
 export const defaults: BedConfig = {
   smartBotAi: false,
   mode: 'speed-break', defense: 'wool', shears: true, pickaxe: 'diamond', axe: 'iron',
-  efficiency: 0, haste: 0, rushSeconds: 8, goal: 10,
+  efficiency: 0, haste: 0, botDelaySec: 3, distance: 14, height: 7, goal: 10,
 };
 
-export function base(defense: BedConfig['defense']) {
-  const world = new VoxelWorld().fillBox({ x: -6, y: 0, z: -11 }, { x: 7, y: 0, z: 9 }, START);
+// Older callers without a spawn mode start at the mining position.
+export const trainingDefaults: BedConfig = { ...defaults, spawnMode: 'distance' };
+
+export function base(defense: Defense) {
+  const world = new VoxelWorld().fillBox({ x: -6, y: 0, z: -6 }, { x: 7, y: 0, z: 9 }, START);
   world.setBed(0,1,3,'east');
-  const core = { wool: WOOL, wood: WOOD_PLANKS, endstone: ENDSTONE, butterfly: OBSIDIAN }[defense];
-  for (let x = -2; x <= 3; x++) for (let z = 1; z <= 5; z++) for (let y = 1; y <= 3; y++) {
+  const shell = layers[defense];
+  for (let x = -3; x <= 4; x++) for (let z = 0; z <= 6; z++) for (let y = 1; y <= 4; y++) {
     const depth = Math.min(Math.abs(x), Math.abs(x-1)) + Math.abs(z-3) + y-1;
-    if (depth === 1) world.setBlock(x,y,z,core);
-    if (depth === 2 && defense !== 'wool') {
-      const wing = defense === 'butterfly' && (x < 0 || x > 1);
-      world.setBlock(x,y,z,wing ? (y === 2 ? BLAST_GLASS : ENDSTONE) : WOOL);
-    }
+    if (!depth || depth > shell.length) continue;
+    const wing = defense === 'butterfly' && depth === 2 && (x < 0 || x > 1);
+    world.setBlock(x,y,z,wing ? (y === 2 ? BLAST_GLASS : ENDSTONE) : shell[depth-1]);
   }
   return world;
 }
 
 export class BedRun extends RoundRun {
   get hotbar() { return loadout(this.items, this.slot + 1, [,,,this.blocks]); }
+  defense: Defense = 'wool';
+  startTick?: number;
+  private activeTicks = 0;
+  private startLine = 0;
   slot = 0;
   blocks = 0;
   secured = false;
@@ -68,8 +85,23 @@ export class BedRun extends RoundRun {
     this.reset();
   }
 
+  get botDistance() {
+    const { player, entities: [bot] } = this.sim;
+    return bot ? Math.hypot(bot.posX-player.posX, bot.posY-player.posY, bot.posZ-player.posZ) : 0;
+  }
   get pressure() { return this.config.mode === 'block-in-pressure'; }
-  get rushIn() { return Math.max(0, this.config.rushSeconds * 20 - this.sim.tickCount); }
+  get started() { return this.startTick !== undefined; }
+  get elapsed() { return this.startTick === undefined ? 0 : this.sim.tickCount - this.startTick; }
+  get progress() { return { elapsedMs: this.activeTicks * TICK_MS, hits: this.wins }; }
+  private get delay() { return Math.round((this.config.rushSeconds ?? this.config.botDelaySec) * 20); }
+  get rushIn() { return Math.max(0, this.delay - this.elapsed); }
+
+  private checkStart(tick: number, p: LivingEntityState) {
+    if (!this.started && (this.config.spawnMode === 'high_island' ? !p.onGround : p.posZ >= this.startLine))
+      this.startTick = tick;
+    if (!this.config.spawnMode) return tick > this.delay;
+    return this.startTick !== undefined && tick - this.startTick >= this.delay;
+  }
   get items(): (ToolType | 'block')[] {
     const { shears, pickaxe, axe } = this.config;
     return [shears ? 'shears' : 'hand', pickaxe === 'none' ? 'hand' : 'pickaxe_' + pickaxe as ToolType,
@@ -82,22 +114,44 @@ export class BedRun extends RoundRun {
     this.blocks = 24;
     this.switchLoss = this.airLoss = 0;
     this.clearProgress();
-    const single = this.config.defense === 'wool';
-    const player = new LivingEntityState(0.5, 1, single ? 1.5 : 0.5, true);
-    player.pitch = player.prevPitch = single ? 40 : 27;
-    const bot = new LivingEntityState(0.5, 1, -9.5, true);
+    const { spawnMode, distance, height, defense } = this.config;
+    this.defense = defense === 'random' ? variants[Math.floor(Math.random()*variants.length)] : defense;
+    const world = base(this.defense);
+    const depth = layers[this.defense].length;
+    const high = spawnMode === 'high_island';
+    const z = high ? -5.5 : spawnMode ? 3.5 - distance : 2.5 - depth;
+    this.startTick = spawnMode ? undefined : 0;
+    this.startLine = Math.floor(z) + 1;
+    if (high) {
+      world.fillBox({ x: -1, y: height, z: -7 }, { x: 1, y: height, z: -5 }, START);
+    } else if (spawnMode) {
+      world.fillBox({ x: -1, y: 0, z: this.startLine-3 }, { x: 1, y: 0, z: -7 }, START);
+      world.fillBox({ x: -1, y: 0, z: this.startLine }, { x: 1, y: 0, z: this.startLine },
+        { ...START, surface: 'no_place' });
+    } else {
+      world.fillBox({ x: -6, y: 0, z: -11 }, { x: 7, y: 0, z: -7 }, START);
+    }
+    const player = new LivingEntityState(.5, high ? height + 1 : 1, z, true);
+    player.pitch = player.prevPitch = high ? 44 : spawnMode ? 8 : depth === 1 ? 40 : 27;
+    const bot = spawnMode ? new LivingEntityState(6.5, 1, -2.5, true) : new LivingEntityState(.5, 1, -9.5, true);
+    if (spawnMode) bot.prevYaw = bot.yaw = 90;
     bot.isPlayer = true;
+    const routeToBridge = () => player.posZ < -6 && Math.abs(bot.posX - .5) > .7;
     return new Mc189Simulation({
-      player, world: base(this.config.defense), entities: this.pressure ? [bot] : [], block: WOOL,
+      player, world, entities: this.pressure ? [bot] : [], block: WOOL,
       profile: { simulatedPingMs: this.ping }, efficiencyLevel: this.config.efficiency, hasteLevel: this.config.haste,
       smartBotAi: this.config.smartBotAi,
-      botActive: (_, tick) => tick > this.config.rushSeconds * 20,
+      botActive: (_, tick) => this.checkStart(tick, player) && !routeToBridge(),
       entityInput: (_, tick) => {
-        if (tick <= this.config.rushSeconds * 20) return {};
-        const dx = player.posX - bot.posX, dz = player.posZ - bot.posZ;
-        bot.yaw = Math.atan2(-dx,dz) * 180 / Math.PI;
-        bot.pitch = Math.atan2(bot.posY + bot.eyeHeight - player.posY - 1, Math.hypot(dx,dz)) * 180 / Math.PI;
-        return { sprint: true, moveForward: 1, jump: bot.isCollidedHorizontally };
+        if (!this.checkStart(tick, player)) return {};
+        // Enter the narrow spawn bridge through its mouth, never across the void.
+        const approach = routeToBridge();
+        const dx = (approach ? .5 : player.posX) - bot.posX;
+        const dz = (approach ? -5 : player.posZ) - bot.posZ;
+        const turn = wrapAngleTo180(Math.atan2(-dx,dz) * 180 / Math.PI - bot.yaw);
+        const pitch = Math.atan2(bot.posY + bot.eyeHeight - player.posY - 1, Math.hypot(dx,dz)) * 180 / Math.PI;
+        return { yaw: bot.yaw + clamp(turn, -22, 22), pitch: bot.pitch + clamp(pitch-bot.pitch, -22, 22),
+          sprint: true, moveForward: Math.abs(turn) < 60 ? 1 : 0, jump: bot.isCollidedHorizontally };
       },
     });
   }
@@ -124,9 +178,9 @@ export class BedRun extends RoundRun {
   private interrupted() {
     const { sim } = this;
     const { player, entities: [bot] } = sim;
-    if (!bot || this.rushIn > 0) return false;
-    if (sim.botAi) return !!sim.botAi.attack(sim, bot);
+    if (!bot || !this.started || this.rushIn > 0) return false;
     onUpdateWalkingPlayer(bot);
+    if (sim.botAi) return !!sim.botAi.attack(sim, bot);
     if (getMouseOver(sim.world, bot, [player], false, sim.profile).type !== 'ENTITY') return false;
     return sim.applyServerVelocity(player, 'set', () =>
       attackEntity(bot, player, sim.world, sim.profile)).type === 'attackHit';
@@ -157,27 +211,31 @@ export class BedRun extends RoundRun {
       this.miningTick(e.blockPos, this.sim.player.onGround,
         blockDamagePerTick(e.block, { ...this.sim.loadout, toolType: e.toolType }));
       this.clearProgress();
-      if (e.isBed) this.recorder.annotate({ bedBreakTicks: e.tick });
+      if (e.isBed) this.recorder.annotate({ bedBreakTicks: this.elapsed });
     }
   }
 
   protected step(keys: TickInput) {
     const { sim } = this;
     const item = this.items[this.slot];
-    const canMine = !this.pressure || this.secured;
-    const clicks = keys.useClicks;
+    const canMine = this.started && (!this.pressure || this.secured);
+    const clicks = this.started ? keys.useClicks : 0;
     const grounded = sim.player.onGround;
     const lostMiningTicks = this.activeSlot !== this.slot ? this.progressTicks : 0;
     if (lostMiningTicks) {
       this.switchLoss += lostMiningTicks;
       this.clearProgress();
     }
-    const hit = this.interrupted();
-    sim.stepTick(hit ? {} : {
+    const before = this.elapsed;
+    if (!this.started) keys = { ...keys, attackClicksThisTick: 0, useHeld: false, useClicks: 0 };
+    sim.stepTick({
       ...keys, heldItem: item, attackHeld: canMine && keys.attackHeld, attackClicks: canMine ? keys.attackClicks : 0,
       useClicks: typeof clicks === 'number' ? Math.min(this.blocks, clicks) : clicks?.slice(0, this.blocks),
       useHeld: this.blocks > 0 && keys.useHeld,
     });
+    this.checkStart(sim.tickCount, sim.player);
+    this.activeTicks += this.elapsed - before;
+    const hit = !this.broken && this.interrupted();
     if (hit) this.recorder.annotate({ rushHit: true });
     if (lostMiningTicks) this.recorder.annotate({ lostMiningTicks });
     const pos = sim.breaking.progress?.blockPos;
@@ -190,7 +248,7 @@ export class BedRun extends RoundRun {
       this.recorder.annotate({ blockIn: true });
     }
     if (!this.broken && !hit && sim.player.posY > -4) return;
-    const ticks = sim.tickCount;
+    const ticks = this.elapsed;
     if (this.broken) {
       this.times.add(ticks);
       this.best = Math.min(this.best ?? Infinity, ticks);
@@ -199,15 +257,16 @@ export class BedRun extends RoundRun {
     this.totalAir += this.airLoss;
     this.record(this.broken, this.broken ? 'Bett zerstört · ' + ticks + ' T / ' + ticks*TICK_MS + ' ms'
       : hit ? 'Bot-Treffer' : 'Ins Void gefallen',
-      { ticks, blockIn: this.secured, switchLossTicks: this.switchLoss, airLossTicks: this.airLoss, hit });
+      { ticks, defense: this.defense, blockIn: this.secured, switchLossTicks: this.switchLoss, airLossTicks: this.airLoss, hit });
     if (this.attempts === this.config.goal) this.done = true;
     else this.reset();
   }
 
   result(startedAt: string) {
-    return this.summary(startedAt, {
+    const result = this.summary(startedAt, {
       ...this.config, endless: this.config.goal === 'endless', switchLossTicks: this.totalSwitch,
       airLossTicks: this.totalAir, ...(this.best && { bestTicks: this.best, avgBedMs: this.times.value! * TICK_MS }),
     }, null);
+    return { ...result, durationMs: this.progress.elapsedMs };
   }
 }

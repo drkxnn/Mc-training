@@ -57,6 +57,7 @@ export class BridgeRun implements TrainingRun {
   streak = 0;
   bestStreak = 0;
   elapsed = 0;
+  timeline = 0;
   falls = 0;
   private fallCauses: Record<string, number> = {};
   lastFall = '';
@@ -122,17 +123,16 @@ export class BridgeRun implements TrainingRun {
     ) {
       return null;
     }
-    const tickFloat = this.raceStartTick === undefined
-      ? 0
-      : Math.max(0, this.sim.tickCount - this.raceStartTick + this.sim.renderPartialTicks);
+    if (this.raceStartTick === undefined) return null;
+    const tickFloat = Math.max(0, this.sim.tickCount - this.raceStartTick + this.sim.renderPartialTicks);
     return interpolateGhostPose(this.pbGhost, tickFloat);
   }
 
   get last() { return this.streak ? this.blocks.at(-1) : undefined; }
-  get raceMs() { return this.raceStart === undefined ? 0 : this.elapsed - this.raceStart; }
+  get raceMs() { return this.raceStart === undefined ? 0 : this.timeline - this.raceStart; }
   get liveSpeed() {
     const interval = this.last?.blockIntervalMs;
-    return interval ? 1000 / Math.max(interval, this.elapsed - this.last!.timeMs) : 0;
+    return interval ? 1000 / Math.max(interval, this.timeline - this.last!.timeMs) : 0;
   }
 
   onInput(event: NormalizedInputEvent) {
@@ -145,7 +145,7 @@ export class BridgeRun implements TrainingRun {
   reset() {
     this.unsubscribe();
     this.recorder.dispose();
-    this.attemptOffset = this.elapsed;
+    this.attemptOffset = this.timeline;
     this.streak = 0;
     this.edge = this.sneakStart = this.released = this.raceStart = this.raceStartTick = undefined;
     this.failure = this.falling = undefined;
@@ -158,7 +158,7 @@ export class BridgeRun implements TrainingRun {
   advance(deltaMs: number) {
     this.sim.advance(deltaMs);
     if (this.config.mode !== 'paced-bridge') return;
-    const now = this.elapsed + this.sim.renderPartialTicks * TICK_MS;
+    const now = this.timeline + this.sim.renderPartialTicks * TICK_MS;
     const period = 1000 / this.config.blocksPerSecond;
     if (now >= this.nextBeat) {
       soundEngine.playTick();
@@ -225,7 +225,9 @@ export class BridgeRun implements TrainingRun {
         if (player.posY < 1) this.falling = this.diagnose(time);
         break;
       case 'tick': {
-        this.elapsed = time;
+        // Input diagnostics and the metronome use the uninterrupted physics timeline.
+        this.timeline = time;
+        if (this.raceStartTick !== undefined && e.tick > this.raceStartTick) this.elapsed += TICK_MS;
         if (player.isSneaking) {
           this.sneakStart ??= time;
         } else if (this.sneakStart !== undefined) {
@@ -266,11 +268,7 @@ export class BridgeRun implements TrainingRun {
         }
         if (this.config.raceEndless) break;
         const under = world.getBlock(Math.floor(player.posX), 0, Math.floor(player.posZ));
-        if (under !== START && this.raceStart === undefined) {
-          this.raceStart = time;
-          this.raceStartTick = this.sim.tickCount;
-        }
-        if (under === GOAL && player.onGround && player.posY === 1) {
+        if (this.raceStart !== undefined && under === GOAL && player.onGround && player.posY === 1) {
           if (currentStep('bridge-rhythm')) {
             this.reset();
             break;

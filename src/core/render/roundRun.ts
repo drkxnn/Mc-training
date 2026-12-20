@@ -19,6 +19,11 @@ export type AttemptGoal = 10 | 20 | 'endless';
 export type Metrics = Record<string, number | boolean | string>;
 export const percent = (hits: number, total: number) => total ? 100 * hits / total : 0;
 
+export function clock(ticks: number) {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return pad(Math.floor(ticks / 1200)) + ':' + pad(Math.floor(ticks / 20) % 60) + '.' + pad(ticks % 20 * 5);
+}
+
 export class Average {
   private total = 0;
   private count = 0;
@@ -80,7 +85,7 @@ export abstract class RoundRun implements TrainingRun {
     this.sim.renderPartialTicks = this.done ? 1 : this.remainder / TICK_MS;
   }
 
-  protected record(won: boolean, message: string, meta: Metrics, deltaMs = 0) {
+  protected record(won: boolean, message: string, meta: Metrics, deltaMs = 0, eventTick = this.ticks) {
     this.feedback = message;
     this.attempts++;
     if (won) {
@@ -93,7 +98,7 @@ export abstract class RoundRun implements TrainingRun {
     }
     soundEngine.play(won ? 'hit' : 'miss');
     this.events.push({
-      id: 'round-' + this.attempts, timestamp: this.ticks * TICK_MS,
+      id: 'round-' + this.attempts, timestamp: eventTick * TICK_MS,
       action: null, code: '', outcome: won ? 'perfect' : 'miss', deltaMs, meta,
     });
     if (this.events.length > 200) this.events.shift();

@@ -6,7 +6,7 @@ import {
   type PhysicsEvent, type TickInput,
 } from '../../core/physics/mc189';
 import { Average, percent, RoundRun, START, type AttemptGoal } from '../../core/render/roundRun';
-import type { SessionResult } from '../../core/types';
+import type { KeybindConfig, NormalizedInputEvent, SessionResult } from '../../core/types';
 
 export function survivalRates(sessions: readonly SessionResult[]) {
   const groups = new Map<string, { saves: number; attempts: number }>();
@@ -38,9 +38,16 @@ export const defaults: ClutchConfig = {
   length: 11, height: 8, goal: 10,
 };
 
+export function retryCode(keys: KeybindConfig) {
+  return ['KeyR', 'KeyT', 'KeyF', 'F8'].find(code => !Object.values(keys).includes(code)) ?? 'F8';
+}
 const SIGNAL = 12;
 export class ClutchRun extends RoundRun {
-  get hotbar() { return loadout([this.drop ? this.config.mode === 'water-mlg' ? this.sim.bucketFull ? 'water_bucket' : 'empty_bucket' : 'ladder' : 'block']); }
+  get hotbar() {
+    if (!this.drop) return loadout(['block'], 1, [3 - this.placed]);
+    if (this.config.mode === 'ladder-clutch') return loadout(['ladder']);
+    return loadout([this.sim.bucketFull ? 'water_bucket' : 'empty_bucket']);
+  }
   side = 1;
   placed = 0;
   stable = 0;
@@ -59,8 +66,30 @@ export class ClutchRun extends RoundRun {
   readonly fallDamage = new Average();
   readonly timing = new Average();
   lastLanding = '';
+  confirmation = 0;
+  private pending?: () => void;
 
-  constructor(readonly config: ClutchConfig, read: () => TickInput) {
+  onInput(e: Pick<NormalizedInputEvent, 'kind' | 'code'>) {
+    if (!this.drop || e.kind !== 'down' || e.code !== this.retry || this.done) return;
+    if (this.pending) this.completeDrop();
+    else this.reset();
+  }
+
+  override advance(deltaMs: number) {
+    super.advance(deltaMs);
+    // Keep the landing pose still instead of interpolating the final fall step repeatedly.
+    if (this.confirmation) this.sim.renderPartialTicks = 1;
+  }
+
+  private completeDrop(restart = true) {
+    this.pending?.();
+    this.pending = undefined;
+    this.confirmation = 0;
+    if (this.attempts === this.config.goal) this.done = true;
+    else if (restart) this.reset();
+  }
+
+  constructor(readonly config: ClutchConfig, read: () => TickInput, readonly retry = 'KeyR') {
     super('clutch-trainer', read);
     this.reset();
   }
@@ -83,6 +112,7 @@ export class ClutchRun extends RoundRun {
     this.impact = this.reactionMs = undefined;
     this.airborne = this.landed = false;
     if (this.drop) {
+      this.confirmation = 0;
       this.placedTick = this.landing = undefined;
       this.caught = false;
       this.impact = SIGNAL;
@@ -141,6 +171,10 @@ export class ClutchRun extends RoundRun {
   }
 
   private dropTick(keys: TickInput) {
+    if (this.confirmation > 0) {
+      if (--this.confirmation === 0) this.completeDrop();
+      return;
+    }
     const { sim } = this;
     const tick = sim.tickCount + 1;
     const ladder = this.config.mode === 'ladder-clutch';
@@ -161,11 +195,14 @@ export class ClutchRun extends RoundRun {
     this.fallDamage.add(damage);
     this.timing.add(delta);
     this.lastLanding = (delta === undefined ? '–' : delta + ' T / ' + delta*TICK_MS + ' ms') + ' · Schaden ' + damage;
-    this.record(won, won ? ladder ? 'Leiter gegriffen' : 'MLG gelungen' : 'Fall nicht abgefangen',
-      { height: this.dropHeight, fallDamage: damage, saved: won,
-        ...(delta !== undefined && { timingDeltaTicks: delta }) }, (delta ?? 0)*TICK_MS);
-    if (this.attempts === this.config.goal) this.done = true;
-    else this.reset();
+    const message = won ? ladder ? 'Leiter gegriffen' : 'MLG gelungen' : 'Fall nicht abgefangen';
+    const landingTick = this.ticks;
+    this.pending = () => this.record(won, message, { height: this.dropHeight, fallDamage: damage, saved: won,
+      ...(delta !== undefined && { timingDeltaTicks: delta }) }, (delta ?? 0)*TICK_MS, landingTick);
+    if (won) {
+      this.confirmation = 20;
+      this.feedback = message;
+    } else this.completeDrop();
   }
 
   protected step(keys: TickInput) {
@@ -213,6 +250,7 @@ export class ClutchRun extends RoundRun {
   }
 
   result(startedAt: string) {
+    if (this.pending) this.completeDrop(false);
     if (this.drop) return this.summary(startedAt, {
       mode: this.config.mode, height: this.dropHeight, goal: this.config.goal, endless: this.config.goal === 'endless',
       survivalPercent: this.rate, avgFallDamage: this.fallDamage.value ?? 0,

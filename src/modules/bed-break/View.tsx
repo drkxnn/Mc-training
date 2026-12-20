@@ -5,12 +5,13 @@ import { TrainingController } from '../../core/render/trainingController';
 import { useAppStore } from '../../core/storage/appStore';
 import { Attempts, Range } from '../../ui/RoundControls';
 import { TrainingViewport, useTraining } from '../../ui/TrainingViewport';
-import { BedRun, defaults, defenses, type BedConfig } from './engine';
+import { clock } from '../../core/render/roundRun';
+import { BedRun, trainingDefaults, defenses, type BedConfig } from './engine';
 
 const tiers = { none: 'Keine', wood: 'Holz', stone: 'Stein', iron: 'Eisen', diamond: 'Diamant' };
 
 export function View() {
-  const [config, set] = useState(() => playlistConfig('bed-break', defaults));
+  const [config, set] = useState(() => playlistConfig('bed-break', trainingDefaults));
   const keys = useAppStore(s => s.keybinds);
   const controller = useMemo(() => new TrainingController(read => new BedRun(config, read)), [config]);
   const canvas = useTraining(controller);
@@ -35,14 +36,23 @@ export function View() {
       </select></label>)}
       <Range label="Effizienz" min={0} max={5} value={config.efficiency} change={efficiency => set({ ...config, efficiency })} />
       <Range label="Haste" min={0} max={2} value={config.haste} change={haste => set({ ...config, haste })} />
-      {run.pressure && <Range label="Rush nach s" min={1} max={30} value={config.rushSeconds} change={rushSeconds => set({ ...config, rushSeconds })} />}
+      <label>Start <select value={config.spawnMode} onChange={e => set({ ...config, spawnMode: e.target.value as BedConfig['spawnMode'] })}>
+        <option value="distance">Brücke mit Abstand</option><option value="high_island">Insel darüber</option>
+      </select></label>
+      {config.spawnMode === 'distance'
+        ? <Range label="Abstand" min={10} max={18} value={config.distance} change={distance => set({ ...config, distance })} />
+        : <Range label="Höhe" min={6} max={10} value={config.height} change={height => set({ ...config, height })} />}
+      {run.pressure && <Range label="Bot-Start (s)" min={0} max={15} step={0.5} value={config.botDelaySec}
+        change={botDelaySec => set({ ...config, botDelaySec })} />}
       <Attempts value={config.goal} change={goal => set({ ...config, goal })} />
     </fieldset>
     <p>{run.pressure && 'An der Defense drei Seiten je zwei Blöcke hoch mit Wolle schließen. Eine Seite im Sprung erhöhen und daran ein Dach setzen. '}
       Mit {formatInputCode(keys.useItem)} bauen, {formatInputCode(keys.attack)} zum Abbauen halten. Zerstöre eine Betthälfte.</p>
     <TrainingViewport canvas={canvas} controller={controller}>
-      <strong>{run.sim.tickCount} T · {(run.sim.tickCount / 20).toFixed(2)} s · {run.wins}/{run.attempts} Betten</strong>
-      {run.pressure && <div>{run.secured ? 'Block-In geschlossen' : 'Zuerst einbauen'} · {run.rushIn ? 'Rush in ' + (run.rushIn/20).toFixed(1) + ' s' : 'Bot unterwegs'}</div>}
+      <strong>{clock(run.elapsed)} · {run.wins}/{run.attempts} Betten</strong>
+      {!run.started && <div className="font-bold">{config.spawnMode === 'high_island'
+        ? 'Runterspringen zum Starten' : 'Graue Startlinie überqueren'}</div>}
+      {run.pressure && <div>{run.secured ? 'Block-In geschlossen' : 'Zuerst einbauen'} · {!run.started ? 'Bot wartet' : run.rushIn ? 'Rush in ' + (run.rushIn/20).toFixed(1) + ' s' : 'Bot unterwegs · ' + run.botDistance.toFixed(1) + ' Blöcke'}</div>}
       <div className="flex gap-2">{run.items.map((item,i) => <span key={i} className={run.slot === i ? 'font-bold underline' : ''}>
         {formatInputCode(slots[i])} {item === 'hand' ? 'Hand' : labels[i]}</span>)}</div>
       <div>Verlust · Wechsel {run.switchLoss} T · Luft {run.airLoss} T</div>

@@ -68,11 +68,12 @@ export function BridgeRhythmView() {
       <div>{run.streak} Blöcke · Beste Serie {run.bestStreak} · {run.liveSpeed.toFixed(2)} Blöcke/s</div>
       <div>Yaw {player.yaw.toFixed(2)}° · Pitch {player.pitch.toFixed(2)}° · Start {config.axis === 'straight' ? '0° / 81°' : '45° / 78°'}</div>
       <div>Sneak {ms(last?.sneakDurationMs)} · Kante → Block {ms(last?.edgeToPlaceMs)} · Block → Loslassen {ms(last?.placeToUnsneakMs)}</div>
+      {run.raceStart === undefined && <strong>Bereit – ersten Block platzieren</strong>}
       <div>Zeit {seconds(race && !config.raceEndless ? run.raceMs : run.elapsed)}
         {race && !config.raceEndless && ` · Bestzeit ${seconds(run.bestMs)}`}</div>
       {paced && <div>Taktabweichung {(last?.beatDeltaMs ?? 0) > 0 && '+'}{ms(last?.beatDeltaMs)}</div>}
       {run.lastError && <div>{run.lastError}</div>}
-      {run.lastFall && <div className={run.elapsed < run.bannerUntil ? 'bg-red-100 p-1 font-bold' : ''}>
+      {run.lastFall && <div className={run.timeline < run.bannerUntil ? 'bg-red-100 p-1 font-bold' : ''}>
         Letzter Fall · {run.lastFall}
         {run.lastFailClip && ` · [${formatInputCode(controller.replayShortcut)}] Letzte 3s in 0.25×`}
       </div>}

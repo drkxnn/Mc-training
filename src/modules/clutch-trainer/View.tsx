@@ -6,13 +6,14 @@ import { TrainingController } from '../../core/render/trainingController';
 import { useAppStore } from '../../core/storage/appStore';
 import { Attempts, Range } from '../../ui/RoundControls';
 import { ms, TrainingViewport, useTraining } from '../../ui/TrainingViewport';
-import { ClutchRun, defaults, survivalRates, type ClutchConfig } from './engine';
+import { ClutchRun, defaults, retryCode, survivalRates, type ClutchConfig } from './engine';
 
 export function View() {
   const [config, set] = useState(() => playlistConfig('clutch-trainer', defaults));
   const keys = useAppStore(s => s.keybinds);
   const sessions = useAppStore(s => s.sessions);
-  const controller = useMemo(() => new TrainingController(read => new ClutchRun(config, read), arenaOptions), [config]);
+  const retry = retryCode(keys);
+  const controller = useMemo(() => new TrainingController(read => new ClutchRun(config, read, retry), arenaOptions, [retry]), [config, retry]);
   const canvas = useTraining(controller);
   const { run } = controller;
 
@@ -42,12 +43,15 @@ export function View() {
     </fieldset>
     {run.drop ? <p>Nach dem Signal mit {formatInputCode(keys.useItem)} {config.mode === 'water-mlg'
       ? 'kurz vor der Landung Wasser unter die Füße setzen.' : 'im Fall eine Leiter auf Fußhöhe an die Wand setzen.'}
-      {' '}Optional beim Signal mit {formatInputCode(keys.jump)} abspringen, um das Landetiming zu ändern.</p> :
+      {' '}Optional beim Signal mit {formatInputCode(keys.jump)} abspringen, um das Landetiming zu ändern. {formatInputCode(retry)} startet sofort neu.</p> :
       <p>Nach dem Signal zur Brückenseite drehen und mit {formatInputCode(keys.useItem)} bis zu drei Blöcke setzen.
         Bleib 10 Ticks auf der Verlängerung stehen.</p>}
     <TrainingViewport controller={controller} canvas={canvas}>
       {run.drop ? <>
-        <strong>{run.countdown ? 'Start in ' + run.countdown + ' T' : 'Fall'} · {(run.sim.player.posY-1).toFixed(2)} Blöcke</strong>
+        {run.confirmation > 0 && <div role="status" className="bg-emerald-700 px-3 py-2 font-bold text-white">
+          {run.feedback} · Δ {run.lastLanding}
+        </div>}
+        <strong>{run.confirmation ? 'Geschafft' : run.countdown ? 'Start in ' + run.countdown + ' T' : 'Fall'} · {(run.sim.player.posY-1).toFixed(2)} Blöcke</strong>
         <div>Setzen → {config.mode === 'water-mlg' ? 'Landung' : 'Griff'} {run.lastLanding || '–'}</div>
       </> : <>
       <strong>{run.ready ? 'Bereit' : 'Clutch'} · nach {run.side === 1 ? 'links' : 'rechts'}</strong>

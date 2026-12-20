@@ -3,7 +3,7 @@ import { soundEngine } from '../../core/audio/soundEngine';
 import {
   LivingEntityState, Mc189Simulation, snapshotGhost, TICK_MS, type PhysicsEvent, type TickInput,
 } from '../../core/physics/mc189';
-import { RoundRun } from '../../core/render/roundRun';
+import { clock, RoundRun } from '../../core/render/roundRun';
 import type { KeybindConfig, NormalizedInputEvent } from '../../core/types';
 import { buildCourse, courses, WALL, type Course, type CourseId, type Item, type Platform } from './courses';
 import { CourseRecords } from './records';
@@ -23,10 +23,7 @@ export function resetKeys(keys: KeybindConfig) {
   return ['KeyR', 'KeyT', 'KeyC', 'KeyV', 'KeyB', 'F7', 'F8'].filter(k => !Object.values(keys).includes(k)).slice(0, 2);
 }
 
-export function clock(ticks: number) {
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return pad(Math.floor(ticks / 1200)) + ':' + pad(Math.floor(ticks / 20) % 60) + '.' + pad(ticks % 20 * 5);
-}
+export { clock };
 
 function onPad(p: LivingEntityState, [x,y,z,w,l]: Platform) {
   return p.onGround && p.posY === y + 1 && p.posX >= x && p.posX < x+w && p.posZ >= z && p.posZ < z+l;
