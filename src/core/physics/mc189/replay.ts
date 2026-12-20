@@ -130,6 +130,9 @@ export interface ReplayClip {
 }
 
 export interface ReplayMetrics {
+  checkpointBest?: number;
+  wallSplitTicks?: number;
+  parkourFall?: string;
   jumpResetDelta?: number;
   reductionPercent?: number;
   hitselect?: boolean;
@@ -323,7 +326,7 @@ function snapshotProjectile(p: ProjectileState): RecordedProjectilePose {
   };
 }
 
-function snapshotGhost(e: LivingEntityState): GhostFrame {
+export function snapshotGhost(e: LivingEntityState): GhostFrame {
   return {
     x: e.posX,
     y: e.posY,

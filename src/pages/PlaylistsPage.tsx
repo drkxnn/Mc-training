@@ -10,6 +10,7 @@ import type { KnownModuleId } from '../core/types';
 const button = 'border border-neutral-400 px-2.5 py-1 hover:bg-neutral-100 disabled:opacity-40';
 const field = 'border border-neutral-400 p-1';
 const targets: Partial<Record<KnownModuleId, string>> = {
+  'parkour-trainer': 'Zieleinläufe',
   'kb-reducing': 'Erfolge',
   'bridge-rhythm': 'Blöcke', 'quickbuy-drill': 'Items', 'pearl-trainer': 'Landungen',
   'clutch-trainer': 'Rettungen', 'fireball-jump': 'Landungen', 'bridge-fight': 'Siege',

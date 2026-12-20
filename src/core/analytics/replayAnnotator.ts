@@ -88,6 +88,11 @@ export function analyzeReplayAnnotations(replay: Pick<FullRun, 'frames'> & { mod
         mark('good', 'Starkes KB-Reduce', m.reductionPercent.toFixed(1) + ' % weniger Rückstoß');
       if (m.hitselect) mark('highlight', 'Hitselect gelungen', 'Konter im Immunitätsfenster mit Hit-Slowdown');
     }
+    if (moduleId === 'parkour-trainer' && m) {
+      if (m.checkpointBest) mark('good', 'Checkpoint-Bestzeit', 'Checkpoint ' + m.checkpointBest);
+      if (m.wallSplitTicks) mark('highlight', 'Schneller Wall-Block-Abschnitt', (m.wallSplitTicks / 20).toFixed(2) + ' s');
+      if (m.parkourFall) mark('mistake', 'Fall am Hindernis', m.parkourFall);
+    }
     if (m?.gridHit) hit();
     if (m?.fallCause) mark('mistake', 'Fall-Ursache', m.fallCause);
     if (m?.placeToUnsneakMs !== undefined && m.placeToUnsneakMs > 110)

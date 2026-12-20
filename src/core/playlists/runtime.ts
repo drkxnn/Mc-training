@@ -46,6 +46,7 @@ export function playlistConfig<T extends object>(moduleId: KnownModuleId, config
         cpsMovingTarget: mode === 'cps-tracking', cpsDurationSec: 0 };
     case 'bridge-fight': return { ...config, bot: mode, mode: 'endless' };
     case 'kb-reducing': return { ...config, mode, goal: 'endless' };
+    case 'parkour-trainer': return { ...config, course: mode, mode: 'endless' };
     case 'clutch-trainer':
     case 'fireball-jump': return { ...config, mode, goal: 'endless' };
     default: return config;

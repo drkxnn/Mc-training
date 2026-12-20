@@ -26,6 +26,7 @@ export const modes: Record<Exclude<KnownModuleId, 'custom-scenarios'>, string[]>
   'clutch-trainer': ['single-hit', 'double-hit', 'fireball-splash'],
   'fireball-jump': ['gap-jump', 'highground'],
   'kb-reducing': ['cps-reduce', 'jump-reset', 'hitselect'],
+  'parkour-trainer': ['classic-speed', 'neo-precision', 'wall-block-parkour', 'ladder-water-parkour', 'bedwars-gauntlet'],
   'bridge-fight': ['rush', 'blocker', 'trade-hold'],
 };
 

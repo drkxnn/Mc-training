@@ -10,6 +10,7 @@ import { projectileAimModule } from '../../modules/projectile-aim';
 import { quickbuyDrillModule } from '../../modules/quickbuy-drill';
 import { wtapCpsModule } from '../../modules/wtap-cps';
 import { kbReducingModule } from '../../modules/kb-reducing';
+import { parkourTrainerModule } from '../../modules/parkour-trainer';
 import type { ModuleContract, ModuleId, ModulePhase, ModuleStatus } from '../types';
 
 const REGISTERED_MODULES: readonly ModuleContract[] = [
@@ -25,6 +26,7 @@ const REGISTERED_MODULES: readonly ModuleContract[] = [
   bridgeFightModule,
   customScenariosModule,
   kbReducingModule,
+  parkourTrainerModule,
 ];
 
 const MODULE_MAP = new Map<ModuleId, ModuleContract>(

@@ -112,6 +112,11 @@ export function analyzeWeaknesses(sessions: readonly SessionResult[],
         low(mean(values(mode(rows, 'jump-reset'), 'perfectPercent')), 45, 'Perfect Jump Reset', 'Springe genau beim Impuls.');
         success(mode(rows, 'hitselect'), 'Hitselect-Combos', 'Kontere im Sprint innerhalb der ersten zehn Ticks und setze nach.', 40);
         break;
+      case 'parkour-trainer':
+        success(rows, 'Parkour-Zieleinläufe', 'Übe den Abschnitt nach dem letzten Checkpoint mit der Rücksetztaste.', 50);
+        if (sum(rows, 'wallFalls') > rows.length)
+          add(sum(rows, 'wallFalls') / rows.length - 1, 'Stürze an der Wand', 'Setze die Verlängerung seitlich unter die Füße.');
+        break;
       case 'bridge-fight':
         success(rows, 'Siege auf der Brücke', 'Übe seitlichen Knockback und sichere den Rückweg.', 50);
         low(mean(values(rows.filter(s => custom(s, 'knockbacks') !== 0), 'sprintKbPercent')), 70, 'Ø Sprint-KB', 'Setze den Sprint vor dem nächsten Schlag zurück.');
