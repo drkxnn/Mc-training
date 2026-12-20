@@ -3,6 +3,8 @@ import { getModuleById } from './core/registry/moduleRegistry';
 import type { NavigationTarget } from './core/types';
 import { DashboardPage } from './pages/DashboardPage';
 import { PlaylistsPage } from './pages/PlaylistsPage';
+import { Replays } from './modules/replays/View';
+import { OpenReplay } from './ui/ReplaySave';
 import { useAppStore } from './core/storage/appStore';
 import { SettingsPage } from './pages/SettingsPage';
 import { DiagnosticsView } from './ui/DiagnosticsView';
@@ -17,6 +19,8 @@ export function App() {
   const renderContent = () => {
     if (activeTarget.type === 'page') {
       switch (activeTarget.pageId) {
+        case 'replays':
+          return <Replays initialId={activeTarget.replayId} />;
         case 'playlists':
           return <PlaylistsPage />;
         case 'dashboard':
@@ -53,7 +57,12 @@ export function App() {
       if (useAppStore.getState().playlistRun) useAppStore.getState().stopPlaylist();
       setActiveTarget(target);
     }}>
-      {renderContent()}
+      <OpenReplay.Provider value={replayId => {
+        if (useAppStore.getState().playlistRun) useAppStore.getState().stopPlaylist();
+        setActiveTarget({ type: 'page', pageId: 'replays', replayId });
+      }}>
+        {renderContent()}
+      </OpenReplay.Provider>
     </Shell>
   );
 }

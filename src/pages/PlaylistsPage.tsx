@@ -3,6 +3,8 @@ import { getAllModules, getModuleById } from '../core/registry/moduleRegistry';
 import { estimate, modes, step, validStep, type PlaylistStep, type PlaylistRun, type WarmupPlaylist } from '../core/playlists/model';
 import { useProgress } from '../core/playlists/runtime';
 import { useAppStore } from '../core/storage/appStore';
+import { transitionDraft } from '../core/storage/replayDraft';
+import { ReplaySave } from '../ui/ReplaySave';
 import type { KnownModuleId } from '../core/types';
 
 const button = 'border border-neutral-400 px-2.5 py-1 hover:bg-neutral-100 disabled:opacity-40';
@@ -27,7 +29,9 @@ function Run({ run }: { run: PlaylistRun }) {
   const item = playlist.steps[index];
   const mod = item && getModuleById(item.moduleId);
   const completed = results.filter(r => r !== null);
+  const replay = transitionDraft(run);
   return <section className="space-y-4 text-sm">
+    {replay && <ReplaySave {...replay} />}
     {run.phase === 'finished' ? <>
       <h2 className="text-lg font-semibold">Gesamt-Auswertung · {playlist.name}</h2>
       <p>{completed.length} / {playlist.steps.length} abgeschlossen · {Math.round(completed.reduce((a, r) => a + r.durationMs, 0) / 1000)} s Trainingszeit</p>

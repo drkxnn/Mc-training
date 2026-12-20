@@ -2,10 +2,11 @@ import { playlistConfig, currentStep, reachedGoal } from '../../core/playlists/r
 import { soundEngine } from '../../core/audio/soundEngine';
 import { inputManager } from '../../core/input/inputManager';
 import {
-  applyMouseDelta, clamp, COMBAT, createInputBridge, type PhysicsEvent,
+  applyMouseDelta, clamp, COMBAT, createInputBridge, TickRecorder, type PhysicsEvent,
 } from '../../core/physics/mc189';
 import { Mc189Renderer } from '../../core/render/mc189Renderer';
 import { useAppStore } from '../../core/storage/appStore';
+import { record3dSession } from '../../core/storage/replayDraft';
 import type { ModuleId, SessionResult, TimingEvent } from '../../core/types';
 import { createAimSimulation, spacingDistance, WALL } from './arena';
 import { useAimTrackingConfigStore } from './configStore';
@@ -29,6 +30,7 @@ export function computeMinecraftDegPerPixel(percent: number) {
 export type AimTrackingListener = (snapshot: AimTrackingSnapshot) => void;
 
 export class AimTrackingEngine {
+  recorder = new TickRecorder({ fullRun: true, rollingBuffer: false });
   private listeners = new Set<AimTrackingListener>();
   private cleanups: (() => void)[] = [];
   private bridge?: ReturnType<typeof createInputBridge>;
@@ -96,6 +98,7 @@ export class AimTrackingEngine {
   }
 
   private unbind() {
+    this.recorder.dispose();
     if (this.phase === 'running' || this.phase === 'paused') this.stop('idle');
     this.unsubscribeSim?.();
     this.unsubscribeSim = undefined;
@@ -213,6 +216,9 @@ export class AimTrackingEngine {
     this.runConfig = playlistConfig('aim-tracking', useAimTrackingConfigStore.getState().config);
     this.unsubscribeSim?.();
     this.sim = createAimSimulation(this.runConfig, () => this.bridge?.readInput() ?? {});
+    this.recorder.dispose();
+    this.recorder = new TickRecorder({ fullRun: true, rollingBuffer: false });
+    this.recorder.attach(this.sim);
     this.unsubscribeSim = this.sim.subscribe(this.onPhysics);
     this.elapsedMs = this.timeOnTargetMs = this.timeInSpacingMs = this.timeCombinedMs = 0;
     this.distanceWeightedSum = this.clickHits = this.clickMisses = 0;
@@ -344,7 +350,7 @@ export class AimTrackingEngine {
         events: this.rawEvents.slice(-MAX_STORED_EVENTS),
         notes: `${this.runConfig.strafeProfile} · Aim ${timeOnTargetPercent.toFixed(1)}% · Spacing ${spacingPercent.toFixed(1)}% · Combined ${combinedPercent.toFixed(1)}%`,
       };
-      useAppStore.getState().addSession(session);
+      record3dSession(session, this.recorder);
       savedSession = session;
     }
 

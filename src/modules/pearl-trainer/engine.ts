@@ -20,6 +20,7 @@ import {
 } from '../../core/physics/mc189';
 import { Mc189Renderer, type RenderTrajectory, type ReplayPlaybackState } from '../../core/render/mc189Renderer';
 import { useAppStore } from '../../core/storage/appStore';
+import { record3dSession } from '../../core/storage/replayDraft';
 import type {
   AudioCueType,
   KeybindAction,
@@ -150,7 +151,7 @@ export class PearlTrainerRun {
   statusBanner: string | null = null;
   lastFailClip: ReplayClip | null = null;
   lastFailReason: string | null = null;
-  private recorder: TickRecorder;
+  readonly recorder: TickRecorder;
 
   // Attempt internal state
   private attemptState: AttemptState = 'aiming';
@@ -207,7 +208,7 @@ export class PearlTrainerRun {
     this.arcPreviewEnabled = config.runMode === 'practice' && config.showArcPreview;
     this.arcPreviewUsedInRun = this.arcPreviewEnabled;
     this.activeSlot = this.initialSlotForMode();
-    this.recorder = new TickRecorder({ rollingBuffer: true, maxRollingTicks: DEFAULT_ROLLING_TICKS });
+    this.recorder = new TickRecorder({ fullRun: true, rollingBuffer: true, maxRollingTicks: DEFAULT_ROLLING_TICKS });
 
     this.loadScenario();
   }
@@ -840,6 +841,7 @@ export class PearlTrainerRun {
   private commitOutcome(diagnosis: ThrowDiagnosis, trail: PostThrowTrail | null) {
     this.clutchWindowActiveFlag = false;
     this.lastDiagnosis = diagnosis;
+    this.recorder.annotate({ pearlOutcome: diagnosis.outcome, deviation: diagnosis.missDistanceBlocks });
     this.postThrowTrail = trail;
 
     if (diagnosis.outcome === 'MISS' || diagnosis.outcome === 'SIDE_WALL_HIT') {
@@ -1057,7 +1059,7 @@ export class PearlTrainerRun {
         events: this.rawEvents.slice(-MAX_STORED_EVENTS),
         notes,
       };
-      useAppStore.getState().addSession(session);
+      record3dSession(session, this.recorder);
       savedSession = session;
     }
 
@@ -1103,6 +1105,7 @@ export class PearlTrainerEngine {
   private pointerLockError: string | null = null;
   private runConfig = playlistConfig('pearl-trainer', usePearlTrainerConfigStore.getState().config);
   private run: PearlTrainerRun;
+  get recorder() { return this.run.recorder; }
   private startedAtIso = '';
   private lastFramePerf = 0;
   private lastHudNotifyPerf = 0;

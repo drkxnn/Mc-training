@@ -38,7 +38,7 @@ export class CombatRun implements TrainingRun {
   readonly hitGoal?: number;
   lastFailClip: ReplayClip | null = null;
   lastFailReason = '';
-  private recorder: TickRecorder;
+  readonly recorder: TickRecorder;
   private unsubscribe: () => void;
   private input: TickInput = {};
   private wasForward = false;
@@ -62,7 +62,7 @@ export class CombatRun implements TrainingRun {
       this.input = read();
       return this.input;
     });
-    this.recorder = new TickRecorder({ rollingBuffer: true, maxRollingTicks: DEFAULT_ROLLING_TICKS });
+    this.recorder = new TickRecorder({ fullRun: true, rollingBuffer: true, maxRollingTicks: DEFAULT_ROLLING_TICKS });
     this.recorder.attach(this.sim);
     this.unsubscribe = this.sim.subscribe(this.onEvent);
   }
@@ -134,6 +134,7 @@ export class CombatRun implements TrainingRun {
           this.lastTrade = e.tick;
           this.incoming++;
           if (close) this.spacingHits++;
+          if (close) this.recorder.annotate({ spacingHit: true });
           soundEngine.play('hit');
           this.combo = this.sprintChain = 0;
           this.lastFailReason = close ? 'Zu nah · Spacing-Hit' : 'Trade-Gegentreffer';

@@ -65,7 +65,7 @@ export class BridgeRun implements TrainingRun {
   lastFailReason = '';
   newPbAchieved = false;
   pbGhost: GhostTrack | null = null;
-  private recorder: TickRecorder;
+  readonly recorder: TickRecorder;
   private raceStartTick?: number;
   private unsubscribe: () => void;
   private edge?: number;
@@ -91,6 +91,7 @@ export class BridgeRun implements TrainingRun {
   constructor(readonly config: BridgeConfig, private read: () => TickInput) {
     this.sim = arena(config, read);
     this.recorder = new TickRecorder({
+      fullRun: true,
       rollingBuffer: true,
       maxRollingTicks: DEFAULT_ROLLING_TICKS,
       recordGhost: config.mode === 'target-race' && !config.raceEndless,
@@ -228,6 +229,7 @@ export class BridgeRun implements TrainingRun {
           const last = this.last;
           if (last && last.timeMs === this.sneakStart && last.placeToUnsneakMs === undefined) {
             last.placeToUnsneakMs = time - last.timeMs;
+            this.recorder.annotate({ placeToUnsneakMs: last.placeToUnsneakMs });
             last.sneakDurationMs = (last.sneakDurationMs ?? 0) + last.placeToUnsneakMs;
           } else {
             this.released = time;
@@ -238,6 +240,7 @@ export class BridgeRun implements TrainingRun {
           this.falls++;
           this.lastFall = this.falling ?? this.diagnose(time);
           const cause = 'fall:' + this.lastFall.split(' (-')[0];
+          this.recorder.annotate({ fallCause: this.lastFall });
           this.fallCauses[cause] = (this.fallCauses[cause] ?? 0) + 1;
           this.lastFailReason = this.lastFall;
           this.lastFailClip = this.recorder.captureClip();

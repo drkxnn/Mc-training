@@ -1,12 +1,15 @@
 import type { KeybindConfig } from '../../types';
-import type { Vec3 } from './aabb';
+import { AxisAlignedBB, type Vec3 } from './aabb';
+import { TICK_MS } from './constants';
+import type { RenderTargetBox } from '../../render/targetBoxMeshes';
 import type { LivingEntityState } from './entities';
 import { clamp, wrapAngleTo180 } from './math';
 import type { ProjectileState, ProjectileType } from './projectiles';
 import type { Mc189Simulation, PhysicsEvent } from './simulation';
-import type { BlockState } from './world';
+import { VoxelWorld, type BlockState } from './world';
 
 export const DEFAULT_ROLLING_TICKS = 60; // 3 seconds at 20 TPS
+export const MAX_FULL_TICKS = 6000;
 export const MAX_GHOST_TICKS = 2400; // 120 seconds at 20 TPS
 export const MAX_SINGLE_GHOST_BYTES = 32_768;
 export const MAX_TOTAL_GHOST_STORAGE_BYTES = 120_000;
@@ -32,12 +35,19 @@ export type RecordedEventKind =
   | 'playerHurt';
 
 export interface RecordedTickEvent {
+  readonly reason?: string;
+  readonly penaltyTicks?: number;
+  readonly sprintBonus?: boolean;
+  readonly own?: boolean;
   readonly tick: number;
   readonly kind: RecordedEventKind;
   readonly label: string;
 }
 
 export interface RecordedEntityPose {
+  readonly onGround: boolean;
+  readonly fovModifier: number;
+  readonly prevFovModifier: number;
   readonly id: number;
   readonly x: number;
   readonly y: number;
@@ -80,6 +90,10 @@ export interface RecordedBlockDelta {
 }
 
 export interface RecordedTickFrame {
+  readonly isOnTarget?: boolean;
+  readonly targetBoxes?: readonly RenderTargetBox[];
+  readonly arenaReset?: boolean;
+  readonly metrics?: ReplayMetrics;
   readonly tick: number;
   readonly timeMs: number;
   readonly player: RecordedEntityPose;
@@ -94,6 +108,111 @@ export interface ReplayClip {
   readonly endTick: number;
   readonly baseBlocks: readonly { pos: Vec3; block: BlockState }[];
   readonly frames: readonly RecordedTickFrame[];
+}
+
+export interface ReplayMetrics {
+  fallCause?: string;
+  placeToUnsneakMs?: number;
+  clutchBlocks?: number;
+  spacingHit?: boolean;
+  jumpToImpactMs?: number;
+  pearlOutcome?: string;
+  deviation?: number;
+  splashKill?: boolean;
+  gridHit?: boolean;
+}
+
+export interface FullRun {
+  initialBlocks: ReplayClip['baseBlocks'];
+  frames: readonly RecordedTickFrame[];
+  durationTicks: number;
+  truncated: boolean;
+}
+
+// IndexedDB structured clones lose class prototypes. Restore physical bounds when rebuilding a world.
+export function restoreBlock(block: BlockState): BlockState {
+  const b = block.bounds;
+  return b instanceof AxisAlignedBB ? block : { ...block, bounds: restoreBounds(b) };
+}
+
+function restoreBounds(b: AxisAlignedBB) {
+  return new AxisAlignedBB(b.minX, b.minY, b.minZ, b.maxX, b.maxY, b.maxZ);
+}
+
+export function applyDeltas(world: VoxelWorld, deltas: readonly RecordedBlockDelta[]) {
+  for (const { pos: { x, y, z }, current } of deltas) {
+    if (current) world.setBlock(x, y, z, restoreBlock(current));
+    else world.removeBlock(x, y, z);
+  }
+}
+
+export function reconstructWorldAtTick(run: Pick<FullRun, 'initialBlocks' | 'frames'>, tick: number) {
+  const world = new VoxelWorld();
+  for (const { pos, block } of run.initialBlocks) world.setBlock(pos.x, pos.y, pos.z, restoreBlock(block));
+  for (const frame of run.frames) {
+    if (frame.tick > tick) break;
+    applyDeltas(world, frame.blockDeltas);
+  }
+  return world;
+}
+
+type Cell = { pos: Vec3; block: BlockState };
+
+// The base map always represents the instant immediately before the oldest retained tick.
+class RunBuffer {
+  private base = new Map<string, Cell>();
+  private frames: RecordedTickFrame[] = [];
+  private head = 0;
+  private wrapped = false;
+  get truncated() { return this.wrapped; }
+  private resetDeltas: RecordedBlockDelta[] = [];
+  private reset = false;
+
+  attach(previous: Map<string, Cell>, next: Map<string, Cell>, pending: RecordedBlockDelta[]) {
+    if (!this.frames.length) {
+      this.base = new Map(next);
+      return;
+    }
+    this.reset = true;
+    this.resetDeltas.push(...pending);
+    for (const [key, { pos, block }] of previous) {
+      if (!next.has(key)) this.resetDeltas.push({ pos, previous: block, current: undefined });
+    }
+    for (const [key, { pos, block }] of next) {
+      const old = previous.get(key)?.block;
+      if (old !== block) this.resetDeltas.push({ pos, previous: old, current: block });
+    }
+  }
+
+  push(frame: RecordedTickFrame) {
+    if (this.frames.length === MAX_FULL_TICKS) {
+      for (const { pos, current } of this.frames[this.head].blockDeltas) {
+        if (current) this.base.set(posKey(pos), { pos, block: current });
+        else this.base.delete(posKey(pos));
+      }
+      this.wrapped = true;
+    }
+    this.frames[this.head] = this.reset ? {
+      ...frame, arenaReset: true, blockDeltas: [...this.resetDeltas, ...frame.blockDeltas],
+    } : frame;
+    this.resetDeltas = [];
+    this.reset = false;
+    this.head = (this.head + 1) % MAX_FULL_TICKS;
+  }
+
+  annotate(metrics: ReplayMetrics, boxes?: readonly RenderTargetBox[]) {
+    const index = (this.head + MAX_FULL_TICKS - 1) % MAX_FULL_TICKS;
+    const last = this.frames[index];
+    if (last) this.frames[index] = { ...last, targetBoxes: boxes ?? last.targetBoxes, metrics: { ...last.metrics, ...metrics } };
+  }
+
+  capture(): FullRun {
+    const frames = this.frames.slice(this.head).concat(this.frames.slice(0, this.head)).map((frame, i) => ({
+      ...frame, tick: i + 1, timeMs: (i + 1) * TICK_MS,
+      events: frame.events.map(e => ({ ...e, tick: i + 1 })),
+    }));
+    return { frames, initialBlocks: [...this.base.values()], durationTicks: frames.length, truncated: this.wrapped };
+  }
 }
 
 export interface GhostFrame {
@@ -113,6 +232,8 @@ export interface GhostTrack {
 }
 
 export interface TickRecorderOptions {
+  fullRun?: boolean;
+  targetBoxes?: () => readonly RenderTargetBox[];
   rollingBuffer?: boolean;
   maxRollingTicks?: number;
   recordGhost?: boolean;
@@ -139,6 +260,7 @@ function posKey(pos: Vec3): string {
 
 function snapshotEntity(e: LivingEntityState): RecordedEntityPose {
   return {
+    onGround: e.onGround, fovModifier: e.fovModifier, prevFovModifier: e.prevFovModifier,
     id: e.id,
     x: e.posX,
     y: e.posY,
@@ -226,6 +348,10 @@ function describePhysicsEvent(e: PhysicsEvent): RecordedTickEvent | null {
 }
 
 export class TickRecorder {
+  private readonly full?: RunBuffer;
+  private readonly boxes?: TickRecorderOptions['targetBoxes'];
+  private lastTick = -1;
+  private metrics: ReplayMetrics = {};
   private readonly rollingEnabled: boolean;
   private readonly maxRollingTicks: number;
   private readonly ghostEnabled: boolean;
@@ -245,6 +371,8 @@ export class TickRecorder {
   private prevHurtTime = 0;
 
   constructor(options: TickRecorderOptions = {}) {
+    if (options.fullRun) this.full = new RunBuffer();
+    this.boxes = options.targetBoxes;
     this.rollingEnabled = options.rollingBuffer ?? true;
     this.maxRollingTicks = Math.max(1, Math.floor(options.maxRollingTicks ?? DEFAULT_ROLLING_TICKS));
     this.ghostEnabled = options.recordGhost ?? false;
@@ -254,7 +382,11 @@ export class TickRecorder {
   attach(sim: Mc189Simulation) {
     this.dispose();
     this.sim = sim;
-    this.knownBlocks.clear();
+    const previous = this.knownBlocks;
+    const pending = this.pendingDeltas;
+    this.knownBlocks = new Map();
+    this.lastTick = -1;
+    this.metrics = {};
     this.pendingDeltas = [];
     this.pendingEvents = [];
     this.rollingFrames = [];
@@ -263,6 +395,7 @@ export class TickRecorder {
     sim.world.forEachBlock((pos, block) => {
       this.knownBlocks.set(posKey(pos), { pos: { ...pos }, block });
     });
+    this.full?.attach(previous, this.knownBlocks, pending);
     this.wasSneaking = sim.player.isSneaking;
     this.prevHurtTime = sim.player.hurtTime;
 
@@ -273,7 +406,7 @@ export class TickRecorder {
     this.unsubWorld = sim.world.subscribe((pos, block) => {
       const key = posKey(pos);
       const previous = this.knownBlocks.get(key)?.block;
-      if (this.rollingEnabled) {
+      if (this.rollingEnabled || this.full) {
         this.pendingDeltas.push({ pos: { ...pos }, previous, current: block });
       }
       if (block) {
@@ -286,20 +419,34 @@ export class TickRecorder {
     this.unsubSim = sim.subscribe(this.onEvent);
   }
 
+  annotate(metrics: ReplayMetrics) {
+    if (this.lastTick === this.sim?.tickCount) this.full?.annotate(metrics, this.boxes?.());
+    else Object.assign(this.metrics, metrics);
+  }
+
+  captureFullRun() { return this.full?.capture(); }
+  get truncated() { return this.full?.truncated ?? false; }
+
   private onEvent = (event: PhysicsEvent) => {
     const sim = this.sim;
     if (!sim) return;
 
     if (event.type !== 'tick') {
-      if (this.rollingEnabled) {
+      if (this.rollingEnabled || this.full) {
         const described = describePhysicsEvent(event);
-        if (described) this.pendingEvents.push(described);
+        if (described) this.pendingEvents.push({
+          ...described,
+          ...('reason' in event && { reason: event.reason }),
+          ...(event.type === 'attackMiss' && event.reason === 'MISS' && { penaltyTicks: sim.leftClickCounter }),
+          ...('sprintBonus' in event && { sprintBonus: event.sprintBonus }),
+          ...('projectile' in event && { own: event.projectile.owner === sim.player }),
+        });
       }
       return;
     }
 
     const player = sim.player;
-    if (this.rollingEnabled) {
+    if (this.rollingEnabled || this.full) {
       if (this.wasSneaking && !player.isSneaking) {
         this.pendingEvents.push({ tick: event.tick, kind: 'unSneak', label: 'Un-Sneak' });
       } else if (!this.wasSneaking && player.isSneaking) {
@@ -312,8 +459,11 @@ export class TickRecorder {
     this.wasSneaking = player.isSneaking;
     this.prevHurtTime = player.hurtTime;
 
-    if (this.rollingEnabled) {
+    if (this.rollingEnabled || this.full) {
       const frame: RecordedTickFrame = {
+        isOnTarget: event.target.type === 'ENTITY',
+        targetBoxes: this.boxes?.(),
+        metrics: this.metrics,
         tick: event.tick,
         timeMs: event.timeMs,
         player: snapshotEntity(player),
@@ -324,7 +474,10 @@ export class TickRecorder {
       };
       this.pendingDeltas = [];
       this.pendingEvents = [];
-      this.rollingFrames.push(frame);
+      this.metrics = {};
+      this.lastTick = event.tick;
+      this.full?.push(frame);
+      if (this.rollingEnabled) this.rollingFrames.push(frame);
       if (this.rollingFrames.length > this.maxRollingTicks) {
         this.rollingFrames.shift();
       }

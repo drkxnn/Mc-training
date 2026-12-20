@@ -110,6 +110,7 @@ export class ScenarioRunner extends RoundRun {
     this.targets.delete(id);
     this.successes++;
     this.refill();
+    this.recorder.annotate({ gridHit: true });
     return true;
   }
 

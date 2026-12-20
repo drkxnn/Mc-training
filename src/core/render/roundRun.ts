@@ -45,7 +45,8 @@ export abstract class RoundRun implements TrainingRun {
   lastFailReason = '';
   lastFailClip: ReplayClip | null = null;
   readonly ping = useAppStore.getState().settings.simulatedPingMs;
-  private recorder = new TickRecorder();
+  getTargetBoxes?(): readonly import('./mc189Renderer').RenderTargetBox[];
+  readonly recorder = new TickRecorder({ fullRun: true, targetBoxes: () => this.getTargetBoxes?.() ?? [] });
   private unsubscribe?: () => void;
   private remainder = 0;
   private events: TimingEvent[] = [];

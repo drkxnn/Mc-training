@@ -186,8 +186,8 @@ export interface AppBackupPayload {
   sessions: SessionResult[];
 }
 
-export type AppPageId = 'dashboard' | 'diagnostics' | 'settings' | 'playlists';
+export type AppPageId = 'dashboard' | 'diagnostics' | 'settings' | 'playlists' | 'replays';
 
 export type NavigationTarget =
-  | { type: 'page'; pageId: AppPageId }
+  | { type: 'page'; pageId: AppPageId; replayId?: string }
   | { type: 'module'; moduleId: ModuleId };

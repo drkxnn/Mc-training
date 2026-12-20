@@ -3,6 +3,7 @@ import { soundEngine } from '../../core/audio/soundEngine';
 import { inputManager } from '../../core/input/inputManager';
 import {
   BOW,
+  TickRecorder,
   bowCharge,
   clamp,
   createInputBridge,
@@ -21,6 +22,7 @@ import {
 } from '../../core/physics/mc189';
 import { Mc189Renderer, type RenderTargetBox } from '../../core/render/mc189Renderer';
 import { useAppStore } from '../../core/storage/appStore';
+import { record3dSession } from '../../core/storage/replayDraft';
 import type {
   AudioCueType,
   ModuleId,
@@ -112,6 +114,9 @@ export interface ProjectileRunCallbacks {
  * Zero DOM/WebGL dependencies so all modes and invariants can be unit-tested directly.
  */
 export class ProjectileAimRun {
+  readonly recorder = new TickRecorder({
+    fullRun: true, rollingBuffer: false, targetBoxes: () => this.getRenderTargetBoxes(),
+  });
   readonly config: ProjectileAimConfig;
   readonly sim: Mc189Simulation;
   readonly bridgeLayout: BridgeLayout | null = null;
@@ -270,6 +275,7 @@ export class ProjectileAimRun {
     });
 
     this.unsubscribeSim = this.sim.subscribe(this.onPhysicsEvent);
+    this.recorder.attach(this.sim);
 
     if (config.mode === 'grid-targets') {
       this.populateGridTargets(0, 0);
@@ -728,6 +734,7 @@ export class ProjectileAimRun {
         ? Math.max(0, timeMs - Math.max(this.lastGridHitMs, hit.target.spawnedAtMs))
         : Math.max(0, timeMs - hit.target.spawnedAtMs);
     this.lastGridHitMs = timeMs;
+    this.recorder.annotate({ gridHit: true });
 
     this.hits++;
     this.kills++;
@@ -793,6 +800,7 @@ export class ProjectileAimRun {
           this.lastFeedback = 'VOID KILL (Direkt)!';
         } else {
           this.splashKills++;
+          this.recorder.annotate({ splashKill: true });
           if (!this.runnerImpact.hitCredited) {
             this.hits++;
             this.streak++;
@@ -1124,7 +1132,7 @@ export class ProjectileAimRun {
         events: this.rawEvents.slice(-MAX_STORED_EVENTS),
         notes,
       };
-      useAppStore.getState().addSession(session);
+      record3dSession(session, this.recorder);
       savedSession = session;
     }
 
@@ -1160,6 +1168,7 @@ export class ProjectileAimRun {
   }
 
   dispose() {
+    this.recorder.dispose();
     this.unsubscribeSim();
     this.shotMeta.clear();
     this.incomingMeta.clear();
@@ -1180,6 +1189,7 @@ export class ProjectileAimEngine {
   private pointerLockError: string | null = null;
   private runConfig = playlistConfig('projectile-aim', useProjectileAimConfigStore.getState().config);
   private run: ProjectileAimRun;
+  get recorder() { return this.run.recorder; }
   private startedAtIso = '';
   private lastFramePerf = 0;
   private lastHudNotifyPerf = 0;

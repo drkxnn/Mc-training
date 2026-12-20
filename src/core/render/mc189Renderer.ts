@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {
   CAMERA, COMBAT, formatReplayTickerEvents, getInterpolatedEntity, getMouseOver, getRotationVector,
   HITBOX, LivingEntityState, Mc189Simulation, ProjectileState, TICK_MS, VoxelWorld,
+  applyDeltas, reconstructWorldAtTick, restoreBlock, wrapAngleTo180,
   type BlockState, type GhostFrame, type RecordedEntityPose, type RecordedProjectilePose,
   type ReplayClip, type ReplayTickerItem, type Vec3,
 } from '../physics/mc189';
@@ -30,6 +31,7 @@ export interface ReplayPlaybackState {
 }
 
 export interface ReplayStartOptions {
+  controlled?: boolean;
   fov?: number;
   onState?: (state: ReplayPlaybackState) => void;
   onExit?: () => void;
@@ -112,6 +114,9 @@ function createModel(cube: THREE.BoxGeometry, edges: THREE.EdgesGeometry) {
 }
 
 function applyEntityPose(target: LivingEntityState, pose: RecordedEntityPose) {
+  target.onGround = pose.onGround;
+  target.fovModifier = pose.fovModifier;
+  target.prevFovModifier = pose.prevFovModifier;
   target.id = pose.id;
   target.posX = pose.x;
   target.posY = pose.y;
@@ -165,6 +170,7 @@ export class Mc189Renderer {
   private lastFov = CAMERA.defaultFov;
   private disposed = false;
   private replayState?: {
+    controlled: boolean;
     clip: ReplayClip;
     fov: number;
     onState?: (state: ReplayPlaybackState) => void;
@@ -235,7 +241,7 @@ export class Mc189Renderer {
 
     const world = new VoxelWorld();
     for (const entry of clip.baseBlocks) {
-      world.setBlock(entry.pos.x, entry.pos.y, entry.pos.z, entry.block);
+      world.setBlock(entry.pos.x, entry.pos.y, entry.pos.z, restoreBlock(entry.block));
     }
     const player = new LivingEntityState(0, 0, 0);
     const sim = new Mc189Simulation({ world, player, entities: [] });
@@ -252,9 +258,10 @@ export class Mc189Renderer {
         this.stopReplay();
       }
     };
-    this.canvas.ownerDocument.addEventListener('keydown', onKeyDown);
+    if (!options.controlled) this.canvas.ownerDocument.addEventListener('keydown', onKeyDown);
 
     this.replayState = {
+      controlled: !!options.controlled,
       clip,
       fov: options.fov ?? this.lastFov,
       onState: options.onState,
@@ -266,7 +273,7 @@ export class Mc189Renderer {
       sim,
       tickFloat: 0,
       appliedIndex: -1,
-      playing: true,
+      playing: !options.controlled,
       lastFrameMs: performance.now(),
       rafId: 0,
       lastEmittedTick: -1,
@@ -279,12 +286,28 @@ export class Mc189Renderer {
 
     this.syncWorld(world);
     this.renderReplayFrame(true);
-    this.replayState.rafId = requestAnimationFrame(this.replayLoop);
+    if (!options.controlled) this.replayState.rafId = requestAnimationFrame(this.replayLoop);
+  }
+
+  seekReplay(tick: number) {
+    const r = this.replayState;
+    if (!r?.controlled || !Number.isFinite(tick)) return;
+    r.tickFloat = Math.max(0, Math.min(tick, r.clip.frames.length));
+    const index = Math.floor(r.tickFloat) - 1;
+    if (index < r.appliedIndex || index > r.appliedIndex + 10) {
+      r.world = reconstructWorldAtTick({ initialBlocks: r.clip.baseBlocks, frames: r.clip.frames }, index + 1);
+      r.sim = new Mc189Simulation({ world: r.world, player: r.player });
+      this.syncWorld(r.world);
+      r.appliedIndex = index;
+      r.projectiles.clear();
+    }
+    this.renderReplayFrame();
   }
 
   restartReplay() {
     const r = this.replayState;
     if (!r || this.disposed) return;
+    if (r.controlled) return this.seekReplay(0);
     cancelAnimationFrame(r.rafId);
     const world = new VoxelWorld();
     for (const entry of r.clip.baseBlocks) {
@@ -356,20 +379,34 @@ export class Mc189Renderer {
     if (!r || this.disposed) return;
     const frames = r.clip.frames;
     const maxIndex = frames.length - 1;
-    const frameIndex = Math.min(maxIndex, Math.max(0, Math.floor(r.tickFloat)));
-    const partial = frameIndex >= maxIndex ? 1 : r.tickFloat - frameIndex;
+    // Tick zero is the world before the first movement. Integer seeks show the exact post-tick pose.
+    const whole = Math.floor(r.tickFloat);
+    // At a reset or teleport do not interpolate from the new arena while the old world is still visible.
+    const next = frames[whole];
+    const discontinuity = r.controlled && whole > 0 && next &&
+      (next.arenaReset || next.events.some(e => e.kind === 'enderPearlTeleport'));
+    const frameIndex = r.controlled ? Math.max(0, (discontinuity ? whole : Math.ceil(r.tickFloat)) - 1) : Math.min(maxIndex, whole);
+    const worldIndex = r.controlled ? whole - 1 : frameIndex;
+    const partial = r.controlled ? Math.min(1, r.tickFloat - frameIndex) : frameIndex >= maxIndex ? 1 : r.tickFloat - frameIndex;
 
     // Apply block deltas forward sequentially up to frameIndex
-    while (r.appliedIndex < frameIndex) {
+    while (r.appliedIndex < worldIndex) {
       r.appliedIndex++;
-      for (const delta of frames[r.appliedIndex].blockDeltas) {
-        if (delta.current) r.world.setBlock(delta.pos.x, delta.pos.y, delta.pos.z, delta.current);
-        else r.world.removeBlock(delta.pos.x, delta.pos.y, delta.pos.z);
-      }
+      if (frames[r.appliedIndex].arenaReset) r.projectiles.clear();
+      applyDeltas(r.world, frames[r.appliedIndex].blockDeltas);
     }
 
     const frame = frames[frameIndex];
     applyEntityPose(r.player, frame.player);
+    if (r.controlled) {
+      const previous = frames[frameIndex - 1];
+      if (previous && !frame.arenaReset) {
+        r.player.prevYaw = frame.player.yaw - wrapAngleTo180(frame.player.yaw - previous.player.yaw);
+        r.player.prevPitch = previous.player.pitch;
+      }
+      this.targetBoxes.group.visible = true;
+      this.targetBoxes.sync(frames[Math.max(0, worldIndex)].targetBoxes ?? []);
+    }
     r.sim.renderPartialTicks = partial;
 
     // Update entities by id
@@ -395,7 +432,7 @@ export class Mc189Renderer {
     for (const pp of frame.projectiles) {
       seenShotIds.add(pp.id);
       let shot = r.projectiles.get(pp.id);
-      if (!shot) {
+      if (!shot || shot.type !== pp.type) {
         shot = new ProjectileState(pp.id, pp.type, r.player, pp.x, pp.y, pp.z);
         r.projectiles.set(pp.id, shot);
       }
@@ -427,7 +464,7 @@ export class Mc189Renderer {
     }
     this.renderer.render(this.scene, this.camera);
 
-    if (forceEmit || frame.tick !== r.lastEmittedTick || r.playing !== r.lastEmittedPlaying) {
+    if (!r.controlled && (forceEmit || frame.tick !== r.lastEmittedTick || r.playing !== r.lastEmittedPlaying)) {
       r.lastEmittedTick = frame.tick;
       r.lastEmittedPlaying = r.playing;
       const recentEvents = formatReplayTickerEvents(frames, frame.tick, 6);

@@ -1,4 +1,5 @@
 import { playlistConfig } from '../../core/playlists/runtime';
+import { ReplaySave } from '../../ui/ReplaySave';
 import { useEffect, useRef, useState } from 'react';
 import { formatInputCode } from '../../core/input/inputManager';
 import { BOW, TICK_MS } from '../../core/physics/mc189';
@@ -984,6 +985,7 @@ export function ProjectileAimView({ module }: ModuleViewProps) {
       {/* Result Screen */}
       {phase === 'finished' && summary && (
         <div className="space-y-3 border border-neutral-300 bg-neutral-50 p-3">
+          <ReplaySave moduleId="projectile-aim" recorder={engine.recorder} />
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-sm font-semibold">
               Auswertung · {MODES.find((m) => m.value === summary.mode)?.label} ·{' '}

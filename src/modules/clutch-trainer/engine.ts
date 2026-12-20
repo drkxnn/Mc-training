@@ -146,6 +146,7 @@ export class ClutchRun extends RoundRun {
     if (!saved && p.posY >= 0 && tick < SIGNAL + 80) return;
     this.reactions.add(this.reactionMs);
     if (saved) this.blocksPerSave.add(this.placed);
+    if (saved) this.recorder.annotate({ clutchBlocks: this.placed });
     this.record(saved, saved ? 'Gerettet' : p.posY < 0 ? 'Ins Void gefallen' : 'Keine stabile Extension', {
       direction: this.side === 1 ? 'links' : 'rechts', blocks: this.placed,
       ...(this.reactionMs !== undefined && { reactionMs: this.reactionMs }),

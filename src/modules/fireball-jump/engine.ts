@@ -94,6 +94,8 @@ export class JumpRun extends RoundRun {
       this.jumpTick = tick;
       this.origin = { x: p.prevPosX, z: p.prevPosZ };
     }
+    if (this.deltaMs !== undefined && (tick === this.jumpTick || tick === this.impactTick))
+      this.recorder.annotate({ jumpToImpactMs: this.deltaMs });
     if (this.origin) this.distance = Math.hypot(p.posX - this.origin.x, p.posZ - this.origin.z);
     this.peak = Math.max(this.peak, p.posY - 1);
     this.airborne ||= !p.onGround;

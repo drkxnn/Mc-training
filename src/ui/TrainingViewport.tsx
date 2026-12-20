@@ -1,5 +1,6 @@
 import { useEffect, useReducer, useRef, type ReactNode } from 'react';
 import { formatInputCode } from '../core/input/inputManager';
+import { ReplaySave } from './ReplaySave';
 import type { TrainingController, TrainingRun } from '../core/render/trainingController';
 
 export function useTraining<R extends TrainingRun>(controller: TrainingController<R>) {
@@ -70,6 +71,7 @@ export function TrainingViewport<R extends TrainingRun>({ controller, canvas, ch
       </div>
     </div>
     {error && <p role="alert">{error}</p>}
+    {phase === 'finished' && <ReplaySave moduleId={controller.resultModuleId} recorder={run.recorder} />}
     <div className="flex flex-wrap items-center gap-3">
       {phase !== 'running' && !replay?.active && <button className="border px-3 py-1" onClick={controller.start}>
         {phase === 'paused' ? 'Weiter' : phase === 'finished' ? 'Erneut starten' : 'Starten'}

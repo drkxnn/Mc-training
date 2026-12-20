@@ -3,13 +3,15 @@ import { currentStep, reachedGoal } from '../playlists/runtime';
 import { inputManager } from '../input/inputManager';
 import {
   createInputBridge, replayShortcutCode, type GhostFrame, type Mc189Simulation,
-  type ReplayClip, type TickInput,
+  type ReplayClip, type TickInput, type TickRecorder,
 } from '../physics/mc189';
 import { useAppStore } from '../storage/appStore';
+import { record3dSession } from '../storage/replayDraft';
 import type { NormalizedInputEvent, SessionResult } from '../types';
 import { Mc189Renderer, type Mc189RendererOptions, type RenderTargetBox, type ReplayPlaybackState } from './mc189Renderer';
 
 export interface TrainingRun {
+  readonly recorder: TickRecorder;
   readonly progress: { elapsedMs: number; hits: number };
   sim: Mc189Simulation;
   done: boolean;
@@ -33,6 +35,7 @@ export class TrainingController<R extends TrainingRun> {
   phase: 'idle' | 'running' | 'paused' | 'finished' = 'idle';
   error = '';
   saved = false;
+  resultModuleId = '';
   replay: ReplayPlaybackState | null = null;
   run: R;
   private renderer?: Mc189Renderer;
@@ -213,11 +216,12 @@ export class TrainingController<R extends TrainingRun> {
     inputManager.setTrainingActive(false);
     this.renderer?.pointerLock.release();
     const result = this.run.result(this.startedAt);
+    this.resultModuleId = result.moduleId;
     const valid = (this.run.hasValidAttempt ?? (result.metrics.totalAttempts > 0)) && result.durationMs > 0;
     this.saved = false;
     if (valid || (currentStep() && result.durationMs > 0)) {
       try {
-        useAppStore.getState().addSession(result);
+        record3dSession(result, this.run.recorder);
         this.saved = true;
       } catch {
         this.error = 'Ergebnis konnte nicht dauerhaft gespeichert werden. Browserspeicher prüfen.';

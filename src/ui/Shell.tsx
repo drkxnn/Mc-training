@@ -11,6 +11,7 @@ export interface ShellProps {
 const MAIN_PAGES: readonly { id: AppPageId; label: string }[] = [
   { id: 'dashboard', label: 'Dashboard' },
   { id: 'playlists', label: 'Warmup-Playlists' },
+  { id: 'replays', label: 'Gespeicherte Replays' },
   { id: 'diagnostics', label: 'Diagnostics (Live-Test)' },
   { id: 'settings', label: 'Einstellungen' },
 ];

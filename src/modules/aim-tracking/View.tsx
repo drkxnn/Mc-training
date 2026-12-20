@@ -1,4 +1,5 @@
 import { playlistConfig } from '../../core/playlists/runtime';
+import { ReplaySave } from '../../ui/ReplaySave';
 import { useEffect, useRef, useState } from 'react';
 import { formatInputCode } from '../../core/input/inputManager';
 import { computeModuleStats, useAppStore } from '../../core/storage/appStore';
@@ -430,6 +431,7 @@ export function AimTrackingView({ module }: ModuleViewProps) {
       {/* Results */}
       {phase === 'finished' && summary && (
         <div className="space-y-2 border border-neutral-300 bg-neutral-50 p-3">
+          <ReplaySave moduleId="aim-tracking" recorder={engine.recorder} />
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-sm font-semibold">
               Auswertung · {PROFILES.find((p) => p.value === summary.strafeProfile)?.label} ·{' '}
