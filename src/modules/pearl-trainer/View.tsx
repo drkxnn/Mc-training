@@ -67,6 +67,10 @@ function formatSec(msValue: number): string {
   return `${(Math.max(0, msValue) / 1000).toFixed(1)}s`;
 }
 
+function signedBlocks(value: number) {
+  return `${value > 0 ? '+' : ''}${value} B`;
+}
+
 function pct(value: number | null | undefined): string {
   return value == null ? '–' : `${value.toFixed(1)} %`;
 }
@@ -247,6 +251,9 @@ export function PearlTrainerView({ module }: ModuleViewProps) {
   const engine = engineRef.current;
   const { phase, summary } = snapshot;
   const isActive = phase === 'running' || phase === 'paused';
+  const elevationLabel = snapshot.config.mode === 'void-clutch'
+    ? `ΔY Brücke − Insel ${signedBlocks(snapshot.config.voidClutch.bridgeHeightOffset)}`
+    : `ΔY Ziel − Start ${signedBlocks(snapshot.targetElevationDelta)}`;
 
   const moduleSessions = sessions.filter((s) => s.moduleId === module.id);
   const filteredSessions = moduleSessions
@@ -401,13 +408,29 @@ export function PearlTrainerView({ module }: ModuleViewProps) {
                     </ToggleButton>
                   ))}
                 </div>
+                <label className="block">
+                  Brückenhöhe relativ zur Insel (ΔY){' '}
+                  <span className="font-mono">{signedBlocks(config.voidClutch.bridgeHeightOffset)}</span>
+                  <input
+                    type="range"
+                    min={-10}
+                    max={15}
+                    step={1}
+                    value={config.voidClutch.bridgeHeightOffset}
+                    onChange={(e) => updateVoidClutch({ bridgeHeightOffset: Number(e.target.value) })}
+                    className="w-full"
+                  />
+                  <span className="flex justify-between text-[11px] text-neutral-500">
+                    <span>−10 B (tiefer)</span><span>0 B (gleich hoch)</span><span>+15 B (höher)</span>
+                  </span>
+                </label>
                 <label className="flex items-center gap-2 font-medium">
                   <input
                     type="checkbox"
                     checked={config.voidClutch.blockClutchEnabled}
                     onChange={(e) => updateVoidClutch({ blockClutchEnabled: e.target.checked })}
                   />
-                  Upgrade: Pearl + Block-Clutch (Seitenwand treffen → auf Blöcke wechseln &amp; abfangen)
+                  Rettung auf selbst gesetzten Blöcken nach Wandtreffer als Block-Clutch werten
                 </label>
                 <label className="flex items-center gap-2">
                   <input
@@ -453,7 +476,7 @@ export function PearlTrainerView({ module }: ModuleViewProps) {
                   </div>
                 ) : (
                   <label className="block">
-                    Fall-Starttiefe unter Kante:{' '}
+                    Fall-Starttiefe unter der Brückenoberkante{' '}
                     <span className="font-mono">{config.voidClutch.freefallDropOffset} B</span>
                     <input
                       type="range"
@@ -505,7 +528,8 @@ export function PearlTrainerView({ module }: ModuleViewProps) {
 
                 <div className="grid grid-cols-2 gap-2">
                   <label>
-                    Hindernishöhe: <span className="font-mono">{config.obstacleArc.wallHeight} B</span>
+                    {config.obstacleArc.obstacleType === 'wall' ? 'Wand' : 'Hindernisbrücke'} über Start{' '}
+                    <span className="font-mono">{config.obstacleArc.wallHeight} B</span>
                     <input
                       type="range"
                       min={4}
@@ -529,7 +553,7 @@ export function PearlTrainerView({ module }: ModuleViewProps) {
                     />
                   </label>
                   <label>
-                    Höhenversatz ΔY:{' '}
+                    Ziel relativ zum Start (ΔY){' '}
                     <span className="font-mono">
                       {config.obstacleArc.targetElevation >= 0
                         ? `+${config.obstacleArc.targetElevation}`
@@ -845,7 +869,7 @@ export function PearlTrainerView({ module }: ModuleViewProps) {
 
                 {snapshot.switchRequiredPending && !snapshot.clutchWindowActive && (
                   <div className="border border-red-400 bg-red-950/75 px-1.5 py-0.5 text-[11px] text-red-200">
-                    Erst auf Pearl-Slot [{slotKeyLabel(snapshot.config.hotbar.pearlSlot)}] wechseln!
+                    Zum Werfen auf Pearl-Slot [{slotKeyLabel(snapshot.config.hotbar.pearlSlot)}] wechseln
                   </div>
                 )}
               </div>
@@ -854,11 +878,7 @@ export function PearlTrainerView({ module }: ModuleViewProps) {
               <div className="space-y-0.5 bg-black/75 px-2.5 py-1.5 text-right font-mono text-xs">
                 <div>Plattform: {snapshot.platformSizeLabel}</div>
                 <div>
-                  Distanz: {snapshot.targetDistanceBlocks.toFixed(1)} B · ΔY:{' '}
-                  {snapshot.targetElevationDelta >= 0
-                    ? `+${snapshot.targetElevationDelta}`
-                    : snapshot.targetElevationDelta}{' '}
-                  B
+                  Distanz {snapshot.targetDistanceBlocks.toFixed(1)} B · {elevationLabel}
                 </div>
                 <div className="text-[10px] text-neutral-300">
                   {resetKeyLabel} = Reset · Esc = Pause
@@ -872,7 +892,7 @@ export function PearlTrainerView({ module }: ModuleViewProps) {
               <div className="pointer-events-none absolute inset-x-0 bottom-14 flex justify-center px-2">
                 <div className="max-w-xl border border-white/25 bg-black/80 px-3 py-1.5 text-center font-mono text-xs text-white">
                   <div className={`font-bold ${outcomeToneClass(snapshot.lastDiagnosis.outcome)}`}>
-                    {snapshot.lastDiagnosis.headline}
+                    Letzter Versuch · {snapshot.lastDiagnosis.headline}
                   </div>
                   <div className="text-[11px] text-neutral-300">
                     {snapshot.lastDiagnosis.telemetryLine}
@@ -928,7 +948,7 @@ export function PearlTrainerView({ module }: ModuleViewProps) {
             <p className="bg-white/90 px-2 text-xs text-neutral-700">
               {MODES.find((m) => m.value === config.mode)?.label} · Plattform{' '}
               {snapshot.platformSizeLabel} · Distanz {snapshot.targetDistanceBlocks.toFixed(1)} B ·
-              ΔY {snapshot.targetElevationDelta >= 0 ? `+${snapshot.targetElevationDelta}` : snapshot.targetElevationDelta} B
+              {elevationLabel}
             </p>
             {snapshot.pointerLockError && (
               <p className="max-w-md bg-white px-2 text-center text-xs text-red-700">

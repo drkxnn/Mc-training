@@ -1,7 +1,7 @@
-import { AxisAlignedBB, distanceSquared, type BlockFace, type Vec3 } from './aabb';
+import { AxisAlignedBB, distanceSquared, FACE_NORMAL, type BlockFace, type Vec3 } from './aabb';
 import { applyDamage, knockBack } from './combat';
 import {
-  ARROW, BOW, ENDER_PEARL, EXPLOSION, FIREBALL, SNOWBALL, THROWABLE, W_TAP,
+  ARROW, BOW, ENDER_PEARL, EXPLOSION, FIREBALL, HITBOX, SNOWBALL, THROWABLE, W_TAP,
 } from './constants';
 import type { LivingEntityState } from './entities';
 import { atan2, cos, heading, sin } from './math';
@@ -29,7 +29,8 @@ export interface EnderPearlTrajectoryImpact {
   pos: Vec3;
   blockPos: Vec3;
   face: BlockFace;
-  teleportPos: Vec3;
+  /** Null if the impact is in a gap with no room for the player. */
+  teleportPos: Vec3 | null;
   ticks: number;
 }
 
@@ -124,12 +125,16 @@ function integrate(p: ProjectileState, water: boolean) {
 function sweep(world: VoxelWorld, p: ProjectileState, candidates: Target[]) {
   const start = position(p);
   const end = { x: start.x + p.motionX, y: start.y + p.motionY, z: start.z + p.motionZ };
-  const block = traceSegment(world, start, end, p.type === 'arrow');
+  // Training pearls require physical support, even for selectable non-solid cells.
+  const block = traceSegment(world, start, end, p.type === 'arrow' || p.type === 'ender_pearl');
   const search = p.boundingBox.stretch(p.motionX, p.motionY, p.motionZ).expand(p.physics.entitySearchBoxExpand);
   let nearest: { target: Target; hitVec: Vec3 } | undefined;
   let best = 0;
   for (const target of candidates) {
-    if (target === p || (target === p.owner && p.ticksInAir < p.physics.selfHitGraceTicks)) continue;
+    // EnderPearlEntity ignores its owner even after the throwable grace period.
+    // Exclude it before nearest-hit selection so it cannot hide a real wall.
+    if (target === p || (target === p.owner &&
+      (p.type === 'ender_pearl' || p.ticksInAir < p.physics.selfHitGraceTicks))) continue;
     if ('alive' in target && !target.alive) continue;
     const box = target.boundingBox;
     if (!search.intersectsWith(box)) continue;
@@ -142,6 +147,51 @@ function sweep(world: VoxelWorld, p: ProjectileState, candidates: Target[]) {
     }
   }
   return nearest ?? block;
+}
+
+/** Keep the 1.8.9 pre-move position wherever the player fits on the impact side. */
+function pearlDestination(world: VoxelWorld, start: Vec3, hit?: BlockHit): Vec3 | null {
+  const half = HITBOX.playerHalfWidth;
+  const height = HITBOX.playerHeight;
+  // Even just above a lip the feet must stay outside a struck side wall.
+  const normal = hit && FACE_NORMAL[hit.face];
+  const initial = { ...start };
+  if (hit && normal) {
+    const axis = normal.x ? 'x' : normal.z ? 'z' : 'y';
+    const plane = hit.hitVec[axis];
+    initial[axis] = normal[axis] < 0
+      ? Math.min(start[axis], plane - (axis === 'y' ? height : half))
+      : Math.max(start[axis], plane + (axis === 'y' ? 0 : half));
+  }
+  // At corners a neighbouring voxel may still overlap. Try its nearest free
+  // faces, at most once per axis, and recheck the complete box at each step.
+  let best: Vec3 | null = null;
+  let bestDistance = Infinity;
+  function resolve(p: Vec3, used: string) {
+    const distance = distanceSquared(start, p);
+    if (distance >= bestDistance) return;
+    const [box] = world.getCollidingBoundingBoxes(AxisAlignedBB.fromEntityPos(p.x, p.y, p.z));
+    if (!box) {
+      best = p;
+      bestDistance = distance;
+      return;
+    }
+    const tryAxis = (axis: keyof Vec3, min: number, max: number) => {
+      if (used.includes(axis)) return;
+      // Never cross through a neighbour or back across the struck plane.
+      if (start[axis] <= max && normal?.[axis] !== 1) {
+        resolve({ ...p, [axis]: min - (axis === 'y' ? height : half) }, used + axis);
+      }
+      if (start[axis] >= min && normal?.[axis] !== -1) {
+        resolve({ ...p, [axis]: max + (axis === 'y' ? 0 : half) }, used + axis);
+      }
+    };
+    tryAxis('x', box.minX, box.maxX);
+    tryAxis('z', box.minZ, box.maxZ);
+    tryAxis('y', box.minY, box.maxY);
+  }
+  resolve(initial, '');
+  return best;
 }
 
 function stick(world: VoxelWorld, p: ProjectileState, { hitVec, blockPos: pos }: BlockHit) {
@@ -248,7 +298,7 @@ export function predictEnderPearlTrajectory(
           pos: { ...hit.hitVec },
           blockPos: { ...hit.blockPos },
           face: hit.face,
-          teleportPos: start,
+          teleportPos: pearlDestination(sim.world, start, hit),
           ticks: tick,
         },
       };
@@ -352,11 +402,13 @@ export class ProjectileSystem {
     this.emit({ type: 'fireballDeflected', projectile: p, previousOwnerId, ownerId: attacker.id }, time);
   }
 
-  private teleport(p: ProjectileState) {
+  private teleport(p: ProjectileState, hit?: BlockHit) {
     const owner = p.owner;
-    owner.prevPosX = owner.posX = p.posX;
-    owner.prevPosY = owner.posY = p.posY;
-    owner.prevPosZ = owner.posZ = p.posZ;
+    const destination = pearlDestination(this.sim.world, position(p), hit);
+    if (!destination) return;
+    owner.prevPosX = owner.posX = destination.x;
+    owner.prevPosY = owner.posY = destination.y;
+    owner.prevPosZ = owner.posZ = destination.z;
     owner.prevYaw = owner.yaw;
     owner.prevPitch = owner.pitch;
     owner.fallDistance = ENDER_PEARL.fallDistanceReset;
@@ -367,7 +419,7 @@ export class ProjectileSystem {
         applyDamage(owner, ENDER_PEARL.selfTeleportDamage, this.sim.profile, true);
       }
     }
-    this.emit({ type: 'enderPearlTeleport', projectile: p, target: owner, position: position(p) });
+    this.emit({ type: 'enderPearlTeleport', projectile: p, target: owner, position: destination });
   }
 
   private explode(p: ProjectileState) {
@@ -438,7 +490,6 @@ export class ProjectileSystem {
   private collide(p: ProjectileState, hit: NonNullable<ReturnType<typeof sweep>>) {
     if ('target' in hit) {
       const { target, hitVec } = hit;
-      if (p.type === 'ender_pearl' && target === p.owner) return true;
       if (p.type === 'arrow' && !(target instanceof ProjectileState)
         && (target.invulnerable || (target === this.sim.player && this.sim.creative))) return true;
       this.emit({ type: 'projectileHitEntity', projectile: p, target, hitVec });
@@ -459,7 +510,7 @@ export class ProjectileSystem {
         return true;
       }
     }
-    if (p.type === 'ender_pearl') this.teleport(p);
+    if (p.type === 'ender_pearl') this.teleport(p, 'target' in hit ? undefined : hit);
     if (p.type === 'fireball') this.explode(p);
     return false;
   }

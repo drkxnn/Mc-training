@@ -1,16 +1,25 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { InstancedMesh } from 'three';
 import {
   predictEnderPearlTrajectory,
+  rayTraceBlocks,
   TICK_MS,
+  type PhysicsEvent,
   type TickInput,
 } from '../../../core/physics/mc189';
+import { ProjectileMeshes } from '../../../core/render/projectileMeshes';
+import { VoxelMeshes } from '../../../core/render/voxelMeshes';
 import {
   buildObstacleArcScenario,
   buildProgressiveScenario,
+  buildVoidClutchScenario,
+  BRIDGE_BLOCK,
+  CLUTCH_PLACED_BLOCK,
   findReachablePearlSolution,
+  TARGET_BLOCK,
 } from '../arena';
-import { DEFAULT_PEARL_TRAINER_CONFIG, DEFAULT_PROGRESSIVE_LEVELS } from '../configStore';
+import { DEFAULT_PEARL_TRAINER_CONFIG, DEFAULT_PROGRESSIVE_LEVELS, sanitizePearlTrainerConfig } from '../configStore';
 import { PearlTrainerRun } from '../engine';
 import type { PearlTrainerConfig } from '../types';
 
@@ -28,6 +37,200 @@ function makeConfig(overrides: Partial<PearlTrainerConfig> = {}): PearlTrainerCo
 function advanceTicks(run: PearlTrainerRun, count: number) {
   for (let i = 0; i < count; i++) run.advance(TICK_MS);
 }
+
+test('block slot places on a wall in every mode, even with clutch scoring off, and resets both meshes and world', () => {
+  for (const mode of ['progressive-platforms', 'void-clutch', 'obstacle-arc'] as const) {
+    const config = makeConfig({
+      mode,
+      hotbar: { swordSlot: 4, pearlSlot: 7, blocksSlot: 9 },
+      voidClutch: { ...DEFAULT_PEARL_TRAINER_CONFIG.voidClutch, blockClutchEnabled: false },
+    });
+    const run = new PearlTrainerRun(config, () => ({ useClicks: [12], useHeld: true }));
+    const { world, player } = run.sim;
+    player.yaw = player.prevYaw = player.pitch = player.prevPitch = 0;
+    const y = Math.floor(player.posY + player.eyeHeight);
+    const z = Math.floor(player.posZ) + 3;
+    world.setBlock(0, y, z);
+    const blocks = new VoxelMeshes();
+    blocks.syncWorld(world);
+    const batch = blocks.group.children.find(obj => obj instanceof InstancedMesh);
+    assert.ok(batch);
+    const count = batch.count;
+    run.selectSlot(7);
+    run.cycleRoleSlot(1);
+    assert.equal(run.activeSlot, 9);
+    assert.equal(rayTraceBlocks(world, player)?.face, 'NORTH');
+    advanceTicks(run, 1);
+    assert.equal(world.getBlock(0, y, z - 1), CLUTCH_PLACED_BLOCK, mode);
+    assert.equal(batch.count, count + 1);
+    assert.equal(run.sim.rightClickDelayTimer, 4);
+    assert.equal(run.blocksPlacedInAttempt, 1);
+    assert.equal(run.sim.projectiles.length, 0);
+    run.manualReset();
+    assert.equal(world.getBlock(0, y, z - 1), undefined);
+    assert.equal(batch.count, count);
+    assert.equal(run.blocksPlacedInAttempt, 0);
+    blocks.dispose();
+    run.dispose();
+  }
+});
+
+test('void during free flight is a miss with no impact marker, hit or teleport', () => {
+  const run = new PearlTrainerRun(makeConfig({
+    mode: 'void-clutch',
+    voidClutch: { ...DEFAULT_PEARL_TRAINER_CONFIG.voidClutch, entryMode: 'freefall' },
+  }), () => ({ useClicks: 1 }), { random: () => 0.2 });
+  const events: PhysicsEvent[] = [];
+  run.sim.subscribe(e => events.push(e));
+  run.sim.player.pitch = -65;
+  run.sim.player.yaw = -90;
+  const old = run.sim;
+  for (let i = 0; i < 40 && !run.totalAttempts; i++) run.advance(TICK_MS);
+  assert.equal(run.misses, 1);
+  assert.ok(run.postThrowTrail && run.postThrowTrail.points.at(-1)!.y > 5);
+  assert.equal(run.getRenderTrajectories()[0].impactPos, null);
+  assert.equal(run.lastDiagnosis?.impactFace, null);
+  assert.ok(!events.some(e => e.type === 'projectileHitBlock' ||
+    e.type === 'projectileHitEntity' || e.type === 'enderPearlTeleport'));
+  assert.equal(old.projectiles.length, 0);
+  advanceTicks(run, 5);
+  assert.notEqual(run.sim, old);
+  assert.equal(run.postThrowTrail, null);
+  run.dispose();
+});
+
+test('manual reset during a throw retires the projectile and its trail, auto-retry removes placed blocks', () => {
+  let input: TickInput = { useClicks: 1 };
+  const run = new PearlTrainerRun(makeConfig(), () => input);
+  const old = run.sim;
+  const models = new ProjectileMeshes();
+  old.player.pitch = -40;
+  advanceTicks(run, 3);
+  models.sync(old.projectiles, 0.5, true);
+  assert.equal(models.group.children.length, 2);
+  run.manualReset();
+  assert.equal(old.projectiles.length, 0);
+  models.sync(run.sim.projectiles, 0, true);
+  assert.equal(models.group.children.length, 0);
+  models.dispose();
+  run.selectSlot(run.config.hotbar.blocksSlot);
+  run.sim.player.pitch = 55;
+  advanceTicks(run, 1);
+  assert.equal(run.sim.world.getBlock(0, 1, 1), CLUTCH_PLACED_BLOCK);
+  run.selectSlot(run.config.hotbar.pearlSlot);
+  run.sim.player.pitch = 90;
+  advanceTicks(run, 2);
+  assert.equal(run.misses, 1);
+  assert.equal(run.postThrowTrail?.impactPos?.y, 1);
+  input = {};
+  advanceTicks(run, 6);
+  assert.equal(run.sim.world.getBlock(0, 1, 1), undefined);
+  assert.deepEqual(run.getRenderTrajectories(), []);
+  run.dispose();
+});
+
+test('bridge offset survives JSON, defaults for older settings and controls both entry modes', () => {
+  const configAt = (value?: number) =>
+    sanitizePearlTrainerConfig(JSON.parse(JSON.stringify({ voidClutch: { bridgeHeightOffset: value } }))).voidClutch;
+  assert.equal(configAt().bridgeHeightOffset, 0);
+  assert.equal(configAt(-20).bridgeHeightOffset, -10);
+  assert.equal(configAt(16).bridgeHeightOffset, 15);
+  assert.equal(configAt(5.8).bridgeHeightOffset, 6);
+  for (const offset of [-10, -5, 0, 6, 15]) {
+    for (const targetStructure of ['island', 'bridge'] as const) {
+      for (const entryMode of ['knockback-bridge', 'freefall'] as const) {
+        const cfg = { ...configAt(offset), entryMode, targetStructure };
+        const s = buildVoidClutchScenario(cfg, () => 0.3);
+        const island = s.endIsland ?? s.target;
+        const bridgeY = island.topY + offset;
+        assert.equal(s.world.getBlock(0, bridgeY, 1), BRIDGE_BLOCK);
+        assert.equal(s.world.getBlock(0, island.topY, island.minZ), TARGET_BLOCK);
+        assert.equal(s.spawnPos.y, bridgeY + 1 - (entryMode === 'freefall' ? cfg.freefallDropOffset : 0));
+        assert.equal(s.voidResetY, Math.min(bridgeY, island.topY) - 14);
+        assert.equal(!!s.knockbackImpulse, entryMode === 'knockback-bridge');
+      }
+    }
+  }
+});
+
+test('offset bridge: high arc scores only after impact and stable contact with the actual island top', () => {
+  for (const bridgeHeightOffset of [-5, 6]) {
+    const run = new PearlTrainerRun(makeConfig({
+      mode: 'void-clutch',
+      voidClutch: { ...DEFAULT_PEARL_TRAINER_CONFIG.voidClutch, bridgeHeightOffset, startFacingAway: false },
+    }), () => ({ useClicks: 1 }));
+    run.sim.player.pitch = -86;
+    const predicted = predictEnderPearlTrajectory(run.sim).impact;
+    assert.ok(predicted);
+    advanceTicks(run, predicted.ticks - 1);
+    assert.equal(run.pearlInFlight, true);
+    assert.equal(run.totalAttempts, 0);
+    advanceTicks(run, 1);
+    assert.equal(run.sim.player.onGround, false);
+    assert.equal(run.totalAttempts, 0);
+    assert.deepEqual(run.getRenderTrajectories()[0].impactPos, predicted.pos);
+    for (let i = 0; i < 15 && !run.totalAttempts; i++) run.advance(TICK_MS);
+    assert.equal(run.sim.player.posY, run.scenario.target.topY + 1);
+    assert.equal(run.cleanLandings, 1);
+    assert.equal(run.lastDiagnosis?.flightTimeSec, predicted.ticks / 20);
+    run.dispose();
+  }
+});
+
+test('grazing wall teleport stays outside and only a block underfoot saves the fall', () => {
+  for (const clutch of [false, true]) {
+    let input: TickInput = { useClicks: 1 };
+    const run = new PearlTrainerRun(makeConfig({
+      mode: 'void-clutch',
+      voidClutch: { ...DEFAULT_PEARL_TRAINER_CONFIG.voidClutch, entryMode: 'freefall' },
+    }), () => input, { random: () => 0.5 });
+    const { player, world } = run.sim;
+    player.yaw = -90;
+    player.pitch = 29;
+    // Tick four starts less than 0.004 blocks outside the island's west face.
+    advanceTicks(run, 4);
+    assert.ok(run.clutchWindowActive);
+    assert.equal(player.boundingBox.maxX, -2);
+    assert.deepEqual(world.getCollidingBoundingBoxes(player.boundingBox), []);
+    run.selectSlot(run.config.hotbar.blocksSlot);
+    player.pitch = clutch ? 85 : 0;
+    advanceTicks(run, 1);
+    assert.equal(world.getBlock(-3, -1, 3), clutch ? CLUTCH_PLACED_BLOCK : undefined);
+    input = {};
+    for (let i = 0; i < 30 && !run.totalAttempts; i++) run.advance(TICK_MS);
+    assert.equal(run.lastDiagnosis?.outcome, clutch ? 'CLUTCH_SUCCESS' : 'SIDE_WALL_HIT');
+    assert.equal(run.cleanLandings, 0);
+    run.dispose();
+  }
+});
+
+test('placing during flight respects held-use delay and level change clears the old world', () => {
+  let input: TickInput = { useClicks: 1 };
+  const run = new PearlTrainerRun(makeConfig(), () => input);
+  const { player, world } = run.sim;
+  const sol = findReachablePearlSolution(world, run.scenario.spawnPos, run.scenario.target);
+  assert.ok(sol);
+  player.yaw = sol.yaw;
+  player.pitch = sol.pitch;
+  advanceTicks(run, 1);
+  assert.ok(run.pearlInFlight);
+  run.selectSlot(run.config.hotbar.blocksSlot);
+  player.pitch = 55;
+  input = { useHeld: true };
+  advanceTicks(run, 3);
+  assert.equal(run.blocksPlacedInAttempt, 0);
+  advanceTicks(run, 1);
+  assert.equal(world.getBlock(0, 1, 1), CLUTCH_PLACED_BLOCK);
+  input = {};
+  advanceTicks(run, 100);
+  assert.equal(run.level, 2);
+  assert.notEqual(run.sim.world, world);
+  assert.equal(world.getBlock(0, 1, 1), undefined);
+  assert.equal(run.sim.world.getBlock(0, 1, 1), undefined);
+  assert.equal(run.blocksPlacedInAttempt, 0);
+  assert.deepEqual(run.getRenderTrajectories(), []);
+  run.dispose();
+});
 
 test('all default progressive levels and obstacle-arc presets are physically reachable via predictEnderPearlTrajectory', () => {
   for (const spec of DEFAULT_PROGRESSIVE_LEVELS) {

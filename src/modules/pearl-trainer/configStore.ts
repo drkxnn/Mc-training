@@ -60,6 +60,7 @@ export const DEFAULT_PEARL_TRAINER_CONFIG: PearlTrainerConfig = {
   voidClutch: {
     entryMode: 'knockback-bridge',
     targetStructure: 'island',
+    bridgeHeightOffset: 0,
     blockClutchEnabled: true,
     knockbackHorizontal: 0.68,
     knockbackVertical: 0.36,
@@ -143,6 +144,7 @@ function sanitizeVoidClutch(raw: unknown): VoidClutchConfig {
       VALID_STRUCTURES.has(raw.targetStructure as VoidClutchStructure)
         ? (raw.targetStructure as VoidClutchStructure)
         : d.targetStructure,
+    bridgeHeightOffset: num(raw.bridgeHeightOffset, d.bridgeHeightOffset, -10, 15, true),
     blockClutchEnabled:
       typeof raw.blockClutchEnabled === 'boolean' ? raw.blockClutchEnabled : d.blockClutchEnabled,
     knockbackHorizontal: num(raw.knockbackHorizontal, d.knockbackHorizontal, 0.4, 1.1),

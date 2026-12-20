@@ -30,10 +30,11 @@ import {
   buildScenarioForConfig,
   CLUTCH_PLACED_BLOCK,
   diagnosePearlThrow,
-  isBlockInTarget,
   isPlayerOnTargetTop,
   OBSTACLE_BLOCK,
+  targetAt,
   type PearlScenario,
+  type PlatformBounds,
 } from './arena';
 import { usePearlTrainerConfigStore } from './configStore';
 import type {
@@ -93,7 +94,7 @@ interface ActiveThrowState {
     pos: Vec3;
     blockPos: Vec3;
     face: BlockFace;
-    hitTarget: boolean;
+    target: PlatformBounds | null;
     hitTopOfTarget: boolean;
     hitObstacle: boolean;
   } | null;
@@ -152,7 +153,9 @@ export class PearlTrainerRun {
   private activeThrow: ActiveThrowState | null = null;
   private stableGroundTicks = 0;
   private clutchWindowActiveFlag = false;
-  private blocksPlacedInAttemptCount = 0;
+  private readonly placedBlocks: Vec3[] = [];
+  private clutchStartIndex = 0;
+  private groundOutcome: PearlThrowOutcome | null = null;
   private pendingResetAtMs: number | null = null;
   private pendingAdvanceScenario = false;
   private obstacleRoundSeed = 0;
@@ -194,7 +197,7 @@ export class PearlTrainerRun {
     this.arcPreviewUsedInRun = this.arcPreviewEnabled;
     this.activeSlot = this.initialSlotForMode();
 
-    this.loadScenario(false);
+    this.loadScenario();
   }
 
   get maxLevels(): number {
@@ -231,7 +234,7 @@ export class PearlTrainerRun {
   }
 
   get blocksPlacedInAttempt(): number {
-    return this.blocksPlacedInAttemptCount;
+    return this.placedBlocks.length;
   }
 
   get pearlInFlight(): boolean {
@@ -299,9 +302,8 @@ export class PearlTrainerRun {
   manualReset() {
     if (this.done) return;
     this.readRawInput(); // Flush queued clicks from previous attempt
-    this.postThrowTrail = null;
-    this.statusBanner = 'Manueller Reset';
-    this.resetSameScenario();
+    if (this.pendingAdvanceScenario) this.loadScenario();
+    else this.resetSameScenario();
   }
 
   advance(deltaMs: number) {
@@ -328,7 +330,7 @@ export class PearlTrainerRun {
       this.pendingResetAtMs = null;
       if (this.done) return;
       if (this.pendingAdvanceScenario) {
-        this.loadScenario(false);
+        this.loadScenario();
       } else {
         this.resetSameScenario();
       }
@@ -367,19 +369,31 @@ export class PearlTrainerRun {
       });
     }
 
+    // The projectile mesh retires on the impact tick. Show the final swept
+    // segment up to the actual contact while the player is still falling.
+    const impact = this.activeThrow?.impact;
+    if (this.config.showPostThrowTrail && this.activeThrow && impact) {
+      list.push({
+        id: 'post-throw-trail',
+        points: this.activeThrow.points,
+        color: 0x295469,
+        impactPos: impact.pos,
+      });
+    }
+
     if (
-      this.arcPreviewEnabled &&
+      this.arcPreviewEnabled && this.activeRole === 'pearl' &&
       this.attemptState === 'aiming' &&
       !this.done
     ) {
       const predicted = predictEnderPearlTrajectory(this.sim, MAX_PEARL_FLIGHT_TICKS);
       let impactColor = 0xef4444; // miss / void
       if (predicted.impact) {
-        const hitTarget = isBlockInTarget(predicted.impact.blockPos, this.scenario.target);
+        const hitTarget = targetAt(this.scenario, predicted.impact.blockPos);
         if (
-          hitTarget &&
+          hitTarget && predicted.impact.teleportPos &&
           predicted.impact.face === 'UP' &&
-          predicted.impact.blockPos.y === this.scenario.target.topY
+          predicted.impact.blockPos.y === hitTarget.topY
         ) {
           impactColor = 0x10b981; // clean top landing
         } else if (hitTarget) {
@@ -407,28 +421,39 @@ export class PearlTrainerRun {
     return this.config.hotbar.pearlSlot;
   }
 
-  private loadScenario(keepTrail: boolean) {
+  private loadScenario() {
     this.scenario = buildScenarioForConfig(
       this.config,
       this.level,
       this.obstacleRoundSeed,
       this.random,
     );
-    if (!keepTrail) this.postThrowTrail = null;
     this.rebuildSimulationFromScenario();
   }
 
   private resetSameScenario() {
-    // Rebuild a clean VoxelWorld for void-clutch (removes placed clutch blocks) or re-seat player
     if (this.config.mode === 'void-clutch') {
-      this.scenario = buildScenarioForConfig(this.config, this.level, this.roundIndex, this.random);
-      this.postThrowTrail = null;
+      this.loadScenario();
+      return;
     }
     this.rebuildSimulationFromScenario();
   }
 
-  private rebuildSimulationFromScenario() {
+  private clearAttempt() {
     this.unsubscribeSim?.();
+    this.unsubscribeSim = undefined;
+    if (this.sim) {
+      for (const shot of [...this.sim.projectiles]) this.sim.removeProjectile(shot);
+      for (const { x, y, z } of this.placedBlocks) this.sim.world.removeBlock(x, y, z);
+    }
+    this.placedBlocks.length = 0;
+    this.activeThrow = null;
+    this.postThrowTrail = null;
+    this.statusBanner = null;
+  }
+
+  private rebuildSimulationFromScenario() {
+    this.clearAttempt();
 
     const s = this.scenario;
     const player = new LivingEntityState(s.spawnPos.x, s.spawnPos.y, s.spawnPos.z, s.spawnOnGround);
@@ -453,10 +478,10 @@ export class PearlTrainerRun {
     this.reactionStartMs = this.elapsedMs;
     this.knockbackApplied = s.knockbackImpulse === null;
     this.pearlThrownThisAttempt = false;
-    this.activeThrow = null;
     this.stableGroundTicks = 0;
+    this.groundOutcome = null;
     this.clutchWindowActiveFlag = false;
-    this.blocksPlacedInAttemptCount = 0;
+    this.clutchStartIndex = 0;
     this.pendingResetAtMs = null;
     this.pendingAdvanceScenario = false;
     this.activeSlot = this.initialSlotForMode();
@@ -480,6 +505,10 @@ export class PearlTrainerRun {
       attackHeld: false,
     };
 
+    if (role === 'blocks') {
+      return { ...base, useClicks: raw.useClicks, useHeld: raw.useHeld, heldItem: 'block' };
+    }
+
     if (this.attemptState === 'pending-reset') {
       return { ...base, useClicks: 0, useHeld: false, heldItem: 'sword' };
     }
@@ -493,18 +522,6 @@ export class PearlTrainerRun {
         useClicks: clicks,
         useHeld: false,
         heldItem: 'ender_pearl',
-      };
-    }
-
-    if (role === 'blocks') {
-      // Allow real 1.8.9 block placement via placement.ts during void-clutch (when enabled)
-      const canPlaceBlocks =
-        this.config.mode === 'void-clutch' && this.config.voidClutch.blockClutchEnabled;
-      return {
-        ...base,
-        useClicks: canPlaceBlocks ? raw.useClicks : 0,
-        useHeld: canPlaceBlocks ? raw.useHeld : false,
-        heldItem: canPlaceBlocks ? 'block' : 'sword',
       };
     }
 
@@ -539,7 +556,7 @@ export class PearlTrainerRun {
   private onPhysicsEvent = (event: PhysicsEvent) => {
     switch (event.type) {
       case 'projectileSpawned':
-        if (event.projectile.type === 'ender_pearl') {
+        if (event.projectile.type === 'ender_pearl' && event.projectile.owner === this.sim.player) {
           this.handlePearlSpawned(event.projectile, event.position);
         }
         break;
@@ -554,10 +571,8 @@ export class PearlTrainerRun {
         }
         break;
       case 'blockPlaced':
-        if (this.config.mode === 'void-clutch' && this.config.voidClutch.blockClutchEnabled) {
-          this.blocksPlacedInAttemptCount++;
-          this.onCue?.('tick', 0.45);
-        }
+        this.placedBlocks.push(event.blockPos);
+        this.onCue?.('tick', 0.45);
         break;
       case 'tick':
         this.handleTick(event.tick);
@@ -568,6 +583,7 @@ export class PearlTrainerRun {
   private handlePearlSpawned(pearl: ProjectileState, spawnPos: Vec3) {
     this.pearlThrownThisAttempt = true;
     this.attemptState = 'in-flight';
+    this.lastDiagnosis = null;
     this.statusBanner = null;
 
     const p = this.sim.player;
@@ -596,10 +612,11 @@ export class PearlTrainerRun {
     const t = this.activeThrow;
     if (!t) return;
     t.points.push({ ...hitVec });
+    t.flightTicks = t.pearl.ticksInAir;
 
     const block = this.sim.world.getBlock(blockPos.x, blockPos.y, blockPos.z);
-    const hitTarget = isBlockInTarget(blockPos, this.scenario.target);
-    const hitTopOfTarget = hitTarget && face === 'UP' && blockPos.y === this.scenario.target.topY;
+    const target = targetAt(this.scenario, blockPos);
+    const hitTopOfTarget = !!target && face === 'UP' && blockPos.y === target.topY;
     const hitObstacle =
       this.scenario.obstacle !== null &&
       (block === OBSTACLE_BLOCK ||
@@ -609,7 +626,7 @@ export class PearlTrainerRun {
       pos: { ...hitVec },
       blockPos: { ...blockPos },
       face,
-      hitTarget,
+      target,
       hitTopOfTarget,
       hitObstacle,
     };
@@ -620,7 +637,7 @@ export class PearlTrainerRun {
     if (!t || !t.impact) return;
 
     // If pearl hit obstacle or missed target platform completely (e.g. hit start platform)
-    if (t.impact.hitObstacle || !t.impact.hitTarget) {
+    if (t.impact.hitObstacle || !t.impact.target) {
       this.resolveAttempt('MISS', t);
       return;
     }
@@ -632,6 +649,7 @@ export class PearlTrainerRun {
     if (!t.impact.hitTopOfTarget) {
       if (this.config.mode === 'void-clutch' && this.config.voidClutch.blockClutchEnabled) {
         this.clutchWindowActiveFlag = true;
+        this.clutchStartIndex = this.placedBlocks.length;
         this.statusBanner = `SEITENWAND! Slot [${this.config.hotbar.blocksSlot}] → Blöcke platzieren!`;
         this.onCue?.('countdown', 0.6);
       } else {
@@ -664,17 +682,15 @@ export class PearlTrainerRun {
     // 2. Track active pearl flight points & timeout / void miss
     if (this.attemptState === 'in-flight' && this.activeThrow) {
       const t = this.activeThrow;
-      t.flightTicks++;
-      if (this.sim.projectiles.includes(t.pearl)) {
-        t.points.push({ x: t.pearl.posX, y: t.pearl.posY, z: t.pearl.posZ });
-        if (t.flightTicks >= MAX_PEARL_FLIGHT_TICKS || t.pearl.posY < this.scenario.voidResetY - 12) {
-          this.sim.removeProjectile(t.pearl);
-          this.resolveAttempt('MISS', t);
-          return;
-        }
+      t.flightTicks = t.pearl.ticksInAir;
+      if (!this.sim.projectiles.includes(t.pearl)) {
+        // Removed without a target teleport (e.g. no space for the player).
+        this.resolveAttempt('MISS', t);
+        return;
       }
-      // Player fell into void before pearl landed (e.g. threw too late during void-clutch)
-      if (p.posY < this.scenario.voidResetY) {
+      t.points.push({ x: t.pearl.posX, y: t.pearl.posY, z: t.pearl.posZ });
+      if (t.flightTicks >= MAX_PEARL_FLIGHT_TICKS || t.pearl.posY < this.scenario.voidResetY - 12 ||
+        p.posY < this.scenario.voidResetY) {
         this.sim.removeProjectile(t.pearl);
         this.resolveAttempt('MISS', t);
         return;
@@ -703,33 +719,28 @@ export class PearlTrainerRun {
     // 4. Settling after teleport onto target top or wall-clutch
     if (this.attemptState === 'settling' && this.activeThrow) {
       const t = this.activeThrow;
-      const onTop = isPlayerOnTargetTop(p, this.scenario.target);
-      const clutchSaveActive =
-        this.config.mode === 'void-clutch' &&
-        this.config.voidClutch.blockClutchEnabled &&
-        this.blocksPlacedInAttemptCount > 0 &&
-        p.onGround &&
-        p.posY > this.scenario.voidResetY + 1;
-
-      if (onTop || clutchSaveActive) {
-        this.stableGroundTicks++;
-        const requiredTicks = clutchSaveActive && !onTop ? STABLE_CLUTCH_TICKS : STABLE_TOP_TICKS;
-        if (this.stableGroundTicks >= requiredTicks) {
-          const outcome: PearlThrowOutcome =
-            !t.impact?.hitTopOfTarget && this.blocksPlacedInAttemptCount > 0
-              ? 'CLUTCH_SUCCESS'
-              : 'CLEAN_LANDING';
-          this.resolveAttempt(outcome, t);
-          return;
-        }
-      } else {
-        this.stableGroundTicks = 0;
-      }
-
+      const impact = t.impact;
+      if (!impact?.target) return;
+      const failure = impact.hitTopOfTarget ? 'MISS' : 'SIDE_WALL_HIT';
       if (p.posY < this.scenario.voidResetY) {
-        const outcome: PearlThrowOutcome = t.impact?.hitTarget ? 'SIDE_WALL_HIT' : 'MISS';
-        this.resolveAttempt(outcome, t);
+        this.resolveAttempt(failure, t);
+        return;
       }
+      if (!p.onGround) {
+        this.stableGroundTicks = 0;
+        return;
+      }
+      const feet = p.boundingBox.stretch(0, -0.001, 0);
+      const saved = this.clutchWindowActiveFlag && this.placedBlocks.some(({ x, y, z }, i) =>
+        i >= this.clutchStartIndex && y + 1 === p.posY &&
+        this.sim.world.getBlock(x, y, z) === CLUTCH_PLACED_BLOCK &&
+        feet.intersectsWith(CLUTCH_PLACED_BLOCK.bounds.offset(x, y, z)));
+      const outcome = saved ? 'CLUTCH_SUCCESS'
+        : impact.hitTopOfTarget && isPlayerOnTargetTop(p, impact.target) ? 'CLEAN_LANDING' : failure;
+      this.stableGroundTicks = outcome === this.groundOutcome ? this.stableGroundTicks + 1 : 1;
+      this.groundOutcome = outcome;
+      const requiredTicks = saved ? STABLE_CLUTCH_TICKS : STABLE_TOP_TICKS;
+      if (this.stableGroundTicks >= requiredTicks) this.resolveAttempt(outcome, t);
     }
   }
 
@@ -766,8 +777,8 @@ export class PearlTrainerRun {
       flightTicks: t.flightTicks,
       reactionMs: t.reactionMs,
       switchToThrowMs: t.switchToThrowMs,
-      blocksPlaced: this.blocksPlacedInAttemptCount,
-      target: this.scenario.target,
+      blocksPlaced: this.blocksPlacedInAttempt,
+      target: t.impact?.target ?? this.scenario.target,
       obstacle: this.scenario.obstacle,
       impact: t.impact
         ? {
@@ -788,7 +799,7 @@ export class PearlTrainerRun {
       t.points.length >= 2
         ? {
             points: [...t.points],
-            impactPos: t.impact?.pos ?? t.points[t.points.length - 1] ?? null,
+            impactPos: t.impact?.pos ?? null,
             outcome,
             expiresAtMs: this.elapsedMs + POST_THROW_TRAIL_DURATION_MS,
           }
@@ -884,7 +895,7 @@ export class PearlTrainerRun {
             return;
           }
         }
-        // Retry same level, keeping post-throw trail visible in 3D!
+        // Retry the same level geometry.
         this.pendingAdvanceScenario = false;
         this.pendingResetAtMs = this.elapsedMs + 280;
       }
@@ -905,7 +916,7 @@ export class PearlTrainerRun {
         this.pendingAdvanceScenario = true;
         this.pendingResetAtMs = this.elapsedMs + 550;
       } else {
-        // Keep exact same wall & target geometry so the post-throw trail helps calibrate next attempt
+        // Keep the same wall and target geometry.
         this.pendingAdvanceScenario = false;
         this.pendingResetAtMs = this.elapsedMs + 300;
       }
@@ -1034,8 +1045,7 @@ export class PearlTrainerRun {
   }
 
   dispose() {
-    this.unsubscribeSim?.();
-    this.unsubscribeSim = undefined;
+    this.clearAttempt();
   }
 }
 
@@ -1134,16 +1144,8 @@ export class PearlTrainerEngine {
       return;
     }
 
-    // Live Arc-Preview toggle in Practice mode (KeyV)
-    if (event.kind === 'down' && event.code === 'KeyV' && this.run.config.runMode === 'practice') {
-      this.run.toggleArcPreview();
-      this.renderCurrentFrame();
-      this.notify();
-      return;
-    }
-
-    // Hotbar switching via configured appStore keybinds (hotbar1..9) or scroll wheel
-    if (event.kind === 'down') {
+    // Explicit bindings take priority over the preview shortcut and wheel cycling.
+    if (event.kind === 'down' || event.kind === 'wheel') {
       for (let i = 0; i < HOTBAR_ACTIONS.length; i++) {
         if (event.code === keybinds[HOTBAR_ACTIONS[i]]) {
           this.run.selectSlot(i + 1);
@@ -1151,8 +1153,13 @@ export class PearlTrainerEngine {
           return;
         }
       }
-    } else if (event.kind === 'wheel') {
+    }
+    if (event.kind === 'wheel' && !Object.values(keybinds).includes(event.code)) {
       this.run.cycleRoleSlot(event.code === 'WheelUp' ? -1 : 1);
+      this.notify();
+    } else if (event.kind === 'down' && event.code === 'KeyV' && this.run.config.runMode === 'practice') {
+      this.run.toggleArcPreview();
+      this.renderCurrentFrame();
       this.notify();
     }
   };

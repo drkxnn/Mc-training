@@ -38,6 +38,7 @@ export interface ProgressivePlatformsConfig {
 export interface VoidClutchConfig {
   readonly entryMode: VoidClutchEntryMode;
   readonly targetStructure: VoidClutchStructure;
+  readonly bridgeHeightOffset: number; // bridge surface minus island surface, in blocks
   readonly blockClutchEnabled: boolean;
   readonly knockbackHorizontal: number;
   readonly knockbackVertical: number;

@@ -59,6 +59,8 @@ export interface PearlScenario {
   readonly spawnMotion: Vec3;
   readonly spawnOnGround: boolean;
   readonly target: PlatformBounds;
+  /** The narrow bridge and its end island have independent landing surfaces. */
+  readonly endIsland?: PlatformBounds;
   readonly obstacle: ObstacleBounds | null;
   readonly voidResetY: number;
   readonly horizontalDistance: number;
@@ -92,17 +94,18 @@ export function isBlockInTarget(blockPos: Vec3, target: PlatformBounds): boolean
 }
 
 export function isPlayerOnTargetTop(player: LivingEntityState, target: PlatformBounds): boolean {
-  if (!player.onGround) return false;
-  const surfaceY = target.topY + 1;
-  if (Math.abs(player.posY - surfaceY) > 0.15) return false;
-  // Player hitbox width is 0.6 -> half-width 0.3; allow standing anywhere supported on target top.
-  const half = 0.3;
+  if (!player.onGround || player.posY !== target.topY + 1) return false;
+  const box = player.boundingBox;
   return (
-    player.posX + half > target.minX &&
-    player.posX - half < target.maxX + 1 &&
-    player.posZ + half > target.minZ &&
-    player.posZ - half < target.maxZ + 1
+    box.maxX > target.minX && box.minX < target.maxX + 1 &&
+    box.maxZ > target.minZ && box.minZ < target.maxZ + 1
   );
+}
+
+export function targetAt(scenario: PearlScenario, pos: Vec3): PlatformBounds | null {
+  if (isBlockInTarget(pos, scenario.target)) return scenario.target;
+  const island = scenario.endIsland;
+  return island && isBlockInTarget(pos, island) ? island : null;
 }
 
 export interface ReachableSolution {
@@ -134,7 +137,7 @@ export function findReachablePearlSolution(
       probe.pitch = probe.prevPitch = Math.fround(pitch);
       const traj = predictEnderPearlTrajectory({ world, player: probe }, maxTicks);
       const impact = traj.impact;
-      if (!impact) continue;
+      if (!impact?.teleportPos) continue;
       if (!isBlockInTarget(impact.blockPos, target)) continue;
       if (requireTopLanding) {
         if (impact.face === 'UP' && impact.blockPos.y === target.topY) {
@@ -282,10 +285,13 @@ export function buildVoidClutchScenario(
   random = Math.random,
 ): PearlScenario {
   const world = new VoxelWorld();
-  const topY = 4; // Standing surface y = 5, giving 15 blocks above voidResetY = -10.
+  const islandY = 4;
+  const bridgeY = islandY + config.bridgeHeightOffset;
+  const startY = bridgeY + 1;
   const sideSign = random() < 0.5 ? 1 : -1;
 
   let target: PlatformBounds;
+  let endIsland: PlatformBounds | undefined;
   let spawnPos: Vec3;
   let spawnMotion: Vec3;
   let spawnOnGround: boolean;
@@ -293,24 +299,13 @@ export function buildVoidClutchScenario(
   let knockbackImpulse: Vec3 | null = null;
 
   if (config.targetStructure === 'island') {
-    // 5x5 island at y = 4 with a 7-block vertical cliff wall (y = -3..3) for wall-pearl + block-clutch
-    world.fillBox({ x: -2, y: -3, z: 2 }, { x: 2, y: topY - 1, z: 6 }, TARGET_WALL_BLOCK);
-    world.fillBox({ x: -2, y: topY, z: 2 }, { x: 2, y: topY, z: 6 }, TARGET_BLOCK);
-    target = {
-      minX: -2,
-      maxX: 2,
-      minZ: 2,
-      maxZ: 6,
-      topY,
-      minWallY: -3,
-      sizeLabel: 'Insel 5×5 + Wand',
-      center: { x: 0.5, y: topY + 1, z: 4.5 },
-    };
+    target = makeTargetBounds(0, islandY, 4, 5, 7, 'Insel 5×5 + Wand');
+    world.fillBox({ x: -2, y: target.minWallY, z: 2 }, { x: 2, y: islandY - 1, z: 6 }, TARGET_WALL_BLOCK);
+    world.fillBox({ x: -2, y: islandY, z: 2 }, { x: 2, y: islandY, z: 6 }, TARGET_BLOCK);
+    world.fillBox({ x: 0, y: bridgeY, z: -4 }, { x: 0, y: bridgeY, z: 1 }, BRIDGE_BLOCK);
 
     if (config.entryMode === 'knockback-bridge') {
-      // Narrow 1-block bridge attached to the island
-      world.fillBox({ x: 0, y: topY, z: -4 }, { x: 0, y: topY, z: 1 }, BRIDGE_BLOCK);
-      spawnPos = { x: 0.5, y: topY + 1, z: -2.5 };
+      spawnPos = { x: 0.5, y: startY, z: -2.5 };
       spawnMotion = { x: 0, y: 0, z: 0 };
       spawnOnGround = true;
       knockbackDelayTicks = 4 + Math.floor(random() * 5); // 200-400ms before KB hit
@@ -323,36 +318,32 @@ export function buildVoidClutchScenario(
       // Direct freefall beside the island cliff wall (z in [2..6])
       spawnPos = {
         x: sideSign * (5.2 + random() * 1.4),
-        y: topY + 1 - config.freefallDropOffset,
+        y: startY - config.freefallDropOffset,
         z: 2.5 + random() * 2.5,
       };
       spawnMotion = { x: sideSign * 0.12, y: -0.22, z: (random() - 0.5) * 0.08 };
       spawnOnGround = false;
     }
   } else {
-    // 1-block-wide BedWars bridge along x = 0, z = 1..12 at y = 4
-    world.fillBox({ x: 0, y: topY, z: 1 }, { x: 0, y: topY, z: 12 }, BRIDGE_BLOCK);
-    // Highlighted landing deck at the far end & top blocks
-    world.setBlock(0, topY, 6, TARGET_BLOCK);
-    world.setBlock(0, topY, 7, TARGET_BLOCK);
-    world.setBlock(0, topY, 8, TARGET_BLOCK);
-    // Small 2-block-deep anchor pillar at z=12 so player has clear depth cue
-    world.fillBox({ x: -1, y: topY - 2, z: 13 }, { x: 1, y: topY - 1, z: 15 }, TARGET_WALL_BLOCK);
-    world.fillBox({ x: -1, y: topY, z: 13 }, { x: 1, y: topY, z: 15 }, TARGET_BLOCK);
+    world.fillBox({ x: 0, y: bridgeY, z: 1 }, { x: 0, y: bridgeY, z: 12 }, BRIDGE_BLOCK);
+    world.fillBox({ x: 0, y: bridgeY, z: 6 }, { x: 0, y: bridgeY, z: 8 }, TARGET_BLOCK);
+    endIsland = makeTargetBounds(0, islandY, 14, 3, 2);
+    world.fillBox({ x: -1, y: endIsland.minWallY, z: 13 }, { x: 1, y: islandY - 1, z: 15 }, TARGET_WALL_BLOCK);
+    world.fillBox({ x: -1, y: islandY, z: 13 }, { x: 1, y: islandY, z: 15 }, TARGET_BLOCK);
 
     target = {
-      minX: -1,
-      maxX: 1,
+      minX: 0,
+      maxX: 0,
       minZ: 1,
-      maxZ: 15,
-      topY,
-      minWallY: topY - 2,
+      maxZ: 12,
+      topY: bridgeY,
+      minWallY: bridgeY,
       sizeLabel: '1-Block Brücke',
-      center: { x: 0.5, y: topY + 1, z: 6.5 },
+      center: { x: 0.5, y: startY, z: 6.5 },
     };
 
     if (config.entryMode === 'knockback-bridge') {
-      spawnPos = { x: 0.5, y: topY + 1, z: 5.5 };
+      spawnPos = { x: 0.5, y: startY, z: 5.5 };
       spawnMotion = { x: 0, y: 0, z: 0 };
       spawnOnGround = true;
       knockbackDelayTicks = 4 + Math.floor(random() * 5);
@@ -364,7 +355,7 @@ export function buildVoidClutchScenario(
     } else {
       spawnPos = {
         x: sideSign * (4.0 + random() * 1.2),
-        y: topY + 1 - config.freefallDropOffset,
+        y: startY - config.freefallDropOffset,
         z: 5.5,
       };
       spawnMotion = { x: sideSign * 0.12, y: -0.22, z: 0 };
@@ -390,7 +381,8 @@ export function buildVoidClutchScenario(
     spawnOnGround,
     target,
     obstacle: null,
-    voidResetY: -10,
+    endIsland,
+    voidResetY: Math.min(bridgeY, islandY) - 14,
     horizontalDistance: Math.round(horizontalDistance * 10) / 10,
     elevationDelta: Math.round((target.topY + 1 - spawnPos.y) * 10) / 10,
     validatedPitchDeg: null,

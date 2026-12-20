@@ -170,6 +170,90 @@ test('pearl uses tick-start position, resets client motion and fall state, deals
   assert.equal(setup({ creative: true }).sim.throwEnderPearl(), null);
 });
 
+test('upward pearl never hits the thrower or reports contact in open air', () => {
+  const { sim, player, events } = setup();
+  player.pitch = -35;
+  const pearl = sim.throwEnderPearl()!;
+  ticks(sim, 35);
+  assert.ok(pearl.posY > player.posY && pearl.posZ > 30);
+  assert.deepEqual(sim.projectiles, [pearl]);
+  assert.ok(!events.some(e => e.type === 'projectileHitBlock' ||
+    e.type === 'projectileHitEntity' || e.type === 'enderPearlTeleport'));
+});
+
+test('a descending side hit just below the lip drops outside instead of standing on top', () => {
+  const { sim, player, world, events } = setup();
+  world.setBlock(0, 2, 2);
+  const pearl = sim.throwEnderPearl()!;
+  pearl.posZ = 1.96;
+  pearl.posY = 3.01;
+  pearl.motionY = -0.5;
+  pearl.motionZ = 1;
+  sim.stepTick();
+  assert.equal(events.find(e => e.type === 'projectileHitBlock')?.face, 'NORTH');
+  assert.equal(player.boundingBox.maxZ, 2);
+  ticks(sim, 3);
+  assert.ok(player.posY < 3 && !player.onGround);
+});
+
+test('a one-block tunnel can register a pearl impact without forcing the player through its floor', () => {
+  const { sim, player, world, events } = setup();
+  for (const y of [1, 3]) world.fillBox({ x: -1, y, z: 1 }, { x: 1, y, z: 5 });
+  world.setBlock(0, 2, 4);
+  const predicted = predictEnderPearlTrajectory(sim).impact;
+  assert.equal(predicted?.teleportPos, null);
+  sim.throwEnderPearl();
+  ticks(sim, 3);
+  assert.ok(events.some(e => e.type === 'projectileHitBlock'));
+  assert.ok(!events.some(e => e.type === 'enderPearlTeleport'));
+  assert.equal(player.posZ, 0.5);
+  assert.equal(sim.projectiles.length, 0);
+});
+
+test('pearl ignores non-solid cells and teleports only on a real non-owner hit', () => {
+  const target = at(3.5);
+  const { sim, world, events } = setup({ entities: [target] });
+  world.setBlock(0, 2, 1, { ...SOLID_BLOCK, solid: false });
+  sim.throwEnderPearl();
+  sim.stepTick();
+  assert.equal(sim.projectiles.length, 1);
+  sim.stepTick();
+  assert.equal(events.find(e => e.type === 'projectileHitEntity')?.target, target);
+  assert.ok(!events.some(e => e.type === 'projectileHitBlock'));
+  assert.equal(events.filter(e => e.type === 'enderPearlTeleport').length, 1);
+});
+
+test('near wall, ceiling and floor edge leave the full player box clear on the impact side', () => {
+  for (const face of ['NORTH', 'DOWN', 'UP'] as const) {
+    const { sim, player, world, events } = setup({ player: at(0.35) });
+    if (face === 'NORTH') world.setBlock(0, 2, 2);
+    if (face === 'DOWN') {
+      world.setBlock(0, 3, 0);
+      player.pitch = -90;
+    }
+    if (face === 'UP') {
+      // Hand offset brings the tick-start point within 0.3 of a raised edge.
+      player.posX = 0.4;
+      world.setBlock(-1, 1, 0);
+      player.pitch = 90;
+    }
+    const predicted = predictEnderPearlTrajectory(sim).impact;
+    sim.throwEnderPearl();
+    for (let i = 0; i < 4 && sim.projectiles.length; i++) sim.stepTick();
+    const hit = events.find(e => e.type === 'projectileHitBlock');
+    const tp = events.find(e => e.type === 'enderPearlTeleport');
+    assert.ok(tp && hit && predicted);
+    assert.equal(hit.face, face);
+    assert.deepEqual(world.getCollidingBoundingBoxes(player.boundingBox), [], face);
+    assert.deepEqual(tp.position, predicted.teleportPos);
+    assert.deepEqual(tp.position, { x: player.posX, y: player.posY, z: player.posZ });
+    assert.deepEqual(tp.position, { x: player.prevPosX, y: player.prevPosY, z: player.prevPosZ });
+    if (face === 'NORTH') assert.ok(player.boundingBox.maxZ <= hit.hitVec.z);
+    if (face === 'DOWN') assert.ok(player.boundingBox.maxY <= hit.hitVec.y);
+    if (face === 'UP') assert.ok(player.boundingBox.minY >= hit.hitVec.y);
+  }
+});
+
 test('snowball sweep hits nearest expanded box with no damage, PvP knockback requires opt-in', () => {
   for (const mode of ['dummy', 'vanilla', 'pvp']) {
     const near = at(1.8, 0.93), far = at(2.2);
