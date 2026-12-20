@@ -12,14 +12,17 @@ const button = 'border border-neutral-400 px-2.5 py-1 hover:bg-neutral-100 disab
 const json = (b: DrillBlueprintV1) => JSON.stringify(b, null, 2);
 
 function Play({ blueprint, back }: { blueprint: DrillBlueprintV1; back?: () => void }) {
-  const controller = useMemo(() => new TrainingController(read => new ScenarioRunner(blueprint, read),
-    { showProjectileTrails: true }), [blueprint]);
+  const [smartBotAi, setSmart] = useState(false);
+  const controller = useMemo(() => new TrainingController(read => new ScenarioRunner(blueprint, read, smartBotAi),
+    { showProjectileTrails: true }), [blueprint, smartBotAi]);
   const canvas = useTraining(controller);
   const { run } = controller;
   const { rules } = blueprint;
   return <section className="space-y-3 text-sm">
     <h2 className="text-lg font-semibold">{blueprint.name}</h2>
     <p>{blueprint.description}</p>
+    <label><input type="checkbox" checked={smartBotAi} disabled={controller.active}
+      onChange={e => setSmart(e.target.checked)} /> Smart-Bot-KI für Nahkämpfer</label>
     <TrainingViewport controller={controller} canvas={canvas}>
       {rules.scoreOn} · {run.wins} Treffer {rules.mode === 'target_count' && ' / ' + rules.targetCount}
       {' · '}{(run.ticks / 20).toFixed(1)} s {rules.mode === 'timed' ? ' / ' + rules.durationSec + ' s' : rules.mode === 'endless' && ' · Unendlich'}

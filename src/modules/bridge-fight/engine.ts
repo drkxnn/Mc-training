@@ -8,6 +8,7 @@ import { Average, GOAL, percent, RoundRun, START } from '../../core/render/round
 import type { NormalizedInputEvent } from '../../core/types';
 
 export interface FightConfig {
+  smartBotAi: boolean;
   bot: 'rush' | 'blocker' | 'trade-hold';
   mode: 'first-to-5' | 'first-to-10' | 'timed' | 'endless';
   length: number;
@@ -16,6 +17,7 @@ export interface FightConfig {
 }
 
 export const defaults: FightConfig = {
+  smartBotAi: false,
   bot: 'rush', mode: 'first-to-5', length: 28, width: 1, blockLimit: 16,
 };
 
@@ -67,7 +69,7 @@ export class FightRun extends RoundRun {
     this.lastAttack = -Infinity;
     this.lastDistance = undefined;
     return new Mc189Simulation({
-      world, player, entities: [opponent], profile: { simulatedPingMs: this.ping },
+      world, player, entities: [opponent], smartBotAi: this.config.smartBotAi, profile: { simulatedPingMs: this.ping },
       entityInput: (entity, tick) => this.steer(entity, tick),
     });
   }
@@ -106,6 +108,13 @@ export class FightRun extends RoundRun {
   private counter() {
     const { sim } = this;
     const { player, entities: [bot], tickCount } = sim;
+    if (sim.botAi) {
+      if (sim.botAi.attack(sim, bot)) {
+        this.incoming++;
+        soundEngine.play('miss');
+      }
+      return;
+    }
     onUpdateWalkingPlayer(bot);
     const blocker = this.config.bot === 'blocker';
     // A frontal obstruction buys time to pass the blocker as it prepares to jump.

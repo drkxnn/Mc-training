@@ -24,7 +24,7 @@ export class ScenarioRunner extends RoundRun {
   private landed = 0;
   private pearl = false;
 
-  constructor(readonly blueprint: DrillBlueprintV1, read: () => TickInput) {
+  constructor(readonly blueprint: DrillBlueprintV1, read: () => TickInput, readonly smartBotAi = false) {
     super('custom-scenarios', read);
     this.reset();
   }
@@ -38,7 +38,7 @@ export class ScenarioRunner extends RoundRun {
     this.refill();
     this.airborne = this.pearl = false;
     this.landed = 0;
-    return createArena(this.blueprint, this.ping);
+    return createArena(this.blueprint, this.ping, true, this.smartBotAi);
   }
 
   private refill() {
@@ -168,7 +168,7 @@ export class ScenarioRunner extends RoundRun {
 
   result(startedAt: string) {
     const { rules, id } = this.blueprint;
-    return this.summary(startedAt, { scenarioId: id, scoreOn: rules.scoreOn, endless: rules.mode === 'endless',
+    return this.summary(startedAt, { scenarioId: id, smartBotAi: this.smartBotAi, scoreOn: rules.scoreOn, endless: rules.mode === 'endless',
       simulatedPingMs: this.sim.profile.simulatedPingMs }, null);
   }
 }

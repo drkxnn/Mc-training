@@ -33,6 +33,8 @@ export function CombatView() {
 
   return <section className="space-y-3 text-sm">
     <fieldset disabled={controller.active || !!currentStep()} className="flex flex-wrap items-center gap-3 [&_select]:border [&_select]:p-1">
+      <label><input type="checkbox" checked={config.smartBotAi}
+        onChange={e => setConfig({ ...config, smartBotAi: e.target.checked })} /> Smart-Bot-KI</label>
       <label>Bot <select value={config.bot} onChange={e => setConfig({ ...config, bot: e.target.value as CombatConfig['bot'] })}>
         <option value="approach">Direkter Anlauf</option><option value="strafe">Strafe</option><option value="trade">Trade</option>
       </select></label>

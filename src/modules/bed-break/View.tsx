@@ -20,6 +20,8 @@ export function View() {
   return <section className="space-y-3 text-sm">
     <h2 className="text-lg font-semibold">[14] Bed-Break</h2>
     <fieldset disabled={controller.active || !!currentStep()} className="flex flex-wrap items-center gap-3 [&_select]:border [&_select]:p-1">
+      {run.pressure && <label><input type="checkbox" checked={config.smartBotAi}
+        onChange={e => set({ ...config, smartBotAi: e.target.checked })} /> Smart-Bot-KI</label>}
       <label>Modus <select value={config.mode} onChange={e => set({ ...config, mode: e.target.value as BedConfig['mode'] })}>
         <option value="speed-break">Speed-Break</option><option value="block-in-pressure">Block-In unter Druck</option>
       </select></label>

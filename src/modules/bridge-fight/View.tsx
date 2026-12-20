@@ -24,6 +24,8 @@ export function View() {
   return <section className="space-y-3 text-sm">
     <h2 className="text-lg font-semibold">[10] Bridge-Fight</h2>
     <fieldset disabled={controller.active || !!currentStep()} className="flex flex-wrap items-center gap-3 [&_select]:border [&_select]:p-1">
+      <label><input type="checkbox" checked={config.smartBotAi}
+        onChange={e => set({ ...config, smartBotAi: e.target.checked })} /> Smart-Bot-KI</label>
       <label>Bot <select value={config.bot} onChange={e => set({ ...config, bot: e.target.value as FightConfig['bot'] })}>
         <option value="rush">Rush</option><option value="blocker">Blocker</option><option value="trade-hold">Trade-Hold</option>
       </select></label>

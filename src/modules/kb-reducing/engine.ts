@@ -1,12 +1,13 @@
 import { loadout } from '../../core/ui/hotbar';
 import { soundEngine } from '../../core/audio/soundEngine';
 import {
-  attackEntity, clamp, getMouseOver, LivingEntityState, Mc189Simulation, onUpdateWalkingPlayer,
+  smartProfile, attackEntity, clamp, getMouseOver, LivingEntityState, Mc189Simulation, onUpdateWalkingPlayer,
   TICK_MS, VoxelWorld, type PhysicsEvent, type TickInput,
 } from '../../core/physics/mc189';
 import { Average, percent, RoundRun, START, type AttemptGoal } from '../../core/render/roundRun';
 
 export interface ReduceConfig {
+  smartBotAi: boolean;
   mode: 'cps-reduce' | 'jump-reset' | 'hitselect';
   goal: AttemptGoal;
   width: 1 | 2;
@@ -17,6 +18,7 @@ export interface ReduceConfig {
 }
 
 export const defaults: ReduceConfig = {
+  smartBotAi: false,
   mode: 'cps-reduce', goal: 10, width: 1, hit: 'sprint', weapon: 'kb_stick',
   rhythm: 'signal', server: 'unlimited',
 };
@@ -114,9 +116,12 @@ export class ReduceRun extends RoundRun {
     bot.knockbackLevel = !sprint && this.config.hit === 'stick' ? 1 : 0;
     return new Mc189Simulation({
       player, entities: [bot],
+      smartBotAi: this.config.smartBotAi && { ...smartProfile, sprint },
+      botActive: (_, tick) => tick > this.due - (sprint ? 6 : 8),
       world: new VoxelWorld().fillBox({ x: 0, y: 0, z: -3 }, { x: this.config.width - 1, y: 0, z: 32 }, START),
       profile: { simulatedPingMs: this.ping, maxAttackClicksPerTick: this.config.server === 'capped' ? 1 : 0 },
       entityInput: (_, tick) => {
+        if (this.config.smartBotAi) return {};
         const dx = player.posX - bot.posX, dz = player.posZ - bot.posZ;
         const distance = Math.hypot(dx, dz);
         bot.yaw = Math.atan2(-dx, dz) * 180 / Math.PI;
@@ -131,10 +136,15 @@ export class ReduceRun extends RoundRun {
   private strike() {
     const { sim } = this;
     const { entities: [bot], player } = sim;
-    onUpdateWalkingPlayer(bot);
-    if (sim.tickCount < this.due || getMouseOver(sim.world, bot, [player], false, sim.profile).type !== 'ENTITY') return;
-    const hit = sim.applyServerVelocity(player, 'set', () => attackEntity(bot, player, sim.world, sim.profile));
-    if (hit.type !== 'attackHit') return;
+    if (!sim.botAi) onUpdateWalkingPlayer(bot);
+    if (sim.tickCount < this.due) return;
+    if (sim.botAi) {
+      if (!sim.botAi.attack(sim, bot)) return;
+    } else {
+      if (getMouseOver(sim.world, bot, [player], false, sim.profile).type !== 'ENTITY') return;
+      const hit = sim.applyServerVelocity(player, 'set', () => attackEntity(bot, player, sim.world, sim.profile));
+      if (hit.type !== 'attackHit') return;
+    }
     // Server velocity is delivered post-movement. Tick zero is the first tick that can consume it.
     this.hitTick = sim.tickCount + sim.oneWayTicks + 1;
     this.received++;

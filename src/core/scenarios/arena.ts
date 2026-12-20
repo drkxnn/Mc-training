@@ -42,7 +42,7 @@ function steer(e: LivingEntityState, bot: Bot, sim: Mc189Simulation, tick: numbe
   }
 }
 
-export function createArena(b: DrillBlueprintV1, ping = 0, impulse = true) {
+export function createArena(b: DrillBlueprintV1, ping = 0, impulse = true, smartBotAi = false) {
   const world = new VoxelWorld();
   for (const p of b.world.primitives) world.fillBox(p.min, p.max, materials[p.block]);
   const player = spawn(b.world.playerSpawn);
@@ -59,7 +59,14 @@ export function createArena(b: DrillBlueprintV1, ping = 0, impulse = true) {
     world, player, entities, disableRandomSpread: true,
     profile: { ...b.physics?.profile, simulatedPingMs: b.physics?.simulatedPingMs ?? ping },
     fireballProfile: { ...fireballProfile, cooldownTicks: b.loadout.fireballCooldown ?? fireballProfile.cooldownTicks },
+    smartBotAi,
+    botActive: e => b.entities.bots[entities.indexOf(e)].type !== 'fireball_shooter',
     entityInput: (e, tick): MovementInput => steer(e, b.entities.bots[entities.indexOf(e)], sim, tick),
+  });
+  if (sim.botAi) sim.subscribe(event => {
+    if (event.type === 'tick') entities.forEach((bot, i) => {
+      if (b.entities.bots[i].type !== 'fireball_shooter') sim.botAi?.attack(sim, bot);
+    });
   });
   return sim;
 }

@@ -1,3 +1,4 @@
+import { BotAi, type BotAiProfile } from './botAi';
 import type { Vec3 } from './aabb';
 import { BlockBreaking, type BlockBroken, type ToolLoadout, type ToolType } from './breaking';
 import {
@@ -77,6 +78,8 @@ export interface SimulationOptions extends ToolLoadout {
   creative?: boolean;
   block?: BlockState;
   readInput?: () => TickInput;
+  smartBotAi?: boolean | BotAiProfile;
+  botActive?: (entity: LivingEntityState, tick: number) => boolean;
   entityInput?: (entity: LivingEntityState, tick: number) => MovementInput;
   seed?: number;
 }
@@ -138,6 +141,8 @@ export class Mc189Simulation {
   private readonly random: () => number;
   private readonly listeners = new Set<(event: PhysicsEvent) => void>();
   private readonly readInput?: SimulationOptions['readInput'];
+  readonly botAi?: BotAi;
+  private readonly botActive?: SimulationOptions['botActive'];
   private readonly entityInput?: SimulationOptions['entityInput'];
   /** Server -> client delay in ticks, see pingDelayTicks. 0 without simulated ping. */
   readonly oneWayTicks: number;
@@ -188,6 +193,8 @@ export class Mc189Simulation {
     this.block = options.block ?? SOLID_BLOCK;
     this.readInput = options.readInput;
     this.entityInput = options.entityInput;
+    this.botActive = options.botActive;
+    if (options.smartBotAi) this.botAi = new BotAi(options.smartBotAi === true ? undefined : options.smartBotAi, options.seed);
     this.random = replayRandom(options.seed);
     this.shots = new ProjectileSystem(this, this.random, (event, time) => this.emit(event, time));
     this.player.isPlayer = true;
@@ -652,7 +659,10 @@ export class Mc189Simulation {
     }
     for (const e of this.entities) {
       if (!e.id) e.id = this.nextEntityId++;
-      this.move(e, this.entityInput?.(e, this.tickCount) ?? {});
+      if (this.botAi && (this.botActive?.(e, this.tickCount) ?? true)) {
+        this.move(e, this.botAi.input(this, e));
+        onUpdateWalkingPlayer(e);
+      } else this.move(e, this.entityInput?.(e, this.tickCount) ?? {});
     }
     this.shots.tick();
     this.tickTnt();

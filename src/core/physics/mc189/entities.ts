@@ -4,6 +4,8 @@ import { COMBAT, HITBOX, MOVEMENT as M } from './constants';
 const f = Math.fround;
 
 export interface MovementInput {
+  yaw?: number;
+  pitch?: number;
   /** W minus S, A minus D. */
   moveForward?: number;
   moveStrafe?: number;

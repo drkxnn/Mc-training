@@ -6,6 +6,7 @@ export * from './entities';
 export * from './movement';
 export * from './raycast';
 export * from './combat';
+export * from './botAi';
 export * from './placement';
 export * from './breaking';
 export * from './projectiles';

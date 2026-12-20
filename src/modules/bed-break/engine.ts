@@ -12,6 +12,7 @@ export const defenses = {
 };
 
 export interface BedConfig {
+  smartBotAi: boolean;
   mode: 'speed-break' | 'block-in-pressure';
   defense: keyof typeof defenses;
   shears: boolean;
@@ -24,6 +25,7 @@ export interface BedConfig {
 }
 
 export const defaults: BedConfig = {
+  smartBotAi: false,
   mode: 'speed-break', defense: 'wool', shears: true, pickaxe: 'diamond', axe: 'iron',
   efficiency: 0, haste: 0, rushSeconds: 8, goal: 10,
 };
@@ -88,6 +90,8 @@ export class BedRun extends RoundRun {
     return new Mc189Simulation({
       player, world: base(this.config.defense), entities: this.pressure ? [bot] : [], block: WOOL,
       profile: { simulatedPingMs: this.ping }, efficiencyLevel: this.config.efficiency, hasteLevel: this.config.haste,
+      smartBotAi: this.config.smartBotAi,
+      botActive: (_, tick) => tick > this.config.rushSeconds * 20,
       entityInput: (_, tick) => {
         if (tick <= this.config.rushSeconds * 20) return {};
         const dx = player.posX - bot.posX, dz = player.posZ - bot.posZ;
@@ -121,6 +125,7 @@ export class BedRun extends RoundRun {
     const { sim } = this;
     const { player, entities: [bot] } = sim;
     if (!bot || this.rushIn > 0) return false;
+    if (sim.botAi) return !!sim.botAi.attack(sim, bot);
     onUpdateWalkingPlayer(bot);
     if (getMouseOver(sim.world, bot, [player], false, sim.profile).type !== 'ENTITY') return false;
     return sim.applyServerVelocity(player, 'set', () =>

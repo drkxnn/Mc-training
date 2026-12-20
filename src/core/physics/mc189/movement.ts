@@ -214,6 +214,8 @@ export function stepLivingMovement(
   e.prevPosZ = e.posZ;
   e.prevYaw = e.yaw = f(e.yaw);
   e.prevPitch = e.pitch = f(e.pitch);
+  if (input.yaw !== undefined) e.yaw = f(input.yaw);
+  if (input.pitch !== undefined) e.pitch = f(clamp(input.pitch, -90, 90));
   e.maxHurtResistantTime = profile.maxHurtResistantTime;
   if (e.hurtTime > 0) e.hurtTime--;
   if (e.hurtResistantTime > 0) e.hurtResistantTime--;

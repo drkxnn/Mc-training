@@ -16,6 +16,8 @@ export function View() {
   return <section className="space-y-3 text-sm">
     <h2 className="text-lg font-semibold">[12] KB-Reducing</h2>
     <fieldset disabled={controller.active || !!currentStep()} className="flex flex-wrap gap-3 [&_select]:border [&_select]:p-1">
+      <label><input type="checkbox" checked={config.smartBotAi}
+        onChange={e => set({ ...config, smartBotAi: e.target.checked })} /> Smart-Bot-KI</label>
       <label>Modus <select value={config.mode} onChange={e => set({ ...config, mode: e.target.value as ReduceConfig['mode'] })}>
         <option value="cps-reduce">CPS-Reduce</option><option value="jump-reset">Jump Reset</option><option value="hitselect">Hitselect</option>
       </select></label>

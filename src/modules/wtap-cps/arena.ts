@@ -10,6 +10,7 @@ export type Focus = 'w-tap' | 's-tap' | 'block-hit' | 'free';
 export type Knockback = Pick<ServerPhysicsProfile,
   'knockbackHorizontal' | 'knockbackVertical' | 'knockbackExtraHorizontal' | 'knockbackFriction'>;
 export interface CombatConfig {
+  smartBotAi: boolean;
   bot: Bot;
   focus: Focus;
   goal: '20s' | '30s' | '60s' | '20hits' | '40hits' | 'endless';
@@ -25,6 +26,7 @@ export const vanilla: Knockback = {
   knockbackFriction: VANILLA_189_PROFILE.knockbackFriction,
 };
 export const defaults: CombatConfig = {
+  smartBotAi: false,
   bot: 'approach', focus: 'w-tap', goal: '30s', profile: vanilla,
   proximityCounterHit: false, proximityHitRange: 2.2,
 };
@@ -61,7 +63,7 @@ export function combatArena(config: CombatConfig, readInput: () => TickInput) {
   }
 
   return new Mc189Simulation({
-    world, player, entities: [dummy],
+    world, player, entities: [dummy], smartBotAi: config.smartBotAi,
     profile: { simulatedPingMs: useAppStore.getState().settings.simulatedPingMs, ...config.profile },
     entityInput: steer,
     readInput: () => ({ ...readInput(), heldItem: 'sword' }),
@@ -71,6 +73,7 @@ export function combatArena(config: CombatConfig, readInput: () => TickInput) {
 // After both actors move, use the same survival ray and combat routine as a player.
 export function tradeAttack(sim: Mc189Simulation) {
   const bot = sim.entities[0];
+  if (sim.botAi) return !!sim.botAi.attack(sim, bot);
   onUpdateWalkingPlayer(bot);
   face(bot, sim.player);
   const target = getMouseOver(sim.world, bot, [sim.player], false, sim.profile);
