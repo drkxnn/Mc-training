@@ -1,10 +1,33 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import {
+  loadGhostTrackFromStorage, saveGhostTrackToStorage, type GhostTrack,
+} from '../../core/physics/mc189';
 import { distances, type BridgeConfig } from './types';
 
+export const BRIDGE_PB_GHOSTS_KEY = 'mc-trainer:bridge-pb-ghosts:v1';
+
 export const defaults: BridgeConfig = {
-  mode: 'free-bridge', axis: 'straight', distance: 16, blocksPerSecond: 4,
+  mode: 'free-bridge', axis: 'straight', distance: 16, blocksPerSecond: 4, showPbGhost: true,
 };
+
+function getBrowserStorage() {
+  return typeof globalThis !== 'undefined' && 'localStorage' in globalThis
+    ? globalThis.localStorage
+    : null;
+}
+
+export function bridgeGhostKey(axis: BridgeConfig['axis'], distance: BridgeConfig['distance']) {
+  return `${axis}:${distance}`;
+}
+
+export function loadBridgePbGhost(axis: BridgeConfig['axis'], distance: BridgeConfig['distance']) {
+  return loadGhostTrackFromStorage(getBrowserStorage(), BRIDGE_PB_GHOSTS_KEY, bridgeGhostKey(axis, distance));
+}
+
+export function saveBridgePbGhost(track: GhostTrack) {
+  return saveGhostTrackToStorage(getBrowserStorage(), BRIDGE_PB_GHOSTS_KEY, track);
+}
 
 export const useBridgeConfig = create<{
   config: BridgeConfig;
@@ -19,6 +42,9 @@ export const useBridgeConfig = create<{
     if (!c || !['free-bridge', 'target-race', 'paced-bridge'].includes(c.mode)
       || !['straight', 'diagonal'].includes(c.axis) || !distances.includes(c.distance)
       || !Number.isFinite(c.blocksPerSecond) || c.blocksPerSecond < 3 || c.blocksPerSecond > 6.5) return current;
-    return { ...current, config: c };
+    return {
+      ...current,
+      config: { ...c, showPbGhost: typeof c.showPbGhost === 'boolean' ? c.showPbGhost : true },
+    };
   },
 }));

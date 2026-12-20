@@ -9,6 +9,7 @@ import { updateCamera } from '../mc189Renderer';
 import { VoxelMeshes } from '../voxelMeshes';
 import { ProjectileMeshes } from '../projectileMeshes';
 import { CanvasPointerLock } from '../pointerLock';
+import { GhostPlayerMesh } from '../ghostMesh';
 
 test('projectile poses interpolate and trails retire on impact without disposing shared geometry', () => {
   const sim = new Mc189Simulation({ disableRandomSpread: true });
@@ -130,4 +131,20 @@ test('lock acquisition, Escape, fallback, blur and disposal release only the own
   canvas.dispatchEvent(new Event('click'));
   await lock.request();
   assert.equal(doc.pointerLockElement, other);
+});
+
+test('GhostPlayerMesh updates pose/sneak transforms and disposes all geometries and materials', () => {
+  const ghost = new GhostPlayerMesh();
+  assert.equal(ghost.group.visible, false);
+  ghost.update({ x: 2, y: 1, z: -3, yaw: 45, pitch: 80, isSneaking: false });
+  assert.equal(ghost.group.visible, true);
+  assert.equal(ghost.group.position.x, 2);
+  assert.equal(ghost.group.position.z, -3);
+  const standingHitboxY = ghost.group.children[1].position.y;
+  ghost.update({ x: 2, y: 1, z: -3, yaw: 45, pitch: 80, isSneaking: true });
+  assert.ok(ghost.group.children[1].position.y < standingHitboxY);
+  ghost.update(null);
+  assert.equal(ghost.group.visible, false);
+  ghost.dispose();
+  assert.equal(ghost.group.parent, null);
 });

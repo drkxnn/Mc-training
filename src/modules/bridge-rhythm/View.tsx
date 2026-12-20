@@ -14,7 +14,7 @@ export function BridgeRhythmView() {
   const keys = useAppStore(s => s.keybinds);
   const controller = useMemo(() => new TrainingController(read => new BridgeRun(config, read), {
     blockColor: (_, b) => b === GOAL ? 0x49bf78 : b === START ? 0xb5c9d9 : 0xe7bf86,
-  }), [config]);
+  }, [resetCode(keys)]), [config]);
   const canvas = useTraining(controller);
   const { run, phase } = controller;
   const { player } = run.sim;
@@ -37,6 +37,11 @@ export function BridgeRhythmView() {
       {race && <label>Distanz <select value={config.distance} onChange={e => update({ distance: Number(e.target.value) as BridgeConfig['distance'] })}>
         {distances.map(d => <option key={d} value={d}>{d} Blöcke</option>)}
       </select></label>}
+      {race && <label className="flex items-center gap-1.5">
+        <input type="checkbox" checked={config.showPbGhost !== false}
+          onChange={e => update({ showPbGhost: e.target.checked })} />
+        PB-Ghost
+      </label>}
       {paced && <label>Tempo <input type="range" min="3" max="6.5" step="0.1" value={config.blocksPerSecond}
         onChange={e => update({ blocksPerSecond: Number(e.target.value) })} /> {config.blocksPerSecond.toFixed(1)} Blöcke/s</label>}
     </fieldset>
@@ -50,7 +55,10 @@ export function BridgeRhythmView() {
       {race && <div>Zeit {seconds(run.raceMs)} · Bestzeit {seconds(run.bestMs)}</div>}
       {paced && <div>Taktabweichung {(last?.beatDeltaMs ?? 0) > 0 && '+'}{ms(last?.beatDeltaMs)}</div>}
       {run.lastError && <div>{run.lastError}</div>}
-      {run.lastFall && <div className={run.elapsed < run.bannerUntil ? 'bg-red-100 p-1 font-bold' : ''}>Letzter Fall · {run.lastFall}</div>}
+      {run.lastFall && <div className={run.elapsed < run.bannerUntil ? 'bg-red-100 p-1 font-bold' : ''}>
+        Letzter Fall · {run.lastFall}
+        {run.lastFailClip && ` · [${formatInputCode(controller.replayShortcut)}] Letzte 3s in 0.25×`}
+      </div>}
     </TrainingViewport>
     {avg && <section className="space-y-2 border-t pt-2">
       <h3 className="font-semibold">{run.done ? 'Ziel erreicht' : 'Auswertung'} · {run.blocks.length} Blöcke · {run.falls} Stürze</h3>

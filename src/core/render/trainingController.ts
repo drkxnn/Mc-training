@@ -1,13 +1,19 @@
 import { soundEngine } from '../audio/soundEngine';
 import { inputManager } from '../input/inputManager';
-import { createInputBridge, type Mc189Simulation, type TickInput } from '../physics/mc189';
+import {
+  createInputBridge, replayShortcutCode, type GhostFrame, type Mc189Simulation,
+  type ReplayClip, type TickInput,
+} from '../physics/mc189';
 import { useAppStore } from '../storage/appStore';
 import type { NormalizedInputEvent, SessionResult } from '../types';
-import { Mc189Renderer, type Mc189RendererOptions } from './mc189Renderer';
+import { Mc189Renderer, type Mc189RendererOptions, type ReplayPlaybackState } from './mc189Renderer';
 
 export interface TrainingRun {
   sim: Mc189Simulation;
   done: boolean;
+  lastFailClip?: ReplayClip | null;
+  lastFailReason?: string;
+  getGhostPose?(): GhostFrame | null;
   advance(deltaMs: number): void;
   onInput?(event: NormalizedInputEvent): void;
   result(startedAt: string): SessionResult;
@@ -22,6 +28,7 @@ export function mean(values: (number | undefined)[]) {
 export class TrainingController<R extends TrainingRun> {
   phase: 'idle' | 'running' | 'paused' | 'finished' = 'idle';
   error = '';
+  replay: ReplayPlaybackState | null = null;
   run: R;
   private renderer?: Mc189Renderer;
   private bridge?: ReturnType<typeof createInputBridge>;
@@ -30,13 +37,23 @@ export class TrainingController<R extends TrainingRun> {
   private lastHud = 0;
   private startedAt = '';
   private notify = () => {};
+  private extraReservedKeys: readonly string[];
 
-  constructor(private create: (read: () => TickInput) => R, private options: Mc189RendererOptions = {}) {
+  constructor(
+    private create: (read: () => TickInput) => R,
+    private options: Mc189RendererOptions = {},
+    extraReservedKeys: readonly string[] = [],
+  ) {
     this.run = create(this.read);
+    this.extraReservedKeys = extraReservedKeys;
   }
 
   get active() {
     return this.phase === 'running' || this.phase === 'paused';
+  }
+
+  get replayShortcut(): string {
+    return replayShortcutCode(useAppStore.getState().keybinds, this.extraReservedKeys);
   }
 
   private read = () => this.bridge?.readInput() ?? {};
@@ -57,11 +74,22 @@ export class TrainingController<R extends TrainingRun> {
     }
     this.bridge = createInputBridge(inputManager, useAppStore.getState, canvas);
     const unsubscribe = inputManager.subscribe(event => {
-      if (this.phase === 'running' && !event.repeat) this.run.onInput?.(event);
+      if (event.repeat) return;
+      if (
+        event.kind === 'down' &&
+        event.code === this.replayShortcut &&
+        this.run.lastFailClip &&
+        !this.replay?.active
+      ) {
+        this.startFailReplay();
+        return;
+      }
+      if (this.phase === 'running' && !this.replay?.active) this.run.onInput?.(event);
     });
     this.render();
     return () => {
       this.phase = 'idle';
+      this.replay = null;
       cancelAnimationFrame(this.frameId);
       inputManager.setTrainingActive(false);
       unsubscribe();
@@ -73,13 +101,49 @@ export class TrainingController<R extends TrainingRun> {
   }
 
   start = () => {
+    if (this.replay?.active) this.stopFailReplay();
     void soundEngine.unlock();
     void this.renderer?.pointerLock.request();
+  };
+
+  startFailReplay = () => {
+    const clip = this.run.lastFailClip;
+    if (!clip || !this.renderer) return;
+    if (this.phase === 'running') {
+      this.phase = 'paused';
+      inputManager.setTrainingActive(false);
+      cancelAnimationFrame(this.frameId);
+    }
+    this.renderer.startReplay(clip, {
+      fov: useAppStore.getState().settings.fov,
+      onState: state => {
+        this.replay = state;
+        this.notify();
+      },
+      onExit: () => {
+        this.replay = null;
+        this.notify();
+      },
+    });
+  };
+
+  restartFailReplay = () => {
+    this.renderer?.restartReplay();
+  };
+
+  stopFailReplay = () => {
+    this.renderer?.stopReplay();
+    this.replay = null;
+    this.notify();
   };
 
   private lockChanged = (locked: boolean) => {
     if (locked) {
       this.error = '';
+      if (this.replay?.active) {
+        this.renderer?.stopReplay();
+        this.replay = null;
+      }
       if (this.phase !== 'paused') {
         this.run.dispose();
         this.run = this.create(this.read);
@@ -99,7 +163,9 @@ export class TrainingController<R extends TrainingRun> {
   };
 
   private render() {
-    this.renderer?.render(this.run.sim, useAppStore.getState().settings.fov);
+    if (!this.renderer || this.replay?.active) return;
+    this.renderer.setGhostPose(this.run.getGhostPose?.() ?? null);
+    this.renderer.render(this.run.sim, useAppStore.getState().settings.fov);
   }
 
   private frame = (now: number) => {
@@ -118,6 +184,10 @@ export class TrainingController<R extends TrainingRun> {
 
   finish = () => {
     if (!this.active) return;
+    if (this.replay?.active) {
+      this.renderer?.stopReplay();
+      this.replay = null;
+    }
     this.phase = 'finished';
     cancelAnimationFrame(this.frameId);
     inputManager.setTrainingActive(false);

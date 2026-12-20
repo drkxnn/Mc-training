@@ -1,0 +1,560 @@
+import type { KeybindConfig } from '../../types';
+import type { Vec3 } from './aabb';
+import type { LivingEntityState } from './entities';
+import { clamp, wrapAngleTo180 } from './math';
+import type { ProjectileState, ProjectileType } from './projectiles';
+import type { Mc189Simulation, PhysicsEvent } from './simulation';
+import type { BlockState } from './world';
+
+export const DEFAULT_ROLLING_TICKS = 60; // 3 seconds at 20 TPS
+export const MAX_GHOST_TICKS = 2400; // 120 seconds at 20 TPS
+export const MAX_SINGLE_GHOST_BYTES = 32_768;
+export const MAX_TOTAL_GHOST_STORAGE_BYTES = 120_000;
+
+export type RecordedEventKind =
+  | 'sneakEdgeClamp'
+  | 'blockPlaced'
+  | 'blockPlaceFailed'
+  | 'attackHit'
+  | 'attackMiss'
+  | 'knockbackApplied'
+  | 'sprintPacket'
+  | 'sprintReset'
+  | 'projectileSpawned'
+  | 'projectileHitBlock'
+  | 'projectileHitEntity'
+  | 'enderPearlTeleport'
+  | 'fireballDeflected'
+  | 'fireballExploded'
+  | 'playerFell'
+  | 'sneakStart'
+  | 'unSneak'
+  | 'playerHurt';
+
+export interface RecordedTickEvent {
+  readonly tick: number;
+  readonly kind: RecordedEventKind;
+  readonly label: string;
+}
+
+export interface RecordedEntityPose {
+  readonly id: number;
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+  readonly prevX: number;
+  readonly prevY: number;
+  readonly prevZ: number;
+  readonly yaw: number;
+  readonly pitch: number;
+  readonly prevYaw: number;
+  readonly prevPitch: number;
+  readonly isSneaking: boolean;
+  readonly isSprinting: boolean;
+  readonly isBlocking: boolean;
+  readonly hurtResistantTime: number;
+  readonly maxHurtResistantTime: number;
+}
+
+export interface RecordedProjectilePose {
+  readonly id: number;
+  readonly type: ProjectileType;
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+  readonly prevX: number;
+  readonly prevY: number;
+  readonly prevZ: number;
+  readonly yaw: number;
+  readonly pitch: number;
+  readonly prevYaw: number;
+  readonly prevPitch: number;
+  readonly width: number;
+  readonly inGround: boolean;
+}
+
+export interface RecordedBlockDelta {
+  readonly pos: Vec3;
+  readonly previous: BlockState | undefined;
+  readonly current: BlockState | undefined;
+}
+
+export interface RecordedTickFrame {
+  readonly tick: number;
+  readonly timeMs: number;
+  readonly player: RecordedEntityPose;
+  readonly entities: readonly RecordedEntityPose[];
+  readonly projectiles: readonly RecordedProjectilePose[];
+  readonly blockDeltas: readonly RecordedBlockDelta[];
+  readonly events: readonly RecordedTickEvent[];
+}
+
+export interface ReplayClip {
+  readonly startTick: number;
+  readonly endTick: number;
+  readonly baseBlocks: readonly { pos: Vec3; block: BlockState }[];
+  readonly frames: readonly RecordedTickFrame[];
+}
+
+export interface GhostFrame {
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+  readonly yaw: number;
+  readonly pitch: number;
+  readonly isSneaking: boolean;
+}
+
+export interface GhostTrack {
+  readonly version: 1;
+  readonly key: string;
+  readonly durationMs: number;
+  readonly frames: readonly GhostFrame[];
+}
+
+export interface TickRecorderOptions {
+  rollingBuffer?: boolean;
+  maxRollingTicks?: number;
+  recordGhost?: boolean;
+  maxGhostTicks?: number;
+}
+
+export interface StorageLike {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+}
+
+type SerializedGhostTuple = [number, number, number, number, number, 0 | 1];
+interface SerializedGhostEntry {
+  v: 1;
+  d: number;
+  t: number;
+  f: SerializedGhostTuple[];
+}
+type SerializedGhostStore = Record<string, SerializedGhostEntry>;
+
+function posKey(pos: Vec3): string {
+  return pos.x + ',' + pos.y + ',' + pos.z;
+}
+
+function snapshotEntity(e: LivingEntityState): RecordedEntityPose {
+  return {
+    id: e.id,
+    x: e.posX,
+    y: e.posY,
+    z: e.posZ,
+    prevX: e.prevPosX,
+    prevY: e.prevPosY,
+    prevZ: e.prevPosZ,
+    yaw: e.yaw,
+    pitch: e.pitch,
+    prevYaw: e.prevYaw,
+    prevPitch: e.prevPitch,
+    isSneaking: e.isSneaking,
+    isSprinting: e.isSprinting,
+    isBlocking: e.isBlocking,
+    hurtResistantTime: e.hurtResistantTime,
+    maxHurtResistantTime: e.maxHurtResistantTime,
+  };
+}
+
+function snapshotProjectile(p: ProjectileState): RecordedProjectilePose {
+  return {
+    id: p.id,
+    type: p.type,
+    x: p.posX,
+    y: p.posY,
+    z: p.posZ,
+    prevX: p.prevPosX,
+    prevY: p.prevPosY,
+    prevZ: p.prevPosZ,
+    yaw: p.yaw,
+    pitch: p.pitch,
+    prevYaw: p.prevYaw,
+    prevPitch: p.prevPitch,
+    width: p.width,
+    inGround: p.inGround,
+  };
+}
+
+function snapshotGhost(e: LivingEntityState): GhostFrame {
+  return {
+    x: e.posX,
+    y: e.posY,
+    z: e.posZ,
+    yaw: e.yaw,
+    pitch: e.pitch,
+    isSneaking: e.isSneaking,
+  };
+}
+
+function describePhysicsEvent(e: PhysicsEvent): RecordedTickEvent | null {
+  switch (e.type) {
+    case 'tick':
+      return null;
+    case 'sneakEdgeClamp':
+      return { tick: e.tick, kind: 'sneakEdgeClamp', label: 'Kante (Sneak-Clamp)' };
+    case 'blockPlaced':
+      return { tick: e.tick, kind: 'blockPlaced', label: `Block gesetzt (${e.blockPos.x},${e.blockPos.y},${e.blockPos.z})` };
+    case 'blockPlaceFailed':
+      return { tick: e.tick, kind: 'blockPlaceFailed', label: `Klick -> ${e.reason}` };
+    case 'attackHit':
+      return { tick: e.tick, kind: 'attackHit', label: e.critical ? 'Crit-Treffer' : e.sprintBonus ? 'Treffer (Sprint-KB)' : 'Treffer' };
+    case 'attackMiss':
+      return { tick: e.tick, kind: 'attackMiss', label: `Fehlschlag -> ${e.reason}` };
+    case 'knockbackApplied':
+      return { tick: e.tick, kind: 'knockbackApplied', label: e.sprintBonus ? 'Sprint-KB' : 'Base-KB' };
+    case 'sprintPacket':
+      return { tick: e.tick, kind: 'sprintPacket', label: e.packet === 'STOP_SPRINTING' ? 'Stop-Sprint' : 'Start-Sprint' };
+    case 'sprintReset':
+      return { tick: e.tick, kind: 'sprintReset', label: 'Sprint-Reset' };
+    case 'projectileSpawned':
+      return { tick: e.tick, kind: 'projectileSpawned', label: `Wurf (${e.projectile.type})` };
+    case 'projectileHitBlock':
+      return { tick: e.tick, kind: 'projectileHitBlock', label: `Block-Hit (${e.face})` };
+    case 'projectileHitEntity':
+      return { tick: e.tick, kind: 'projectileHitEntity', label: 'Entity-Hit' };
+    case 'enderPearlTeleport':
+      return { tick: e.tick, kind: 'enderPearlTeleport', label: 'Pearl-Teleport' };
+    case 'fireballDeflected':
+      return { tick: e.tick, kind: 'fireballDeflected', label: 'Fireball-Deflect' };
+    case 'fireballExploded':
+      return { tick: e.tick, kind: 'fireballExploded', label: 'Explosion' };
+    case 'playerFell':
+      return { tick: e.tick, kind: 'playerFell', label: 'Absturz (Fall)' };
+  }
+}
+
+export class TickRecorder {
+  private readonly rollingEnabled: boolean;
+  private readonly maxRollingTicks: number;
+  private readonly ghostEnabled: boolean;
+  private readonly maxGhostTicks: number;
+
+  private sim?: Mc189Simulation;
+  private unsubSim?: () => void;
+  private unsubWorld?: () => void;
+
+  private knownBlocks = new Map<string, { pos: Vec3; block: BlockState }>();
+  private pendingDeltas: RecordedBlockDelta[] = [];
+  private pendingEvents: RecordedTickEvent[] = [];
+  private rollingFrames: RecordedTickFrame[] = [];
+  private ghostSamples: { tick: number; pose: GhostFrame }[] = [];
+
+  private wasSneaking = false;
+  private prevHurtTime = 0;
+
+  constructor(options: TickRecorderOptions = {}) {
+    this.rollingEnabled = options.rollingBuffer ?? true;
+    this.maxRollingTicks = Math.max(1, Math.floor(options.maxRollingTicks ?? DEFAULT_ROLLING_TICKS));
+    this.ghostEnabled = options.recordGhost ?? false;
+    this.maxGhostTicks = Math.max(1, Math.floor(options.maxGhostTicks ?? MAX_GHOST_TICKS));
+  }
+
+  attach(sim: Mc189Simulation) {
+    this.dispose();
+    this.sim = sim;
+    this.knownBlocks.clear();
+    this.pendingDeltas = [];
+    this.pendingEvents = [];
+    this.rollingFrames = [];
+    this.ghostSamples = [];
+
+    sim.world.forEachBlock((pos, block) => {
+      this.knownBlocks.set(posKey(pos), { pos: { ...pos }, block });
+    });
+    this.wasSneaking = sim.player.isSneaking;
+    this.prevHurtTime = sim.player.hurtTime;
+
+    if (this.ghostEnabled) {
+      this.ghostSamples.push({ tick: sim.tickCount, pose: snapshotGhost(sim.player) });
+    }
+
+    this.unsubWorld = sim.world.subscribe((pos, block) => {
+      const key = posKey(pos);
+      const previous = this.knownBlocks.get(key)?.block;
+      if (this.rollingEnabled) {
+        this.pendingDeltas.push({ pos: { ...pos }, previous, current: block });
+      }
+      if (block) {
+        this.knownBlocks.set(key, { pos: { ...pos }, block });
+      } else {
+        this.knownBlocks.delete(key);
+      }
+    });
+
+    this.unsubSim = sim.subscribe(this.onEvent);
+  }
+
+  private onEvent = (event: PhysicsEvent) => {
+    const sim = this.sim;
+    if (!sim) return;
+
+    if (event.type !== 'tick') {
+      if (this.rollingEnabled) {
+        const described = describePhysicsEvent(event);
+        if (described) this.pendingEvents.push(described);
+      }
+      return;
+    }
+
+    const player = sim.player;
+    if (this.rollingEnabled) {
+      if (this.wasSneaking && !player.isSneaking) {
+        this.pendingEvents.push({ tick: event.tick, kind: 'unSneak', label: 'Un-Sneak' });
+      } else if (!this.wasSneaking && player.isSneaking) {
+        this.pendingEvents.push({ tick: event.tick, kind: 'sneakStart', label: 'Sneak' });
+      }
+      if (player.hurtTime > this.prevHurtTime) {
+        this.pendingEvents.push({ tick: event.tick, kind: 'playerHurt', label: 'Gegentreffer' });
+      }
+    }
+    this.wasSneaking = player.isSneaking;
+    this.prevHurtTime = player.hurtTime;
+
+    if (this.rollingEnabled) {
+      const frame: RecordedTickFrame = {
+        tick: event.tick,
+        timeMs: event.timeMs,
+        player: snapshotEntity(player),
+        entities: sim.entities.map(snapshotEntity),
+        projectiles: sim.projectiles.map(snapshotProjectile),
+        blockDeltas: this.pendingDeltas,
+        events: this.pendingEvents,
+      };
+      this.pendingDeltas = [];
+      this.pendingEvents = [];
+      this.rollingFrames.push(frame);
+      if (this.rollingFrames.length > this.maxRollingTicks) {
+        this.rollingFrames.shift();
+      }
+    }
+
+    if (this.ghostEnabled) {
+      this.ghostSamples.push({ tick: event.tick, pose: snapshotGhost(player) });
+      if (this.ghostSamples.length > this.maxGhostTicks) {
+        this.ghostSamples.shift();
+      }
+    }
+  };
+
+  get frameCount(): number {
+    return this.rollingFrames.length;
+  }
+
+  captureClip(): ReplayClip | null {
+    if (this.rollingFrames.length === 0) return null;
+    const frames = this.rollingFrames.slice();
+    const baseMap = new Map<string, { pos: Vec3; block: BlockState }>(this.knownBlocks);
+
+    // Rewind pending deltas that happened after the last completed tick
+    for (let i = this.pendingDeltas.length - 1; i >= 0; i--) {
+      const delta = this.pendingDeltas[i];
+      const key = posKey(delta.pos);
+      if (delta.previous) baseMap.set(key, { pos: { ...delta.pos }, block: delta.previous });
+      else baseMap.delete(key);
+    }
+
+    // Rewind every recorded frame's block deltas in reverse to reconstruct exact start world
+    for (let f = frames.length - 1; f >= 0; f--) {
+      const deltas = frames[f].blockDeltas;
+      for (let i = deltas.length - 1; i >= 0; i--) {
+        const delta = deltas[i];
+        const key = posKey(delta.pos);
+        if (delta.previous) baseMap.set(key, { pos: { ...delta.pos }, block: delta.previous });
+        else baseMap.delete(key);
+      }
+    }
+
+    return {
+      startTick: frames[0].tick,
+      endTick: frames[frames.length - 1].tick,
+      baseBlocks: Array.from(baseMap.values()),
+      frames,
+    };
+  }
+
+  extractGhostTrack(key: string, durationMs: number, fromSimTick?: number): GhostTrack | null {
+    if (this.ghostSamples.length === 0) return null;
+    const startIdx =
+      fromSimTick === undefined
+        ? 0
+        : this.ghostSamples.findIndex((s) => s.tick >= fromSimTick);
+    const slice = startIdx < 0 ? [] : this.ghostSamples.slice(startIdx);
+    if (slice.length === 0) return null;
+    const capped = slice.length > this.maxGhostTicks ? slice.slice(-this.maxGhostTicks) : slice;
+    return {
+      version: 1,
+      key,
+      durationMs: Math.max(0, Math.round(durationMs)),
+      frames: capped.map((s) => ({ ...s.pose })),
+    };
+  }
+
+  dispose() {
+    this.unsubSim?.();
+    this.unsubWorld?.();
+    this.unsubSim = undefined;
+    this.unsubWorld = undefined;
+    this.sim = undefined;
+  }
+}
+
+export interface ReplayTickerItem {
+  readonly tick: number;
+  readonly text: string;
+  readonly current: boolean;
+}
+
+/**
+ * Formats a compact list of simulation events up to `upToTick`, deduplicating
+ * back-to-back repeated sneakEdgeClamp ticks so meaningful events stay legible.
+ */
+export function formatReplayTickerEvents(
+  frames: readonly RecordedTickFrame[],
+  upToTick: number,
+  maxItems = 6,
+): ReplayTickerItem[] {
+  const items: ReplayTickerItem[] = [];
+  let prevWasEdgeClamp = false;
+
+  for (const frame of frames) {
+    if (frame.tick > upToTick) break;
+    let sawEdgeClamp = false;
+    for (const evt of frame.events) {
+      if (evt.kind === 'sneakEdgeClamp') {
+        sawEdgeClamp = true;
+        if (prevWasEdgeClamp) continue;
+      }
+      items.push({
+        tick: evt.tick,
+        text: `T${evt.tick}: ${evt.label}`,
+        current: evt.tick === upToTick,
+      });
+    }
+    prevWasEdgeClamp = sawEdgeClamp;
+  }
+
+  return items.length > maxItems ? items.slice(-maxItems) : items;
+}
+
+export function interpolateGhostPose(track: GhostTrack, tickFloat: number): GhostFrame | null {
+  const frames = track.frames;
+  if (frames.length === 0) return null;
+  if (frames.length === 1 || tickFloat <= 0) return { ...frames[0] };
+  const last = frames.length - 1;
+  if (tickFloat >= last) return { ...frames[last] };
+
+  const i = Math.floor(tickFloat);
+  const t = clamp(tickFloat - i, 0, 1);
+  const a = frames[i];
+  const b = frames[i + 1];
+  return {
+    x: a.x + (b.x - a.x) * t,
+    y: a.y + (b.y - a.y) * t,
+    z: a.z + (b.z - a.z) * t,
+    yaw: a.yaw + wrapAngleTo180(b.yaw - a.yaw) * t,
+    pitch: a.pitch + (b.pitch - a.pitch) * t,
+    isSneaking: t < 0.5 ? a.isSneaking : b.isSneaking,
+  };
+}
+
+const r3 = (n: number) => Math.round(n * 1000) / 1000;
+const r2 = (n: number) => Math.round(n * 100) / 100;
+
+function encodeEntry(track: GhostTrack, updatedAt: number): SerializedGhostEntry {
+  return {
+    v: 1,
+    d: Math.max(0, Math.round(track.durationMs)),
+    t: updatedAt,
+    f: track.frames.map((fr) => [r3(fr.x), r3(fr.y), r3(fr.z), r2(fr.yaw), r2(fr.pitch), fr.isSneaking ? 1 : 0]),
+  };
+}
+
+function decodeEntry(key: string, raw: unknown): GhostTrack | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const entry = raw as Partial<SerializedGhostEntry>;
+  if (entry.v !== 1 || typeof entry.d !== 'number' || !Number.isFinite(entry.d) || !Array.isArray(entry.f)) {
+    return null;
+  }
+  const frames: GhostFrame[] = [];
+  for (const tuple of entry.f) {
+    if (!Array.isArray(tuple) || tuple.length < 6) return null;
+    const [x, y, z, yaw, pitch, sneak] = tuple;
+    if (![x, y, z, yaw, pitch].every((v) => typeof v === 'number' && Number.isFinite(v))) return null;
+    frames.push({ x, y, z, yaw, pitch, isSneaking: sneak === 1 });
+  }
+  if (frames.length === 0) return null;
+  return { version: 1, key, durationMs: entry.d, frames };
+}
+
+function byteLength(text: string): number {
+  return text.length * 2;
+}
+
+export function serializeGhostStore(store: SerializedGhostStore): string {
+  return JSON.stringify(store);
+}
+
+export function deserializeGhostStore(raw: string | null): SerializedGhostStore {
+  if (!raw) return {};
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    return parsed as SerializedGhostStore;
+  } catch {
+    return {};
+  }
+}
+
+export function saveGhostTrackToStorage(
+  storage: StorageLike | null | undefined,
+  storageKey: string,
+  track: GhostTrack,
+  nowMs = Date.now(),
+): boolean {
+  if (!storage || track.frames.length === 0) return false;
+  const entry = encodeEntry(track, nowMs);
+  if (byteLength(JSON.stringify(entry)) > MAX_SINGLE_GHOST_BYTES) {
+    return false;
+  }
+  try {
+    const store = deserializeGhostStore(storage.getItem(storageKey));
+    store[track.key] = entry;
+    let json = serializeGhostStore(store);
+
+    // Evict oldest tracks (other than the new one) until within total budget
+    while (byteLength(json) > MAX_TOTAL_GHOST_STORAGE_BYTES) {
+      const oldestKey = Object.keys(store)
+        .filter((k) => k !== track.key)
+        .sort((a, b) => (store[a]?.t ?? 0) - (store[b]?.t ?? 0))[0];
+      if (!oldestKey) return false;
+      delete store[oldestKey];
+      json = serializeGhostStore(store);
+    }
+
+    storage.setItem(storageKey, json);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function loadGhostTrackFromStorage(
+  storage: StorageLike | null | undefined,
+  storageKey: string,
+  trackKey: string,
+): GhostTrack | null {
+  if (!storage) return null;
+  try {
+    const store = deserializeGhostStore(storage.getItem(storageKey));
+    return decodeEntry(trackKey, store[trackKey]);
+  } catch {
+    return null;
+  }
+}
+
+export function replayShortcutCode(keys: KeybindConfig, extraUsed: readonly string[] = []): string {
+  const used = new Set<string>([...Object.values(keys), ...extraUsed]);
+  return ['KeyG', 'KeyH', 'KeyJ', 'KeyK', 'KeyL', 'KeyB', 'F6'].find((code) => !used.has(code)) ?? 'F6';
+}

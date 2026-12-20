@@ -1,11 +1,14 @@
 import { soundEngine } from '../../core/audio/soundEngine';
 import {
-  LivingEntityState, Mc189Simulation, SOLID_BLOCK, TICK_MS, VoxelWorld,
-  type PhysicsEvent, type PlacementFailure, type TickInput,
+  DEFAULT_ROLLING_TICKS, interpolateGhostPose, LivingEntityState, Mc189Simulation, SOLID_BLOCK,
+  TICK_MS, TickRecorder, VoxelWorld,
+  type GhostFrame, type GhostTrack, type PhysicsEvent, type PlacementFailure, type ReplayClip,
+  type TickInput,
 } from '../../core/physics/mc189';
 import { mean, type TrainingRun } from '../../core/render/trainingController';
 import { useAppStore } from '../../core/storage/appStore';
 import type { KeybindConfig, NormalizedInputEvent, SessionResult } from '../../core/types';
+import { bridgeGhostKey, loadBridgePbGhost, saveBridgePbGhost } from './configStore';
 import type { BlockTiming, BridgeConfig } from './types';
 
 export const START = Object.freeze({ ...SOLID_BLOCK });
@@ -56,6 +59,12 @@ export class BridgeRun implements TrainingRun {
   lastError = '';
   raceStart?: number;
   bestMs?: number;
+  lastFailClip: ReplayClip | null = null;
+  lastFailReason = '';
+  newPbAchieved = false;
+  pbGhost: GhostTrack | null = null;
+  private recorder: TickRecorder;
+  private raceStartTick?: number;
   private unsubscribe: () => void;
   private edge?: number;
   private sneakStart?: number;
@@ -67,7 +76,16 @@ export class BridgeRun implements TrainingRun {
 
   constructor(readonly config: BridgeConfig, private read: () => TickInput) {
     this.sim = arena(config, read);
+    this.recorder = new TickRecorder({
+      rollingBuffer: true,
+      maxRollingTicks: DEFAULT_ROLLING_TICKS,
+      recordGhost: config.mode === 'target-race',
+    });
+    this.recorder.attach(this.sim);
     this.unsubscribe = this.sim.subscribe(this.onEvent);
+    if (config.mode === 'target-race') {
+      this.pbGhost = loadBridgePbGhost(config.axis, config.distance);
+    }
     for (const session of useAppStore.getState().sessions) {
       const c = session.metrics.custom;
       if (session.moduleId === 'bridge-rhythm' && c?.mode === 'target-race'
@@ -75,6 +93,16 @@ export class BridgeRun implements TrainingRun {
         this.bestMs = Math.min(this.bestMs ?? Infinity, c.raceMs);
       }
     }
+  }
+
+  getGhostPose(): GhostFrame | null {
+    if (this.config.mode !== 'target-race' || this.config.showPbGhost === false || !this.pbGhost) {
+      return null;
+    }
+    const tickFloat = this.raceStartTick === undefined
+      ? 0
+      : Math.max(0, this.sim.tickCount - this.raceStartTick + this.sim.renderPartialTicks);
+    return interpolateGhostPose(this.pbGhost, tickFloat);
   }
 
   get last() { return this.streak ? this.blocks.at(-1) : undefined; }
@@ -93,12 +121,14 @@ export class BridgeRun implements TrainingRun {
 
   reset() {
     this.unsubscribe();
+    this.recorder.dispose();
     this.attemptOffset = this.elapsed;
     this.streak = 0;
-    this.edge = this.sneakStart = this.released = this.raceStart = undefined;
+    this.edge = this.sneakStart = this.released = this.raceStart = this.raceStartTick = undefined;
     this.failure = this.falling = undefined;
     this.lastError = '';
     this.sim = arena(this.config, this.read);
+    this.recorder.attach(this.sim);
     this.unsubscribe = this.sim.subscribe(this.onEvent);
   }
 
@@ -139,7 +169,10 @@ export class BridgeRun implements TrainingRun {
       beatDeltaMs: this.config.mode === 'paced-bridge' ? time - Math.round(time / period) * period : undefined,
     });
     this.bestStreak = Math.max(this.bestStreak, ++this.streak);
-    this.raceStart ??= time;
+    if (this.raceStart === undefined) {
+      this.raceStart = time;
+      this.raceStartTick = this.sim.tickCount;
+    }
     this.edge = this.released = undefined;
     if (this.sneakStart !== undefined) this.sneakStart = time;
     this.failure = undefined;
@@ -185,17 +218,36 @@ export class BridgeRun implements TrainingRun {
         if (player.posY < -4) {
           this.falls++;
           this.lastFall = this.falling ?? this.diagnose(time);
+          this.lastFailReason = this.lastFall;
+          this.lastFailClip = this.recorder.captureClip();
           this.bannerUntil = time + 1800;
           this.reset();
           break;
         }
         if (this.config.mode !== 'target-race') break;
         const under = world.getBlock(Math.floor(player.posX), 0, Math.floor(player.posZ));
-        if (under !== START) this.raceStart ??= time;
+        if (under !== START && this.raceStart === undefined) {
+          this.raceStart = time;
+          this.raceStartTick = this.sim.tickCount;
+        }
         if (under === GOAL && player.onGround && player.posY === 1) {
           this.done = true;
+          const isNewPb = this.bestMs === undefined || this.raceMs < this.bestMs;
           this.bestMs = Math.min(this.bestMs ?? Infinity, this.raceMs);
+          if (isNewPb) {
+            const track = this.recorder.extractGhostTrack(
+              bridgeGhostKey(this.config.axis, this.config.distance),
+              this.raceMs,
+              this.raceStartTick,
+            );
+            if (track) {
+              saveBridgePbGhost(track);
+              this.pbGhost = track;
+              this.newPbAchieved = true;
+            }
+          }
           this.unsubscribe();
+          this.recorder.dispose();
         }
       }
     }
@@ -223,7 +275,8 @@ export class BridgeRun implements TrainingRun {
         accuracyPercent: 100 * hits / Math.max(1, hits + misses),
         avgDeltaMs: mean(this.blocks.map(b => b.beatDeltaMs === undefined ? undefined : Math.abs(b.beatDeltaMs))),
         custom: {
-          ...this.config, falls: this.falls, avgBlocksPerSecond: avg.speed,
+          mode: this.config.mode, axis: this.config.axis, distance: this.config.distance,
+          blocksPerSecond: this.config.blocksPerSecond, falls: this.falls, avgBlocksPerSecond: avg.speed,
           ...(this.done && { raceMs: this.raceMs }), ...this.errors,
           ...(avg.sneak !== null && { avgSneakDurationMs: avg.sneak }),
           ...(avg.release !== null && { avgPlaceToUnsneakMs: avg.release }),
@@ -236,5 +289,8 @@ export class BridgeRun implements TrainingRun {
     };
   }
 
-  dispose() { this.unsubscribe(); }
+  dispose() {
+    this.unsubscribe();
+    this.recorder.dispose();
+  }
 }

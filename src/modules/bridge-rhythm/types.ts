@@ -4,6 +4,7 @@ export interface BridgeConfig {
   axis: 'straight' | 'diagonal';
   distance: typeof distances[number];
   blocksPerSecond: number;
+  showPbGhost?: boolean;
 }
 
 export interface BlockTiming {

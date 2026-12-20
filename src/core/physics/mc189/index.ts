@@ -10,3 +10,4 @@ export * from './projectiles';
 export * from './simulation';
 export * from './interpolation';
 export * from './inputBridge';
+export * from './replay';

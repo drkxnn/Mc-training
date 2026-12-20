@@ -3,17 +3,21 @@ import { inputManager } from '../../core/input/inputManager';
 import {
   clamp,
   createInputBridge,
+  DEFAULT_ROLLING_TICKS,
   eyePosition,
   LivingEntityState,
   Mc189Simulation,
   predictEnderPearlTrajectory,
+  replayShortcutCode,
+  TickRecorder,
   type BlockFace,
   type PhysicsEvent,
   type ProjectileState,
+  type ReplayClip,
   type TickInput,
   type Vec3,
 } from '../../core/physics/mc189';
-import { Mc189Renderer, type RenderTrajectory } from '../../core/render/mc189Renderer';
+import { Mc189Renderer, type RenderTrajectory, type ReplayPlaybackState } from '../../core/render/mc189Renderer';
 import { useAppStore } from '../../core/storage/appStore';
 import type {
   AudioCueType,
@@ -143,6 +147,9 @@ export class PearlTrainerRun {
   lastDiagnosis: ThrowDiagnosis | null = null;
   postThrowTrail: PostThrowTrail | null = null;
   statusBanner: string | null = null;
+  lastFailClip: ReplayClip | null = null;
+  lastFailReason: string | null = null;
+  private recorder: TickRecorder;
 
   // Attempt internal state
   private attemptState: AttemptState = 'aiming';
@@ -197,6 +204,7 @@ export class PearlTrainerRun {
     this.arcPreviewEnabled = config.runMode === 'practice' && config.showArcPreview;
     this.arcPreviewUsedInRun = this.arcPreviewEnabled;
     this.activeSlot = this.initialSlotForMode();
+    this.recorder = new TickRecorder({ rollingBuffer: true, maxRollingTicks: DEFAULT_ROLLING_TICKS });
 
     this.loadScenario();
   }
@@ -443,6 +451,7 @@ export class PearlTrainerRun {
   private clearAttempt() {
     this.unsubscribeSim?.();
     this.unsubscribeSim = undefined;
+    this.recorder.dispose();
     if (this.sim) {
       for (const shot of [...this.sim.projectiles]) this.sim.removeProjectile(shot);
       for (const { x, y, z } of this.placedBlocks) this.sim.world.removeBlock(x, y, z);
@@ -474,6 +483,7 @@ export class PearlTrainerRun {
       readInput: () => this.buildTickInput(this.readRawInput()),
     });
     this.unsubscribeSim = this.sim.subscribe(this.onPhysicsEvent);
+    this.recorder.attach(this.sim);
 
     this.attemptState = 'aiming';
     this.attemptStartMs = this.elapsedMs;
@@ -823,6 +833,11 @@ export class PearlTrainerRun {
     this.lastDiagnosis = diagnosis;
     this.postThrowTrail = trail;
 
+    if (diagnosis.outcome === 'MISS' || diagnosis.outcome === 'SIDE_WALL_HIT') {
+      this.lastFailReason = diagnosis.headline;
+      this.lastFailClip = this.recorder.captureClip();
+    }
+
     const isSuccess =
       diagnosis.outcome === 'CLEAN_LANDING' || diagnosis.outcome === 'CLUTCH_SUCCESS';
 
@@ -1075,6 +1090,7 @@ export class PearlTrainerEngine {
   private lastFramePerf = 0;
   private lastHudNotifyPerf = 0;
   private pausedAtPerf = 0;
+  private replay: ReplayPlaybackState | null = null;
   private summary: PearlTrainerSummary | null = null;
 
   constructor() {
@@ -1143,15 +1159,27 @@ export class PearlTrainerEngine {
       event.code === 'Escape' &&
       event.kind === 'down' &&
       this.phase === 'paused' &&
+      !this.replay?.active &&
       performance.now() - this.pausedAtPerf > ESCAPE_DEBOUNCE_MS
     ) {
       this.finishRun();
       return;
     }
 
-    if (this.phase !== 'running') return;
-
     const { keybinds } = useAppStore.getState();
+
+    // Fail-Replay shortcut (works while running, paused, or finished)
+    if (
+      event.kind === 'down' &&
+      event.code === replayShortcutCode(keybinds, [pearlResetCode(keybinds), 'KeyV']) &&
+      this.run.lastFailClip &&
+      !this.replay?.active
+    ) {
+      this.startFailReplay();
+      return;
+    }
+
+    if (this.phase !== 'running' || this.replay?.active) return;
 
     // Manual attempt reset without leaving Pointer Lock
     if (event.kind === 'down' && event.code === pearlResetCode(keybinds)) {
@@ -1188,6 +1216,7 @@ export class PearlTrainerEngine {
   }
 
   private unbind() {
+    this.replay = null;
     if (this.phase === 'running' || this.phase === 'paused') this.stop('idle');
     for (const unsubscribe of this.cleanups.splice(0)) unsubscribe();
     this.bridge?.dispose();
@@ -1204,9 +1233,40 @@ export class PearlTrainerEngine {
 
   public start() {
     if (this.phase === 'running') return;
+    if (this.replay?.active) this.stopFailReplay();
     this.pointerLockError = null;
     void soundEngine.unlock();
     void this.renderer?.pointerLock.request();
+  }
+
+  public startFailReplay() {
+    const clip = this.run.lastFailClip;
+    if (!clip || !this.renderer) return;
+    if (this.phase === 'running') {
+      this.pausedAtPerf = performance.now();
+      this.stop('paused');
+    }
+    this.renderer.startReplay(clip, {
+      fov: useAppStore.getState().settings.fov,
+      onState: (state) => {
+        this.replay = state;
+        this.notify();
+      },
+      onExit: () => {
+        this.replay = null;
+        this.notify();
+      },
+    });
+  }
+
+  public restartFailReplay() {
+    this.renderer?.restartReplay();
+  }
+
+  public stopFailReplay() {
+    this.renderer?.stopReplay();
+    this.replay = null;
+    this.notify();
   }
 
   public resume() {
@@ -1244,6 +1304,10 @@ export class PearlTrainerEngine {
       return;
     }
     this.pointerLockError = null;
+    if (this.replay?.active) {
+      this.renderer?.stopReplay();
+      this.replay = null;
+    }
     if (this.phase !== 'paused') {
       this.runConfig = usePearlTrainerConfigStore.getState().config;
       this.run.dispose();
@@ -1289,12 +1353,16 @@ export class PearlTrainerEngine {
   };
 
   private renderCurrentFrame() {
-    if (!this.renderer) return;
+    if (!this.renderer || this.replay?.active) return;
     this.renderer.setTrajectories(this.run.getRenderTrajectories());
     this.renderer.render(this.run.sim, useAppStore.getState().settings.fov);
   }
 
   private finishRun() {
+    if (this.replay?.active) {
+      this.renderer?.stopReplay();
+      this.replay = null;
+    }
     this.stop('finished');
     this.summary = this.run.buildSummary(this.startedAtIso, true);
     soundEngine.play('end');
@@ -1345,6 +1413,9 @@ export class PearlTrainerEngine {
 
       lastDiagnosis: this.run.lastDiagnosis,
       statusBanner: this.run.statusBanner,
+      canReplayLastFail: !!this.run.lastFailClip,
+      lastFailReason: this.run.lastFailReason,
+      replay: this.replay,
       summary: this.summary,
     };
   }

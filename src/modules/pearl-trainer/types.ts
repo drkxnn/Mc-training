@@ -1,4 +1,5 @@
 import type { BlockFace, Vec3 } from '../../core/physics/mc189';
+import type { ReplayPlaybackState } from '../../core/render/mc189Renderer';
 import type { SessionResult } from '../../core/types';
 
 export type PearlTrainerMode = 'progressive-platforms' | 'void-clutch' | 'obstacle-arc';
@@ -181,5 +182,8 @@ export interface PearlTrainerSnapshot {
 
   readonly lastDiagnosis: ThrowDiagnosis | null;
   readonly statusBanner: string | null;
+  readonly canReplayLastFail: boolean;
+  readonly lastFailReason: string | null;
+  readonly replay: ReplayPlaybackState | null;
   readonly summary: PearlTrainerSummary | null;
 }

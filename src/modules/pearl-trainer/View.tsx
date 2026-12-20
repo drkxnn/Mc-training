@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { formatInputCode } from '../../core/input/inputManager';
+import { replayShortcutCode } from '../../core/physics/mc189';
 import { computeModuleStats, useAppStore } from '../../core/storage/appStore';
 import type { KeybindAction, ModuleViewProps } from '../../core/types';
 import { ms } from '../../ui/TrainingViewport';
@@ -269,6 +270,9 @@ export function PearlTrainerView({ module }: ModuleViewProps) {
     return formatInputCode(keybinds[action]);
   };
   const resetKeyLabel = formatInputCode(pearlResetCode(keybinds));
+  const replayKeyLabel = formatInputCode(
+    replayShortcutCode(keybinds, [pearlResetCode(keybinds), 'KeyV']),
+  );
   const moveKeys = [
     keybinds.moveForward,
     keybinds.moveLeft,
@@ -801,7 +805,7 @@ export function PearlTrainerView({ module }: ModuleViewProps) {
         </div>
 
         {/* Live HUD */}
-        {isActive && (
+        {isActive && !snapshot.replay?.active && (
           <>
             <div className="pointer-events-none absolute inset-x-0 top-0 flex flex-wrap items-start justify-between gap-2 p-2 text-white">
               {/* Top-Left HUD */}
@@ -896,6 +900,10 @@ export function PearlTrainerView({ module }: ModuleViewProps) {
                   </div>
                   <div className="text-[11px] text-neutral-300">
                     {snapshot.lastDiagnosis.telemetryLine}
+                    {snapshot.canReplayLastFail &&
+                      (snapshot.lastDiagnosis.outcome === 'MISS' ||
+                        snapshot.lastDiagnosis.outcome === 'SIDE_WALL_HIT') &&
+                      ` · [${replayKeyLabel}] Letzte 3s in 0.25×`}
                   </div>
                 </div>
               </div>
@@ -935,8 +943,41 @@ export function PearlTrainerView({ module }: ModuleViewProps) {
           </>
         )}
 
+        {/* 0.25x Fail-Replay Overlay */}
+        {snapshot.replay?.active && (
+          <div className="pointer-events-none absolute inset-x-2 top-2 space-y-1 border border-neutral-800 bg-black/80 p-2 font-mono text-xs text-white">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <strong>
+                0.25× FAIL-REPLAY · Tick T{snapshot.replay.currentTick} ({snapshot.replay.frameIndex + 1}/
+                {snapshot.replay.totalFrames})
+                {snapshot.lastFailReason ? ` · ${snapshot.lastFailReason}` : ''}
+              </strong>
+              <span>{snapshot.replay.playing ? 'Läuft (0.25×)' : 'Beendet'}</span>
+            </div>
+            <div className="text-[11px] text-amber-200">
+              {snapshot.replay.eventsLine || 'Keine Tick-Events bis hier'}
+            </div>
+            <div className="pointer-events-auto flex flex-wrap gap-2 pt-1 font-sans">
+              <button
+                type="button"
+                onClick={() => engine.restartFailReplay()}
+                className="border border-white bg-white px-2.5 py-0.5 text-neutral-900"
+              >
+                Erneut 0.25×
+              </button>
+              <button
+                type="button"
+                onClick={() => engine.stopFailReplay()}
+                className="border border-white px-2.5 py-0.5 text-white hover:bg-white/10"
+              >
+                Replay schließen (Esc)
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* Idle / Finished Overlay */}
-        {(phase === 'idle' || phase === 'finished') && (
+        {(phase === 'idle' || phase === 'finished') && !snapshot.replay?.active && (
           <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-end gap-1 pb-3">
             <button
               type="button"
@@ -959,7 +1000,7 @@ export function PearlTrainerView({ module }: ModuleViewProps) {
         )}
 
         {/* Pause Overlay */}
-        {phase === 'paused' && (
+        {phase === 'paused' && !snapshot.replay?.active && (
           <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/55 text-white">
             <div className="text-sm font-semibold uppercase tracking-wide">Pausiert</div>
             <div className="font-mono text-xs">
@@ -983,6 +1024,15 @@ export function PearlTrainerView({ module }: ModuleViewProps) {
               >
                 Versuch zurücksetzen
               </button>
+              {snapshot.canReplayLastFail && (
+                <button
+                  type="button"
+                  onClick={() => engine.startFailReplay()}
+                  className="border border-amber-300 px-3 py-1 text-xs text-amber-200 hover:bg-white/10"
+                >
+                  Letzte 3s in 0.25× ({replayKeyLabel})
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => engine.finishEarly()}
@@ -1113,11 +1163,22 @@ export function PearlTrainerView({ module }: ModuleViewProps) {
             </details>
           )}
 
-          <p className="text-xs text-neutral-600">
-            {summary.savedSession
-              ? 'Session über appStore gespeichert.'
-              : 'Run ohne Versuche – nicht gespeichert.'}
-          </p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs text-neutral-600">
+              {summary.savedSession
+                ? 'Session über appStore gespeichert.'
+                : 'Run ohne Versuche – nicht gespeichert.'}
+            </p>
+            {snapshot.canReplayLastFail && (
+              <button
+                type="button"
+                onClick={() => engine.startFailReplay()}
+                className="border border-neutral-800 bg-white px-2.5 py-1 text-xs hover:bg-neutral-100"
+              >
+                Letzte 3s in 0.25× ({replayKeyLabel})
+              </button>
+            )}
+          </div>
         </div>
       )}
 

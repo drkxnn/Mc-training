@@ -1,5 +1,8 @@
 import { soundEngine } from '../../core/audio/soundEngine';
-import { clamp, COMBAT, eyePosition, TICK_MS, type Mc189Simulation, type PhysicsEvent, type TickInput } from '../../core/physics/mc189';
+import {
+  clamp, COMBAT, DEFAULT_ROLLING_TICKS, eyePosition, TICK_MS, TickRecorder,
+  type Mc189Simulation, type PhysicsEvent, type ReplayClip, type TickInput,
+} from '../../core/physics/mc189';
 import { mean, type TrainingRun } from '../../core/render/trainingController';
 import { useAppStore } from '../../core/storage/appStore';
 import type { SessionResult } from '../../core/types';
@@ -32,6 +35,9 @@ export class CombatRun implements TrainingRun {
   bestChain = 0;
   readonly durationMs?: number;
   readonly hitGoal?: number;
+  lastFailClip: ReplayClip | null = null;
+  lastFailReason = '';
+  private recorder: TickRecorder;
   private unsubscribe: () => void;
   private input: TickInput = {};
   private wasForward = false;
@@ -46,6 +52,8 @@ export class CombatRun implements TrainingRun {
       this.input = read();
       return this.input;
     });
+    this.recorder = new TickRecorder({ rollingBuffer: true, maxRollingTicks: DEFAULT_ROLLING_TICKS });
+    this.recorder.attach(this.sim);
     this.unsubscribe = this.sim.subscribe(this.onEvent);
   }
 
@@ -84,11 +92,17 @@ export class CombatRun implements TrainingRun {
           last.kb = e.sprintBonus ? 'SPRINT-KB' : 'BASE-KB';
           this.sprintChain = e.sprintBonus ? this.sprintChain + 1 : 0;
           this.bestChain = Math.max(this.bestChain, this.sprintChain);
+          if (!e.sprintBonus && this.hits.length > 1) {
+            this.lastFailReason = 'Kein Sprint-Reset (Base-KB)';
+            this.lastFailClip = this.recorder.captureClip();
+          }
         }
         break;
       case 'attackMiss':
         if (e.reason === 'INVULNERABLE' || e.reason === 'COOLDOWN') break;
         this.misses++;
+        this.lastFailReason = e.reason === 'MISS' ? 'Fehlschlag (10T Miss-Penalty)' : 'Fehlschlag';
+        this.lastFailClip = this.recorder.captureClip();
         if (e.reason === 'MISS' && sim.leftClickCounter === sim.profile.missPenaltyTicks) {
           this.penalties++;
           this.penaltyUntil = e.timeMs + sim.leftClickCounter * TICK_MS;
@@ -104,10 +118,13 @@ export class CombatRun implements TrainingRun {
           this.lastTrade = e.tick;
           this.incoming++;
           this.combo = this.sprintChain = 0;
+          this.lastFailReason = 'Trade-Gegentreffer';
+          this.lastFailClip = this.recorder.captureClip();
         }
         if (this.elapsed >= (this.durationMs ?? Infinity) || this.hits.length >= (this.hitGoal ?? Infinity)) {
           this.done = true;
           this.unsubscribe();
+          this.recorder.dispose();
         }
     }
   };
@@ -181,5 +198,8 @@ export class CombatRun implements TrainingRun {
     };
   }
 
-  dispose() { this.unsubscribe(); }
+  dispose() {
+    this.unsubscribe();
+    this.recorder.dispose();
+  }
 }

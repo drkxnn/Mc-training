@@ -1,8 +1,11 @@
 import * as THREE from 'three';
 import {
-  CAMERA, COMBAT, getInterpolatedEntity, getMouseOver, getRotationVector, HITBOX,
-  type BlockState, type LivingEntityState, type Mc189Simulation, type Vec3, type VoxelWorld,
+  CAMERA, COMBAT, formatReplayTickerEvents, getInterpolatedEntity, getMouseOver, getRotationVector,
+  HITBOX, LivingEntityState, Mc189Simulation, ProjectileState, TICK_MS, VoxelWorld,
+  type BlockState, type GhostFrame, type RecordedEntityPose, type RecordedProjectilePose,
+  type ReplayClip, type ReplayTickerItem, type Vec3,
 } from '../physics/mc189';
+import { GhostPlayerMesh } from './ghostMesh';
 import { CanvasPointerLock } from './pointerLock';
 import { ProjectileMeshes } from './projectileMeshes';
 import { TargetBoxMeshes, type RenderTargetBox } from './targetBoxMeshes';
@@ -10,6 +13,27 @@ import { TrajectoryMeshes, type RenderTrajectory } from './trajectoryMeshes';
 import { blockTransform, VoxelMeshes, type BlockColor } from './voxelMeshes';
 
 export type { RenderTargetBox, RenderTrajectory };
+
+export const REPLAY_SPEED = 0.25;
+
+export interface ReplayPlaybackState {
+  readonly active: boolean;
+  readonly playing: boolean;
+  readonly speed: typeof REPLAY_SPEED;
+  readonly currentTick: number;
+  readonly startTick: number;
+  readonly endTick: number;
+  readonly frameIndex: number;
+  readonly totalFrames: number;
+  readonly eventsLine: string;
+  readonly recentEvents: readonly ReplayTickerItem[];
+}
+
+export interface ReplayStartOptions {
+  fov?: number;
+  onState?: (state: ReplayPlaybackState) => void;
+  onExit?: () => void;
+}
 
 export interface Mc189RendererOptions {
   blockColor?: BlockColor;
@@ -87,8 +111,42 @@ function createModel(cube: THREE.BoxGeometry, edges: THREE.EdgesGeometry) {
   };
 }
 
+function applyEntityPose(target: LivingEntityState, pose: RecordedEntityPose) {
+  target.id = pose.id;
+  target.posX = pose.x;
+  target.posY = pose.y;
+  target.posZ = pose.z;
+  target.prevPosX = pose.prevX;
+  target.prevPosY = pose.prevY;
+  target.prevPosZ = pose.prevZ;
+  target.yaw = pose.yaw;
+  target.pitch = pose.pitch;
+  target.prevYaw = pose.prevYaw;
+  target.prevPitch = pose.prevPitch;
+  target.isSneaking = pose.isSneaking;
+  target.isSprinting = pose.isSprinting;
+  target.isBlocking = pose.isBlocking;
+  target.hurtResistantTime = pose.hurtResistantTime;
+  target.maxHurtResistantTime = pose.maxHurtResistantTime;
+}
+
+function applyProjectilePose(target: ProjectileState, pose: RecordedProjectilePose) {
+  target.posX = pose.x;
+  target.posY = pose.y;
+  target.posZ = pose.z;
+  target.prevPosX = pose.prevX;
+  target.prevPosY = pose.prevY;
+  target.prevPosZ = pose.prevZ;
+  target.yaw = pose.yaw;
+  target.pitch = pose.pitch;
+  target.prevYaw = pose.prevYaw;
+  target.prevPitch = pose.prevPitch;
+  target.inGround = pose.inGround;
+}
+
 export class Mc189Renderer {
   readonly pointerLock: CanvasPointerLock;
+  private readonly canvas: HTMLCanvasElement;
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
   private readonly camera = new THREE.PerspectiveCamera(CAMERA.defaultFov, 1, 0.03, 160);
@@ -96,6 +154,7 @@ export class Mc189Renderer {
   private readonly shots = new ProjectileMeshes();
   private readonly targetBoxes = new TargetBoxMeshes();
   private readonly trajectories = new TrajectoryMeshes();
+  private readonly ghost = new GhostPlayerMesh();
   private readonly cube = new THREE.BoxGeometry();
   private readonly edges = new THREE.EdgesGeometry(this.cube);
   private readonly selection = new THREE.LineSegments(this.edges, new THREE.LineBasicMaterial({ color: 0x080a0c }));
@@ -105,11 +164,34 @@ export class Mc189Renderer {
   private lastSim?: Mc189Simulation;
   private lastFov = CAMERA.defaultFov;
   private disposed = false;
+  private replayState?: {
+    clip: ReplayClip;
+    fov: number;
+    onState?: (state: ReplayPlaybackState) => void;
+    onExit?: () => void;
+    world: VoxelWorld;
+    player: LivingEntityState;
+    entities: Map<number, LivingEntityState>;
+    projectiles: Map<number, ProjectileState>;
+    sim: Mc189Simulation;
+    tickFloat: number;
+    appliedIndex: number;
+    playing: boolean;
+    lastFrameMs: number;
+    rafId: number;
+    lastEmittedTick: number;
+    lastEmittedPlaying: boolean;
+    onKeyDown: (e: KeyboardEvent) => void;
+    savedGhostVisible: boolean;
+    savedBoxesVisible: boolean;
+    savedTrajectoriesVisible: boolean;
+  };
   showHitboxes: boolean;
   showExpanded: boolean;
   showProjectileTrails: boolean;
 
   constructor(canvas: HTMLCanvasElement, options: Mc189RendererOptions = {}) {
+    this.canvas = canvas;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.pointerLock = new CanvasPointerLock(canvas, options);
@@ -122,18 +204,246 @@ export class Mc189Renderer {
     sun.position.set(6, 12, 4);
     this.selection.matrixAutoUpdate = false;
     this.scene.add(new THREE.HemisphereLight(0xffffff, 0xc3cedc, 1.9), sun, this.blocks.group, this.selection);
-    this.scene.add(this.shots.group, this.targetBoxes.group, this.trajectories.group);
+    this.scene.add(this.shots.group, this.targetBoxes.group, this.trajectories.group, this.ghost.group);
     const resize = () => {
       if (this.disposed) return;
       const width = Math.max(1, canvas.clientWidth), height = Math.max(1, canvas.clientHeight);
       this.renderer.setSize(width, height, false);
       this.camera.aspect = width / height;
       this.camera.updateProjectionMatrix();
-      if (this.lastSim) this.render(this.lastSim, this.lastFov);
+      if (this.replayState) this.renderReplayFrame();
+      else if (this.lastSim) this.render(this.lastSim, this.lastFov);
     };
     this.observer = new ResizeObserver(resize);
     this.observer.observe(canvas);
     resize();
+  }
+
+  get isReplaying(): boolean {
+    return this.replayState !== undefined;
+  }
+
+  setGhostPose(pose: GhostFrame | null) {
+    this.ghost.update(pose);
+  }
+
+  startReplay(clip: ReplayClip, options: ReplayStartOptions = {}) {
+    if (this.disposed || clip.frames.length === 0) return;
+    this.teardownReplay(false);
+    this.pointerLock.release();
+    this.pointerLock.enabled = false;
+
+    const world = new VoxelWorld();
+    for (const entry of clip.baseBlocks) {
+      world.setBlock(entry.pos.x, entry.pos.y, entry.pos.z, entry.block);
+    }
+    const player = new LivingEntityState(0, 0, 0);
+    const sim = new Mc189Simulation({ world, player, entities: [] });
+    const savedGhostVisible = this.ghost.group.visible;
+    const savedBoxesVisible = this.targetBoxes.group.visible;
+    const savedTrajectoriesVisible = this.trajectories.group.visible;
+    this.ghost.group.visible = false;
+    this.targetBoxes.group.visible = false;
+    this.trajectories.group.visible = false;
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.code === 'Escape' || e.key === 'Escape') {
+        e.preventDefault();
+        this.stopReplay();
+      }
+    };
+    this.canvas.ownerDocument.addEventListener('keydown', onKeyDown);
+
+    this.replayState = {
+      clip,
+      fov: options.fov ?? this.lastFov,
+      onState: options.onState,
+      onExit: options.onExit,
+      world,
+      player,
+      entities: new Map(),
+      projectiles: new Map(),
+      sim,
+      tickFloat: 0,
+      appliedIndex: -1,
+      playing: true,
+      lastFrameMs: performance.now(),
+      rafId: 0,
+      lastEmittedTick: -1,
+      lastEmittedPlaying: false,
+      onKeyDown,
+      savedGhostVisible,
+      savedBoxesVisible,
+      savedTrajectoriesVisible,
+    };
+
+    this.syncWorld(world);
+    this.renderReplayFrame(true);
+    this.replayState.rafId = requestAnimationFrame(this.replayLoop);
+  }
+
+  restartReplay() {
+    const r = this.replayState;
+    if (!r || this.disposed) return;
+    cancelAnimationFrame(r.rafId);
+    const world = new VoxelWorld();
+    for (const entry of r.clip.baseBlocks) {
+      world.setBlock(entry.pos.x, entry.pos.y, entry.pos.z, entry.block);
+    }
+    r.world = world;
+    r.entities.clear();
+    r.projectiles.clear();
+    r.sim = new Mc189Simulation({ world, player: r.player, entities: [] });
+    r.tickFloat = 0;
+    r.appliedIndex = -1;
+    r.playing = true;
+    r.lastFrameMs = performance.now();
+    r.lastEmittedTick = -1;
+    this.syncWorld(world);
+    this.renderReplayFrame(true);
+    r.rafId = requestAnimationFrame(this.replayLoop);
+  }
+
+  stopReplay() {
+    this.teardownReplay(true);
+  }
+
+  private teardownReplay(restoreLive: boolean) {
+    const r = this.replayState;
+    if (!r) return;
+    this.replayState = undefined;
+    cancelAnimationFrame(r.rafId);
+    this.canvas.ownerDocument.removeEventListener('keydown', r.onKeyDown);
+    r.entities.clear();
+    r.projectiles.clear();
+    this.ghost.group.visible = r.savedGhostVisible;
+    this.targetBoxes.group.visible = r.savedBoxesVisible;
+    this.trajectories.group.visible = r.savedTrajectoriesVisible;
+    this.pointerLock.enabled = true;
+
+    if (restoreLive && !this.disposed) {
+      if (this.lastSim) {
+        this.syncWorld(this.lastSim.world);
+        this.render(this.lastSim, this.lastFov);
+      } else {
+        this.shots.sync([], 0, false);
+        for (const model of this.models.values()) model.dispose();
+        this.models.clear();
+      }
+      r.onExit?.();
+    }
+  }
+
+  private replayLoop = (now: number) => {
+    const r = this.replayState;
+    if (!r || this.disposed || !r.playing) return;
+    const dt = Math.min(100, Math.max(0, now - r.lastFrameMs));
+    r.lastFrameMs = now;
+    const maxIndex = Math.max(0, r.clip.frames.length - 1);
+    r.tickFloat += (dt * REPLAY_SPEED) / TICK_MS;
+    if (r.tickFloat >= maxIndex) {
+      r.tickFloat = maxIndex;
+      r.playing = false;
+    }
+    this.renderReplayFrame();
+    if (r.playing) {
+      r.rafId = requestAnimationFrame(this.replayLoop);
+    }
+  };
+
+  private renderReplayFrame(forceEmit = false) {
+    const r = this.replayState;
+    if (!r || this.disposed) return;
+    const frames = r.clip.frames;
+    const maxIndex = frames.length - 1;
+    const frameIndex = Math.min(maxIndex, Math.max(0, Math.floor(r.tickFloat)));
+    const partial = frameIndex >= maxIndex ? 1 : r.tickFloat - frameIndex;
+
+    // Apply block deltas forward sequentially up to frameIndex
+    while (r.appliedIndex < frameIndex) {
+      r.appliedIndex++;
+      for (const delta of frames[r.appliedIndex].blockDeltas) {
+        if (delta.current) r.world.setBlock(delta.pos.x, delta.pos.y, delta.pos.z, delta.current);
+        else r.world.removeBlock(delta.pos.x, delta.pos.y, delta.pos.z);
+      }
+    }
+
+    const frame = frames[frameIndex];
+    applyEntityPose(r.player, frame.player);
+    r.sim.renderPartialTicks = partial;
+
+    // Update entities by id
+    const seenEntityIds = new Set<number>();
+    const activeEntities: LivingEntityState[] = [];
+    for (const ep of frame.entities) {
+      seenEntityIds.add(ep.id);
+      let ent = r.entities.get(ep.id);
+      if (!ent) {
+        ent = new LivingEntityState(ep.x, ep.y, ep.z);
+        r.entities.set(ep.id, ent);
+      }
+      applyEntityPose(ent, ep);
+      activeEntities.push(ent);
+    }
+    for (const id of [...r.entities.keys()]) {
+      if (!seenEntityIds.has(id)) r.entities.delete(id);
+    }
+
+    // Update projectiles by id
+    const seenShotIds = new Set<number>();
+    const activeShots: ProjectileState[] = [];
+    for (const pp of frame.projectiles) {
+      seenShotIds.add(pp.id);
+      let shot = r.projectiles.get(pp.id);
+      if (!shot) {
+        shot = new ProjectileState(pp.id, pp.type, r.player, pp.x, pp.y, pp.z);
+        r.projectiles.set(pp.id, shot);
+      }
+      applyProjectilePose(shot, pp);
+      activeShots.push(shot);
+    }
+    for (const id of [...r.projectiles.keys()]) {
+      if (!seenShotIds.has(id)) r.projectiles.delete(id);
+    }
+
+    updateCamera(this.camera, r.sim, r.fov);
+    this.selection.visible = false;
+    this.shots.sync(activeShots, partial, this.showProjectileTrails);
+
+    for (const [entity, model] of this.models) {
+      if (!activeEntities.includes(entity)) {
+        model.dispose();
+        this.models.delete(entity);
+      }
+    }
+    for (const entity of activeEntities) {
+      let model = this.models.get(entity);
+      if (!model) {
+        model = createModel(this.cube, this.edges);
+        this.models.set(entity, model);
+        this.scene.add(model.root);
+      }
+      model.update(entity, partial, false, this.showHitboxes, this.showExpanded);
+    }
+    this.renderer.render(this.scene, this.camera);
+
+    if (forceEmit || frame.tick !== r.lastEmittedTick || r.playing !== r.lastEmittedPlaying) {
+      r.lastEmittedTick = frame.tick;
+      r.lastEmittedPlaying = r.playing;
+      const recentEvents = formatReplayTickerEvents(frames, frame.tick, 6);
+      r.onState?.({
+        active: true,
+        playing: r.playing,
+        speed: REPLAY_SPEED,
+        currentTick: frame.tick,
+        startTick: r.clip.startTick,
+        endTick: r.clip.endTick,
+        frameIndex,
+        totalFrames: frames.length,
+        eventsLine: recentEvents.map((e) => e.text).join(' | '),
+        recentEvents,
+      });
+    }
   }
 
   syncWorld(world: VoxelWorld) {
@@ -195,12 +505,14 @@ export class Mc189Renderer {
   dispose() {
     if (this.disposed) return;
     this.disposed = true;
+    this.teardownReplay(false);
     this.observer.disconnect();
     this.pointerLock.dispose();
     this.blocks.dispose();
     this.shots.dispose();
     this.targetBoxes.dispose();
     this.trajectories.dispose();
+    this.ghost.dispose();
     for (const model of this.models.values()) model.dispose();
     this.models.clear();
     this.cube.dispose();

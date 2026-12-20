@@ -9,6 +9,7 @@ export class CanvasPointerLock {
   private pending = false;
   private locked = false;
   private disposed = false;
+  enabled = true;
 
   constructor(private canvas: HTMLCanvasElement, private handlers: LockHandlers) {
     this.doc = canvas.ownerDocument;
@@ -42,7 +43,7 @@ export class CanvasPointerLock {
   };
 
   request = async () => {
-    if (this.disposed || this.pending || this.locked) return;
+    if (this.disposed || !this.enabled || this.pending || this.locked) return;
     if (!this.canvas.requestPointerLock) {
       this.handlers.onLockError?.('Dieser Browser unterstützt Pointer Lock nicht.');
       return;
