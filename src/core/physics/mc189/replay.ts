@@ -7,7 +7,7 @@ import type { RenderTargetBox } from '../../render/targetBoxMeshes';
 import type { LivingEntityState } from './entities';
 import { clamp, wrapAngleTo180 } from './math';
 import type { ProjectileState, ProjectileType } from './projectiles';
-import type { Mc189Simulation, PhysicsEvent } from './simulation';
+import type { LandingEvent, Mc189Simulation, PhysicsEvent } from './simulation';
 import { VoxelWorld, type BlockState } from './world';
 
 export const DEFAULT_ROLLING_TICKS = 60; // 3 seconds at 20 TPS
@@ -18,6 +18,7 @@ export const MAX_TOTAL_GHOST_STORAGE_BYTES = 120_000;
 
 export type RecordedEventKind =
   | 'sneakEdgeClamp'
+  | LandingEvent['type']
   | 'tntPrimed'
   | 'tntExploded'
   | 'blockBroken'
@@ -45,6 +46,7 @@ export type RecordedEventKind =
   | 'playerHurt';
 
 export interface RecordedTickEvent {
+  readonly landing?: LandingEvent;
   readonly tnt?: TntEvent;
   readonly broken?: BlockBroken;
   readonly reason?: string;
@@ -57,6 +59,9 @@ export interface RecordedTickEvent {
 }
 
 export interface RecordedEntityPose {
+  readonly inWater?: boolean;
+  readonly isClimbing?: boolean;
+  readonly fallDistance?: number;
   readonly onGround: boolean;
   readonly fovModifier: number;
   readonly prevFovModifier: number;
@@ -274,6 +279,7 @@ function posKey(pos: Vec3): string {
 
 function snapshotEntity(e: LivingEntityState): RecordedEntityPose {
   return {
+    inWater: e.inWater, isClimbing: e.isClimbing, fallDistance: e.fallDistance,
     onGround: e.onGround, fovModifier: e.fovModifier, prevFovModifier: e.prevFovModifier,
     id: e.id,
     x: e.posX,
@@ -330,6 +336,12 @@ function describePhysicsEvent(e: PhysicsEvent): RecordedTickEvent | null {
       return null;
     case 'sneakEdgeClamp':
       return { tick: e.tick, kind: 'sneakEdgeClamp', label: 'Kante (Sneak-Clamp)' };
+    case 'waterPlaced':
+      return { tick: e.tick, kind: e.type, landing: e, label: 'Wasser gesetzt' };
+    case 'ladderGrabbed':
+      return { tick: e.tick, kind: e.type, landing: e, label: 'Leiter erreicht' };
+    case 'mlgLanding':
+      return { tick: e.tick, kind: e.type, landing: e, label: `Landung (${e.fallDamage} Fallschaden)` };
     case 'tntPrimed':
       return { tick: e.tick, kind: e.type, tnt: e, label: 'TNT aktiv' };
     case 'tntExploded':

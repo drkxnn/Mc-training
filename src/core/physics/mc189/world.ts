@@ -1,12 +1,12 @@
 import { AxisAlignedBB, type Vec3 } from './aabb';
-import { BED, BLOCKS, MOVEMENT } from './constants';
+import { BED, BLOCKS, LADDER, MOVEMENT, WATER_PHYSICS as W } from './constants';
 import { floorDouble } from './math';
 
 export type Facing = 'north' | 'south' | 'east' | 'west';
 export const HORIZONTAL = {
   north: { x: 0, z: -1 }, south: { x: 0, z: 1 }, west: { x: -1, z: 0 }, east: { x: 1, z: 0 },
 } as const;
-export type BlockKind = 'wool' | 'wood_planks' | 'endstone' | 'obsidian' | 'blast_glass' | 'bed_head' | 'bed_foot';
+export type BlockKind = 'ladder' | 'water' | 'wool' | 'wood_planks' | 'endstone' | 'obsidian' | 'blast_glass' | 'bed_head' | 'bed_foot';
 
 export interface BlockState {
   readonly kind?: BlockKind;
@@ -38,7 +38,21 @@ export const BED_FOOT = Object.freeze({ ...bed, kind: 'bed_foot', facing: 'south
 export const ICE = Object.freeze({ ...SOLID_BLOCK, slipperiness: MOVEMENT.iceSlipperiness });
 export const PACKED_ICE = Object.freeze({ ...ICE });
 export const SLIME = Object.freeze({ ...SOLID_BLOCK, slipperiness: MOVEMENT.slimeSlipperiness });
-export const WATER = Object.freeze({ ...SOLID_BLOCK, solid: false, water: true, replaceable: true });
+export const WATER = Object.freeze({ ...SOLID_BLOCK, kind: 'water', solid: false, water: true, replaceable: true });
+export const SOURCE_HEIGHT = Math.fround(1 - Math.fround((W.sourceFluidLevel + 1) / W.fluidHeightDenominator));
+
+export function ladderBlock(facing: Facing): BlockState {
+  const d = HORIZONTAL[facing], t = LADDER.hitboxThickness;
+  return Object.freeze({ ...SOLID_BLOCK, kind: 'ladder', facing, hardness: BLOCKS.ladderHardness,
+    bounds: new AxisAlignedBB(d.x < 0 ? 1 - t : 0, 0, d.z < 0 ? 1 - t : 0,
+      d.x > 0 ? t : 1, 1, d.z > 0 ? t : 1) });
+}
+
+export function isFullCube(block: BlockState) {
+  const b = block.bounds;
+  return block.solid && b.minX === 0 && b.minY === 0 && b.minZ === 0
+    && b.maxX === 1 && b.maxY === 1 && b.maxZ === 1;
+}
 
 function checkCell(x: number, y: number, z: number) {
   if (![x, y, z].every(Number.isSafeInteger)) throw new RangeError('Expected integer block position');
@@ -89,6 +103,13 @@ export class VoxelWorld {
     this.placed.delete(x + ',' + y + ',' + z);
     if (!this.blocks.delete(x + ',' + y + ',' + z)) return false;
     for (const listener of this.listeners) listener({ x, y, z }, undefined);
+    if (block && isFullCube(block)) {
+      for (const facing of Object.keys(HORIZONTAL) as Facing[]) {
+        const d = HORIZONTAL[facing];
+        const neighbor = this.getBlock(x + d.x, y, z + d.z);
+        if (neighbor?.kind === 'ladder' && neighbor.facing === facing) this.removeBlock(x + d.x, y, z + d.z);
+      }
+    }
     if (block?.facing && (block.kind === 'bed_head' || block.kind === 'bed_foot')) {
       const d = HORIZONTAL[block.facing], foot = block.kind === 'bed_foot';
       const bx = x + (foot ? d.x : -d.x), bz = z + (foot ? d.z : -d.z);

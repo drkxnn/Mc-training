@@ -2,6 +2,7 @@ import { distanceSquared } from './aabb';
 import { COMBAT as C, VANILLA_189_PROFILE, W_TAP, type ServerPhysicsProfile } from './constants';
 import type { LivingEntityState } from './entities';
 import { cos, heading, sin } from './math';
+import { isOnLadder, waterCheckBox } from './movement';
 import { eyePosition, traceSegment } from './raycast';
 import type { VoxelWorld } from './world';
 
@@ -17,11 +18,8 @@ export function onUpdateWalkingPlayer(e: LivingEntityState): SprintPacket | null
 
 export function isCriticalHit(e: LivingEntityState, world?: VoxelWorld) {
   // The target type is LivingEntityState. Sprint is allowed in 1.8.9 (§6.6).
-  const waterBox = world
-    ? e.boundingBox.expand(0, -f(0.4), 0).expand(-0.001, -0.001, -0.001)
-    : null;
-  return e.fallDistance > 0 && !e.onGround && !e.isClimbing && !e.inWater
-    && !(waterBox && world!.touchesWater(waterBox)) && !e.blind && !e.riding;
+  return e.fallDistance > 0 && !e.onGround && !e.isClimbing && !e.inWater && !e.blind && !e.riding
+    && (!world || (!isOnLadder(e, world) && !world.touchesWater(waterCheckBox(e))));
 }
 
 // Deterministic entropy source for combat and projectile replays.

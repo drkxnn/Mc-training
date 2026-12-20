@@ -172,6 +172,16 @@ Die [Erweiterung](docs/mc189-physics/MC189_EXTENDED_MECHANICS_SPEC.md) nutzt `mc
 
 `tntProfile: { selfDamage: 2, breakPlacedBlocks: true }` begrenzt den Eigenschaden und erlaubt die Zerstörung markierter Blöcke. Standardwerte sind `null` und `false`. Die Strahlen berücksichtigen Widerstände und stoppen an Schutzglas. Die zusätzlichen Strahlparameter folgen `Explosion.java` Z. 65 bis 104 der lokalen Referenz. Feuerbälle und TNT teilen `getBlockDensity` und `applyExplosion`. `tntPrimed` und `tntExploded` stehen zusammen mit den Posen im Replay. `jumpDeltaTicks` gibt die Ticks seit dem letzten ausgeführten Sprung an, ohne Sprung gilt `null`.
 
+### Leitern, Wasser und Fallschaden
+
+`stepTick({ heldItem: 'ladder', useClicks: 1 })` setzt die Leiter an die anvisierte senkrechte Vollblockseite. Für den Arenaaufbau dient `ladderBlock('north')`. Die Richtung bezeichnet die nach außen zeigende Seite. `isOnLadder(player, world)` prüft die Zelle am Fußmittelpunkt. Der Fallweg pro Tick ist auf 0,15 begrenzt, mit Sneak auf null. Gravitation und Drag folgen nach der Bewegung. Bei horizontaler Kollision setzt die Leiter vor der Gravitation die Steiggeschwindigkeit auf 0,2.
+
+`sim.useWaterBucket()` oder `stepTick({ heldItem: 'water_bucket', useClicks: 1 })` setzt eine Quelle mit Reichweite 5. Der nächste Klick mit leerem Eimer ruft `sim.pickupWaterBucket()` auf. `sim.bucketFull` zeigt den Inhalt. `WATER` ist eine nicht solide Quelle. Die Bewegung berücksichtigt Schwimmen, Strömung zu tieferen Nachbarquellen, Reibung, Gravitation und den Ufer-Hop. Die Simulation modelliert Quellen ohne zeitliche Ausbreitung.
+
+Die verkleinerte Prüfbox in §3.2 beginnt bei Fußhöhe + 0,401. Sie allein ergibt bei einer Quellzelle nur 0,599 Block Eintrittshöhe. Für schnelle Abstiege gilt die dort ausdrücklich genannte MLG-Grenze von 1,599. Erreicht der Spieler in diesem Schritt die Wasseroberfläche, wird auch die Zelle direkt unter der Prüfbox berücksichtigt. Oberhalb dieser Grenze bleibt ein Durchschlag möglich. Bei einem Fall aus 25 Blöcken landet der Spieler in Tick 28. Eine Quelle in Tick 27 oder vor der Bewegung in Tick 28 verhindert die 21 Schadenspunkte. Die Berechnung folgt `LivingEntity.handleFallDamage` der lokalen Referenz und verwendet die bis vor dem Landeschritt angesammelte Fallstrecke.
+
+`ladderGrabbed`, `waterPlaced` und `mlgLanding` stehen in `sim.subscribe` und im Replay zur Verfügung. `mlgLanding` meldet die geometrische Fallhöhe, den tatsächlichen Fallschaden und `timingDeltaTicks` als Landetick minus Setztick (ohne gesetzte Quelle `null`). Beim Arenawechsel bindet `recorder.attach(nextSim)` die neue Welt ein. Der Renderer entfernt alte Leiter-, Wasser- und TNT-Meshes sowie die Abbauanzeige beim Weltwechsel.
+
 ### Projektile und Bogen
 
 `sim.throwSnowball()`, `sim.throwEnderPearl()` und `sim.launchFireball()` verwenden standardmäßig den Spieler. Ein Dummy aus `sim.entities` kann als Werfer übergeben werden. `sim.startBowDraw()` hält den Bogen bis `sim.releaseBow()` gespannt. Vor Tick 3 liefert das Loslassen `null`, ab Tick 20 einen kritischen Pfeil. Alternativ steuern `heldItem`, `useClicks` und `useHeld` die Benutzung. Ein Linksklick kann einen anvisierten Feuerball zurückschlagen.

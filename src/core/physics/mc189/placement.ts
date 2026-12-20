@@ -1,7 +1,8 @@
 import { FACE_NORMAL, type Vec3 } from './aabb';
 import type { LivingEntityState } from './entities';
-import { getBlockReachDistance, type MouseOver } from './raycast';
-import { SOLID_BLOCK, type BlockState, type VoxelWorld } from './world';
+import { WATER_PHYSICS } from './constants';
+import { getBlockReachDistance, rayTraceBlocks, type MouseOver } from './raycast';
+import { SOLID_BLOCK, WATER, isFullCube, ladderBlock, type Facing, type BlockState, type VoxelWorld } from './world';
 
 export type PlacementFailure = 'NO_TARGET' | 'OUT_OF_REACH' | 'INTERSECTS_ENTITY' | 'COOLDOWN' | 'ALREADY_OCCUPIED';
 export type PlacementResult =
@@ -18,6 +19,10 @@ export function checkPlacement(
   const p = hit.blockPos, normal = FACE_NORMAL[hit.face];
   const anchor = world.getBlock(p.x, p.y, p.z);
   if (!anchor) return fail('NO_TARGET');
+  if (block.kind === 'ladder') {
+    if (normal.y || !isFullCube(anchor)) return fail('NO_TARGET');
+    block = ladderBlock(hit.face.toLowerCase() as Facing);
+  }
   const { x, y, z } = anchor.replaceable ? p :
     { x: p.x + normal.x, y: p.y + normal.y, z: p.z + normal.z };
   const bounds = block.bounds.offset(x, y, z);
@@ -34,4 +39,25 @@ export function placeBlock(...args: Parameters<typeof checkPlacement>): Placemen
     args[0].setBlock(x, y, z, result.block, true);
   }
   return result;
+}
+
+/** BucketItem.onStartUse uses its own five-block ray, ignoring entities. */
+export function useWaterBucket(world: VoxelWorld, player: LivingEntityState): Vec3 | null {
+  const hit = rayTraceBlocks(world, player, false, 1, { reach: WATER_PHYSICS.bucketRayTraceReach, solidOnly: true });
+  if (!hit) return null;
+  const { blockPos: p, face } = hit, d = FACE_NORMAL[face];
+  const x = p.x + d.x, y = p.y + d.y, z = p.z + d.z;
+  const block = world.getBlock(x, y, z);
+  if (block?.solid && block.kind !== 'ladder') return null;
+  world.setBlock(x, y, z, WATER, true);
+  return { x, y, z };
+}
+
+export function pickupWaterBucket(world: VoxelWorld, player: LivingEntityState): Vec3 | null {
+  const hit = rayTraceBlocks(world, player, false, 1, { reach: WATER_PHYSICS.bucketRayTraceReach, stopOnWater: true });
+  if (!hit) return null;
+  const { x, y, z } = hit.blockPos;
+  if (!world.getBlock(x, y, z)?.water) return null;
+  world.removeBlock(x, y, z);
+  return hit.blockPos;
 }

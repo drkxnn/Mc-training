@@ -1,6 +1,7 @@
+import type { Vec3 } from './aabb';
 import { BlockBreaking, type BlockBroken, type ToolLoadout, type ToolType } from './breaking';
 import {
-  applyAttackerHitSlowdown, onUpdateWalkingPlayer, replayRandom, resolveAttack, snapshotAttack,
+  applyDamage, applyAttackerHitSlowdown, onUpdateWalkingPlayer, replayRandom, resolveAttack, snapshotAttack,
   type AttackResult, type AttackSnapshot, type SprintPacket,
 } from './combat';
 import {
@@ -12,10 +13,10 @@ import { updateFov } from './interpolation';
 import { applyMouseDelta, clamp } from './math';
 import { applyExplosion } from './explosion';
 import { PrimedTnt, destroyPlacedBlocks, type TntEvent, type TntProfile } from './tnt';
-import { checkPlacement, placeBlock, type PlacementResult } from './placement';
+import { checkPlacement, pickupWaterBucket, useWaterBucket, placeBlock, type PlacementResult } from './placement';
 import { bowCharge, ProjectileSystem, type ProjectileEvent, type ProjectileState } from './projectiles';
 import { getMouseOver, type MouseOver } from './raycast';
-import { SOLID_BLOCK, VoxelWorld, type BlockState } from './world';
+import { SOLID_BLOCK, ladderBlock, VoxelWorld, type BlockState } from './world';
 
 export interface TickInput extends MovementInput, ToolLoadout {
   /** Preserve W + S for telemetry even when the movement axis cancels. */
@@ -31,17 +32,22 @@ export interface TickInput extends MovementInput, ToolLoadout {
   attackHeld?: boolean;
   useHeld?: boolean;
   breakingBlock?: boolean;
-  heldItem?: 'tnt' | ToolType | 'block' | 'sword' | 'kb_stick' | 'bow' | 'snowball' | 'ender_pearl' | 'fireball';
+  heldItem?: 'ladder' | 'water_bucket' | 'tnt' | ToolType | 'block' | 'sword' | 'kb_stick' | 'bow' | 'snowball' | 'ender_pearl' | 'fireball';
 }
 
 type EdgeClamp = NonNullable<ReturnType<typeof stepLivingMovement>>;
 type AttackEvent =
   | Extract<AttackResult, { type: 'attackMiss' }>
   | (Extract<AttackResult, { type: 'attackHit' }> & { hitDistance: number });
+export type LandingEvent =
+  | { type: 'waterPlaced'; blockPos: Vec3; fallHeight: number }
+  | { type: 'ladderGrabbed'; blockPos: Vec3; fallHeight: number }
+  | { type: 'mlgLanding'; fallHeight: number; timingDeltaTicks: number | null; fallDamage: number; inWater: boolean };
+
 type Action =
   | { type: 'tick'; target: MouseOver }
   | ({ type: 'sneakEdgeClamp'; entity: LivingEntityState } & EdgeClamp)
-  | TntEvent | BlockBroken | PlacementResult | AttackEvent | ProjectileEvent
+  | LandingEvent | TntEvent | BlockBroken | PlacementResult | AttackEvent | ProjectileEvent
   | { type: 'sprintPacket'; packet: SprintPacket }
   | { type: 'sprintReset' }
   | { type: 'knockbackApplied'; target: LivingEntityState; motionX: number; motionY: number; motionZ: number;
@@ -107,6 +113,9 @@ export class Mc189Simulation {
   private readonly shots: ProjectileSystem;
   readonly primedTnt: PrimedTnt[] = [];
   readonly tntProfile: Readonly<TntProfile>;
+  bucketFull = true;
+  private waterPlacement?: { pos: Vec3; tick: number };
+  private fallStartY?: number;
   private lastJumpTick?: number;
   private nextEntityId = 1;
   private bowFromInput = false;
@@ -263,6 +272,26 @@ export class Mc189Simulation {
 
   launchFireball(owner = this.player, time?: number) {
     return this.shots.launch(owner, time, this.spawnDelay(owner));
+  }
+
+  useWaterBucket(time?: number) {
+    if (!this.bucketFull) return this.pickupWaterBucket();
+    const pos = useWaterBucket(this.world, this.player);
+    if (!pos) return null;
+    this.bucketFull = this.creative;
+    this.waterPlacement = { pos, tick: this.tickCount };
+    this.emit({ type: 'waterPlaced', blockPos: pos, fallHeight: this.player.fallDistance }, time);
+    return pos;
+  }
+
+  pickupWaterBucket() {
+    if (this.bucketFull) return null;
+    const pos = pickupWaterBucket(this.world, this.player);
+    if (pos) {
+      this.bucketFull = true;
+      this.waterPlacement = undefined;
+    }
+    return pos;
   }
 
   placeAndPrimeTnt(time?: number) {
@@ -463,7 +492,8 @@ export class Mc189Simulation {
   private use(input: TickInput, time?: number) {
     if (input.breakingBlock ?? this.breakingBlock) return;
     this.rightClickDelayTimer = PLACEMENT.rightClickDelayTicks;
-    if (input.heldItem === 'tnt') this.placeAndPrimeTnt(time);
+    if (input.heldItem === 'water_bucket') this.useWaterBucket(time);
+    else if (input.heldItem === 'tnt') this.placeAndPrimeTnt(time);
     else if (input.heldItem === 'snowball') this.throwSnowball(this.player, time);
     else if (input.heldItem === 'ender_pearl') this.throwEnderPearl(this.player, time);
     else if (input.heldItem === 'fireball') {
@@ -484,8 +514,9 @@ export class Mc189Simulation {
       }
     } else if (input.heldItem === 'kb_stick') {
       // Knockback stick has no right-click action in 1.8.9.
-    } else if (!input.heldItem || input.heldItem === 'block') {
-      this.emit(placeBlock(this.world, this.target, [this.player, ...this.entities, ...this.primedTnt], this.block, this.creative), time);
+    } else if (!input.heldItem || input.heldItem === 'block' || input.heldItem === 'ladder') {
+      const block = input.heldItem === 'ladder' ? ladderBlock('north') : this.block;
+      this.emit(placeBlock(this.world, this.target, [this.player, ...this.entities, ...this.primedTnt], block, this.creative), time);
     }
   }
 
@@ -543,10 +574,41 @@ export class Mc189Simulation {
 
   private move(entity: LivingEntityState, input: MovementInput) {
     updateFov(entity);
-    const grounded = entity.onGround;
+    const grounded = entity.onGround, climbing = entity.isClimbing;
+    const distance = entity.fallDistance;
     const edge = stepLivingMovement(entity, input, this.world, this.profile, snapshot => {
       this.emit({ type: 'jumpResetTriggered', entity, ...snapshot });
     });
+    const landed = !grounded && entity.onGround;
+    let fallDamage = 0;
+    if (landed && !entity.inWater && !entity.isClimbing && !(entity === this.player && this.creative)) {
+      // LivingEntity.handleFallDamage uses the accumulated float before the clipped landing move.
+      const boost = entity.jumpBoostAmplifier === undefined ? 0 : entity.jumpBoostAmplifier + 1;
+      const amount = Math.ceil(Math.fround(Math.fround(distance - 3) - boost));
+      if (amount > 0) fallDamage = applyDamage(entity, amount, this.profile, true)?.damage ?? 0;
+    }
+    if (entity === this.player) {
+      if (entity.isClimbing && !climbing) {
+        const blockPos = { x: Math.floor(entity.prevPosX), y: Math.floor(entity.prevPosY), z: Math.floor(entity.prevPosZ) };
+        this.emit({ type: 'ladderGrabbed', blockPos, fallHeight: distance });
+      }
+      if (entity.posY < entity.prevPosY && this.fallStartY === undefined) {
+        this.fallStartY = entity.prevPosY + distance;
+      }
+      if (landed && this.fallStartY !== undefined) {
+        const fallHeight = this.fallStartY - entity.posY;
+        const placed = this.waterPlacement;
+        const timingDeltaTicks = placed && this.world.getBlock(placed.pos.x, placed.pos.y, placed.pos.z)?.water
+          ? this.tickCount - placed.tick : null;
+        if (fallHeight > 3 || timingDeltaTicks !== null) {
+          this.emit({ type: 'mlgLanding', fallHeight, timingDeltaTicks, fallDamage, inWater: entity.inWater });
+        }
+      }
+      if (entity.onGround || entity.posY > entity.prevPosY || entity.isClimbing) {
+        this.fallStartY = undefined;
+        this.waterPlacement = undefined;
+      }
+    }
     if (entity === this.player && grounded && input.jump && entity.jumpTicks === MOVEMENT.jumpCooldownTicks) {
       this.lastJumpTick = this.tickCount;
     }

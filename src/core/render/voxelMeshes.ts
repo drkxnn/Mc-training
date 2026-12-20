@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ICE, PACKED_ICE, SLIME, type BlockState, type Vec3, type VoxelWorld } from '../physics/mc189';
+import { ICE, PACKED_ICE, SLIME, SOURCE_HEIGHT, type BlockState, type Vec3, type VoxelWorld } from '../physics/mc189';
 
 export type BlockColor = (pos: Vec3, block: BlockState) => number;
 
@@ -40,6 +40,11 @@ export class VoxelMeshes {
     polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1,
   });
   private readonly edgeMaterial = new THREE.LineBasicMaterial({ color: 0x536273 });
+  private readonly special = new Map<string, THREE.Object3D>();
+  private readonly wood = new THREE.MeshLambertMaterial({ color: 0xb27032 });
+  private readonly water = new THREE.MeshLambertMaterial({
+    color: 0x2788e9, transparent: true, opacity: 0.52, depthWrite: false, side: THREE.DoubleSide,
+  });
   private readonly slots = new Map<string, number>();
   private readonly cells: { pos: Vec3; block: BlockState }[] = [];
   private capacity = 0;
@@ -93,7 +98,39 @@ export class VoxelMeshes {
     this.lines.geometry.setDrawRange(0, this.cells.length * this.edges.attributes.position.count);
   }
 
+  private addSpecial(pos: Vec3, block: BlockState) {
+    if (!block.water && block.kind !== 'ladder') return false;
+    this.removeBlockMesh(pos);
+    const mesh = block.water ? new THREE.Mesh(this.cube, this.water) : new THREE.Group();
+    if (block.water) {
+      mesh.scale.y = SOURCE_HEIGHT;
+      mesh.position.set(pos.x + 0.5, pos.y + SOURCE_HEIGHT / 2, pos.z + 0.5);
+    } else {
+      const b = block.bounds;
+      mesh.position.set(pos.x + (b.minX + b.maxX) / 2, pos.y + 0.5, pos.z + (b.minZ + b.maxZ) / 2);
+      if (block.facing === 'east' || block.facing === 'west') mesh.rotation.y = Math.PI / 2;
+      const bar = (x: number, y: number, width: number, height: number) => {
+        const part = new THREE.Mesh(this.cube, this.wood);
+        part.scale.set(width, height, 0.1);
+        part.position.set(x, y, 0);
+        mesh.add(part);
+      };
+      for (const x of [-0.36, 0.36]) bar(x, 0, 0.09, 1);
+      for (const y of [-0.375, -0.125, 0.125, 0.375]) bar(0, y, 0.63, 0.075);
+    }
+    this.special.set(key(pos), mesh);
+    this.group.add(mesh);
+    return true;
+  }
+
+  private clearSpecial() {
+    for (const mesh of this.special.values()) mesh.removeFromParent();
+    this.special.clear();
+  }
+
   addBlockMesh(pos: Vec3, block: BlockState) {
+    if (this.addSpecial(pos, block)) return;
+    if (this.special.has(key(pos))) this.removeBlockMesh(pos);
     const id = key(pos);
     const i = this.slots.get(id) ?? this.cells.length;
     if (i === this.capacity) this.allocate(this.capacity * 2);
@@ -105,6 +142,8 @@ export class VoxelMeshes {
 
   removeBlockMesh(pos: Vec3) {
     const id = key(pos);
+    this.special.get(id)?.removeFromParent();
+    this.special.delete(id);
     const i = this.slots.get(id);
     if (i === undefined) return;
     this.slots.delete(id);
@@ -121,7 +160,9 @@ export class VoxelMeshes {
     this.unsubscribe?.();
     this.cells.length = 0;
     this.slots.clear();
+    this.clearSpecial();
     world.forEachBlock((pos, block) => {
+      if (this.addSpecial(pos, block)) return;
       this.slots.set(key(pos), this.cells.length);
       this.cells.push({ pos, block });
     });
@@ -138,7 +179,8 @@ export class VoxelMeshes {
   }
 
   private releaseBuffers() {
-    this.group.clear();
+    this.faces?.removeFromParent();
+    this.lines?.removeFromParent();
     this.faces?.dispose();
     this.lines?.geometry.dispose();
   }
@@ -146,6 +188,9 @@ export class VoxelMeshes {
   dispose() {
     this.unsubscribe?.();
     this.releaseBuffers();
+    this.clearSpecial();
+    this.water.dispose();
+    this.wood.dispose();
     this.cube.dispose();
     this.edges.dispose();
     this.faceMaterial.dispose();

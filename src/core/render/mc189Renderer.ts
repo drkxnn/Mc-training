@@ -115,6 +115,9 @@ function createModel(cube: THREE.BoxGeometry, edges: THREE.EdgesGeometry) {
 }
 
 function applyEntityPose(target: LivingEntityState, pose: RecordedEntityPose) {
+  target.inWater = pose.inWater ?? false;
+  target.isClimbing = pose.isClimbing ?? false;
+  target.fallDistance = pose.fallDistance ?? 0;
   target.onGround = pose.onGround;
   target.fovModifier = pose.fovModifier;
   target.prevFovModifier = pose.prevFovModifier;

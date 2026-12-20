@@ -1,10 +1,10 @@
 import { AxisAlignedBB } from './aabb';
 import {
-  BOW, EDGE, MOVEMENT as M, VANILLA_189_PROFILE, type ServerPhysicsProfile,
+  BOW, EDGE, LADDER, WATER_PHYSICS as W, MOVEMENT as M, VANILLA_189_PROFILE, type ServerPhysicsProfile,
 } from './constants';
 import type { LivingEntityState, MovementInput } from './entities';
-import { cos, DEG_TO_RAD, floorDouble, heading, sin } from './math';
-import type { VoxelWorld } from './world';
+import { clamp, cos, DEG_TO_RAD, floorDouble, heading, sin } from './math';
+import { HORIZONTAL, SOURCE_HEIGHT, type VoxelWorld } from './world';
 
 const f = Math.fround;
 
@@ -102,7 +102,70 @@ export function moveEntity(e: LivingEntityState, world: VoxelWorld) {
   return edgeClamp;
 }
 
+export function isOnLadder(e: LivingEntityState, world: VoxelWorld) {
+  return world.getBlock(floorDouble(e.posX), floorDouble(e.boundingBox.minY), floorDouble(e.posZ))?.kind === 'ladder';
+}
+
+export function waterCheckBox(e: LivingEntityState) {
+  return e.boundingBox.expand(0, W.waterCheckVerticalExpand, 0).expand(-W.waterCheckContract);
+}
+
+// Source water has level zero. Its only nonzero flow is towards lower neighboring sources.
+function updateWaterState(e: LivingEntityState, world: VoxelWorld) {
+  const box = waterCheckBox(e);
+  const bottom = floorDouble(box.minY);
+  const top = floorDouble(box.maxY + 1);
+  let dx = 0, dz = 0;
+  e.inWater = false;
+  for (let x = floorDouble(box.minX); x < box.maxX; x++) {
+    for (let z = floorDouble(box.minZ); z < box.maxZ; z++) {
+      // Extended spec 3.2: a descending player can enter the source below the
+      // probe this move if feet are < sourceY + 1.599. Never sweep past that cell.
+      const entry = !e.onGround && e.motionY < 0 && e.posY + e.motionY < bottom - 1 + SOURCE_HEIGHT
+        && !world.getBlock(x, bottom, z)?.solid;
+      for (let y = bottom - Number(entry); y < top; y++) {
+        if (!world.getBlock(x, y, z)?.water) continue;
+        e.inWater = true;
+        let vx = 0, vz = 0;
+        for (const d of Object.values(HORIZONTAL)) {
+          const side = world.getBlock(x + d.x, y, z + d.z);
+          if (!side?.solid && !side?.water && world.getBlock(x + d.x, y - 1, z + d.z)?.water) {
+            vx += d.x;
+            vz += d.z;
+          }
+        }
+        const norm = Math.fround(Math.sqrt(vx * vx + vz * vz));
+        if (norm) { dx += vx / norm; dz += vz / norm; }
+      }
+    }
+  }
+  if (!e.inWater) return;
+  e.fallDistance = W.fallDistanceReset;
+  const length = f(Math.sqrt(dx * dx + dz * dz));
+  if (length) {
+    e.motionX += dx / length * W.currentPushStrength;
+    e.motionZ += dz / length * W.currentPushStrength;
+  }
+}
+
+function travelInWater(e: LivingEntityState, strafe: number, forward: number, world: VoxelWorld) {
+  const oldY = e.posY;
+  moveFlying(e, strafe, forward, W.baseAcceleration);
+  const edge = moveEntity(e, world);
+  e.motionX *= W.horizontalDrag;
+  e.motionY = e.motionY * W.verticalDrag - W.gravityPerTick;
+  e.motionZ *= W.horizontalDrag;
+  if (e.isCollidedHorizontally) {
+    const exit = e.boundingBox.offset(e.motionX, e.motionY + W.ledgeCheckYOffset - e.posY + oldY, e.motionZ);
+    if (!world.getCollidingBoundingBoxes(exit).length && !world.touchesWater(exit)) e.motionY = W.ledgeExitVelocityY;
+  }
+  e.fallDistance = W.fallDistanceReset;
+  return edge;
+}
+
 export function moveEntityWithHeading(e: LivingEntityState, strafe: number, forward: number, world: VoxelWorld) {
+  e.isClimbing = isOnLadder(e, world);
+  if (e.inWater) return travelInWater(e, strafe, forward, world);
   let k = M.horizontalDragBase;
   let accel = e.jumpMovementFactor;
   if (e.onGround) {
@@ -112,7 +175,16 @@ export function moveEntityWithHeading(e: LivingEntityState, strafe: number, forw
     accel = f(f(e.movementSpeed) * friction);
   }
   moveFlying(e, strafe, forward, accel);
+  if (e.isClimbing) {
+    const limit = LADDER.horizontalClampSpeed;
+    e.motionX = clamp(e.motionX, -limit, limit);
+    e.motionZ = clamp(e.motionZ, -limit, limit);
+    e.fallDistance = LADDER.fallDistanceReset;
+    e.motionY = Math.max(e.motionY, e.isPlayer && e.isSneaking ? LADDER.sneakHoldMinVelocityY : LADDER.maxFallSpeed);
+  }
   const edge = moveEntity(e, world);
+  if (e.isClimbing) e.fallDistance = LADDER.fallDistanceReset;
+  if (e.isCollidedHorizontally && isOnLadder(e, world)) e.motionY = LADDER.climbUpVelocity;
   e.motionY = (e.motionY - M.gravityPerTick) * M.verticalDrag;
   e.motionX *= k;
   e.motionZ *= k;
@@ -134,6 +206,7 @@ export function stepLivingMovement(
   e: LivingEntityState, input: MovementInput, world: VoxelWorld, profile: ServerPhysicsProfile = VANILLA_189_PROFILE,
   onJumpReset?: (snapshot: JumpResetSnapshot) => void,
 ) {
+  updateWaterState(e, world);
   const hadPendingKnockback = e.pendingKnockback;
   e.pendingKnockback = false;
   e.prevPosX = e.posX;
@@ -169,6 +242,7 @@ export function stepLivingMovement(
   if (Math.abs(e.motionY) < M.velocityCutoffThreshold) e.motionY = 0;
   if (Math.abs(e.motionZ) < M.velocityCutoffThreshold) e.motionZ = 0;
   if (!input.jump) e.jumpTicks = 0;
+  else if (e.inWater) e.motionY += W.swimUpAccelPerTick;
   else if (e.onGround && e.jumpTicks === 0) {
     const prevMotionY = e.motionY;
     jump(e);

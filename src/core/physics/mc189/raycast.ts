@@ -53,13 +53,13 @@ function boundary(pos: number, end: number, cell: number, target: number) {
 }
 
 /** §5.2. Recompute the three crossings from the last boundary, including negative cells. */
-export function traceSegment(world: VoxelWorld, origin: Vec3, end: Vec3, solidOnly = false): BlockHit | null {
+export function traceSegment(world: VoxelWorld, origin: Vec3, end: Vec3, solidOnly = false, stopOnWater = false): BlockHit | null {
   const tx = floorDouble(end.x), ty = floorDouble(end.y), tz = floorDouble(end.z);
   let p = origin, x = floorDouble(p.x), y = floorDouble(p.y), z = floorDouble(p.z);
   let steps = PLACEMENT.rayTraceMaxSteps;
   while (true) {
     const block = world.getBlock(x, y, z);
-    if (block && !block.water && (!solidOnly || block.solid)) {
+    if (block && (block.water ? stopOnWater : !solidOnly || block.solid)) {
       const hit = block.bounds.calculateIntercept(
         { x: p.x - x, y: p.y - y, z: p.z - z },
         { x: end.x - x, y: end.y - y, z: end.z - z },
@@ -94,9 +94,11 @@ function viewRay(viewer: LivingEntityState, partialTicks: number) {
   return { origin, look: getRotationVector(view.yaw, view.pitch) };
 }
 
-export function rayTraceBlocks(world: VoxelWorld, viewer: LivingEntityState, creative = false, partialTicks = 1) {
+export function rayTraceBlocks(world: VoxelWorld, viewer: LivingEntityState, creative = false, partialTicks = 1,
+  options?: { reach: number; solidOnly?: boolean; stopOnWater?: boolean }) {
   const { origin, look } = viewRay(viewer, partialTicks);
-  return traceSegment(world, origin, endPoint(origin, look, getBlockReachDistance(creative)));
+  return traceSegment(world, origin, endPoint(origin, look, options?.reach ?? getBlockReachDistance(creative)),
+    options?.solidOnly, options?.stopOnWater);
 }
 
 /** Tick targeting uses current state. Render queries sample the displayed poses without moving any entity. */
