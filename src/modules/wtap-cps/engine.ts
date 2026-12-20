@@ -203,6 +203,7 @@ export class CombatRun implements TrainingRun {
           mode: 'combat-3d', bot: this.config.bot, focus: this.config.focus, goal: this.config.goal,
           ...this.config.profile, sprintKbPercent: stats.sprintPercent, criticalHits: stats.critical,
           penalties: this.penalties, incoming: this.incoming, bestSprintChain: this.bestChain,
+          knockbacks: this.hits.filter(h => h.kb !== 'KEIN KB').length,
           proximityCounterHit: this.config.proximityCounterHit, proximityHitRange: this.config.proximityHitRange,
           spacingHits: this.spacingHits,
           focusedResets: stats.focused,

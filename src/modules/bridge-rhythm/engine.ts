@@ -55,6 +55,7 @@ export class BridgeRun implements TrainingRun {
   bestStreak = 0;
   elapsed = 0;
   falls = 0;
+  private fallCauses: Record<string, number> = {};
   lastFall = '';
   bannerUntil = 0;
   lastError = '';
@@ -236,6 +237,8 @@ export class BridgeRun implements TrainingRun {
         if (player.posY < -4) {
           this.falls++;
           this.lastFall = this.falling ?? this.diagnose(time);
+          const cause = 'fall:' + this.lastFall.split(' (-')[0];
+          this.fallCauses[cause] = (this.fallCauses[cause] ?? 0) + 1;
           this.lastFailReason = this.lastFall;
           this.lastFailClip = this.recorder.captureClip();
           this.bannerUntil = time + 1800;
@@ -315,6 +318,7 @@ export class BridgeRun implements TrainingRun {
           ...(this.done && this.config.mode === 'target-race' && !this.config.raceEndless && { raceMs: this.raceMs }),
           ...(this.isEndless ? { endless: true } : {}),
           ...this.errors,
+          ...this.fallCauses,
           ...(avg.sneak !== null && { avgSneakDurationMs: avg.sneak }),
           ...(avg.release !== null && { avgPlaceToUnsneakMs: avg.release }),
         },

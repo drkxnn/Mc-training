@@ -5,6 +5,7 @@ import {
   useAppStore,
 } from '../core/storage/appStore';
 import type { ModuleId } from '../core/types';
+import { analyzeWeaknesses } from '../core/analytics/weaknessAnalyzer';
 
 export interface DashboardPageProps {
   onOpenModule: (moduleId: ModuleId) => void;
@@ -39,6 +40,7 @@ export function DashboardPage({ onOpenModule }: DashboardPageProps) {
   const modules = getAllModules();
   const globalStats = computeGlobalStats(sessions);
   const recentSessions = sessions.slice(0, 15);
+  const analysis = analyzeWeaknesses(sessions, modules.map(m => m.id));
 
   return (
     <section className="space-y-6">
@@ -70,6 +72,24 @@ export function DashboardPage({ onOpenModule }: DashboardPageProps) {
           </p>
         </div>
       </div>
+
+      <section className="space-y-2 text-sm">
+        <h3 className="font-semibold">Trainingsbedarf</h3>
+        {analysis.top.length === 0 && <p>Aus den bisherigen Messwerten lässt sich noch keine Schwachstelle ableiten.</p>}
+        <div className="grid gap-3 lg:grid-cols-3">
+          {analysis.top.map(w => <article key={w.moduleId} className="space-y-2 border border-neutral-300 p-3">
+            <p className="text-xs text-neutral-600">{getModuleById(w.moduleId)?.name}</p>
+            <strong>{w.metric}</strong>
+            <p>{w.detail}</p>
+            <button type="button" className="border border-neutral-400 px-2.5 py-1 text-xs hover:bg-neutral-100"
+              onClick={() => onOpenModule(w.moduleId)}>Jetzt trainieren</button>
+          </article>)}
+        </div>
+        {!!analysis.missing.length && <p className="text-xs text-neutral-600">Bis zur Analyse fehlen noch{' '}
+          {analysis.missing.map(({ moduleId, count }) => count + (count === 1 ? ' Session in ' : ' Sessions in ') +
+            getModuleById(moduleId)?.name).join(' · ')}
+        </p>}
+      </section>
 
       <div className="space-y-2">
         <h3 className="text-sm font-semibold">Trainingsmodule</h3>
