@@ -1,3 +1,4 @@
+import { playlistConfig } from '../../core/playlists/runtime';
 import { useEffect, useRef, useState } from 'react';
 import { formatInputCode } from '../../core/input/inputManager';
 import { replayShortcutCode } from '../../core/physics/mc189';
@@ -214,7 +215,7 @@ function ThrowHistoryGraph({ throws }: { throws: readonly ThrowRecord[] }) {
 }
 
 export function PearlTrainerView({ module }: ModuleViewProps) {
-  const config = usePearlTrainerConfigStore((s) => s.config);
+  const config = playlistConfig('pearl-trainer', usePearlTrainerConfigStore((s) => s.config));
   const updateConfig = usePearlTrainerConfigStore((s) => s.updateConfig);
   const updateHotbar = usePearlTrainerConfigStore((s) => s.updateHotbar);
   const updateProgressive = usePearlTrainerConfigStore((s) => s.updateProgressive);

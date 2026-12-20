@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type { DrillBlueprintV1 } from '../scenarios/schema';
 import { validateScenarioHeadless } from '../scenarios/validator';
+import { activeStep, completeStep, readPlaylists, starters, type PlaylistRun, type WarmupPlaylist } from '../playlists/model';
 import type {
   AppBackupPayload,
   AppSettings,
@@ -221,6 +222,7 @@ export function parseBackupJson(rawJson: string):
     keybinds: sanitizeKeybinds(parsed.keybinds),
     sessions: validSessions.slice(0, MAX_STORED_SESSIONS),
     scenarios: readScenarios(parsed.scenarios),
+    playlists: readPlaylists(parsed.playlists),
   };
 
   return { ok: true, payload };
@@ -332,6 +334,14 @@ export function computeGlobalStats(sessions: readonly SessionResult[]): GlobalSt
 }
 
 export interface AppStoreState {
+  playlists: WarmupPlaylist[];
+  playlistRun: PlaylistRun | null;
+  savePlaylist: (playlist: WarmupPlaylist) => void;
+  deletePlaylist: (id: string) => void;
+  startPlaylist: (playlist: WarmupPlaylist) => void;
+  skipStep: () => void;
+  nextStep: () => void;
+  stopPlaylist: () => void;
   scenarios: DrillBlueprintV1[];
   saveScenario: (scenario: DrillBlueprintV1) => void;
   deleteScenario: (id: string) => void;
@@ -362,6 +372,17 @@ export const useAppStore = create<AppStoreState>()(
       keybinds: { ...DEFAULT_KEYBINDS },
       sessions: [],
       scenarios: [],
+      playlists: starters(),
+      playlistRun: null,
+      savePlaylist: playlist => set(state => ({
+        playlists: [playlist, ...state.playlists.filter(p => p.id !== playlist.id)],
+      })),
+      deletePlaylist: id => set(state => ({ playlists: state.playlists.filter(p => p.id !== id) })),
+      startPlaylist: playlist => set({ playlistRun: { playlist, index: 0, results: [], phase: 'active' } }),
+      skipStep: () => set(state => ({ playlistRun: completeStep(state.playlistRun, null) })),
+      nextStep: () => set(({ playlistRun }) => playlistRun?.phase === 'between'
+        ? { playlistRun: { ...playlistRun, phase: 'active' } } : {}),
+      stopPlaylist: () => set({ playlistRun: null }),
       saveScenario: scenario => {
         const checked = validateScenarioHeadless(scenario);
         if (!checked.ok) throw new Error(checked.errors.join('\n'));
@@ -403,10 +424,18 @@ export const useAppStore = create<AppStoreState>()(
         }),
 
       addSession: (result) => get().recordSession(result),
-      recordSession: (result) =>
-        set((state) => ({
-          sessions: [result, ...state.sessions].slice(0, MAX_STORED_SESSIONS),
-        })),
+      recordSession: result => set(state => {
+        const step = activeStep(state.playlistRun);
+        const session = step?.moduleId === result.moduleId && step ? {
+          ...result, metrics: { ...result.metrics, custom: {
+            ...result.metrics.custom, playlistStep: step.id, endless: step.goalType === 'manual',
+          } },
+        } : result;
+        return {
+          sessions: [session, ...state.sessions].slice(0, MAX_STORED_SESSIONS),
+          playlistRun: completeStep(state.playlistRun, session),
+        };
+      }),
 
       deleteSession: (sessionId) =>
         set((state) => ({
@@ -421,6 +450,7 @@ export const useAppStore = create<AppStoreState>()(
       exportBackupJson: () => {
         const { settings, keybinds, sessions, scenarios } = get();
         const payload: AppBackupPayload = {
+          playlists: get().playlists,
           scenarios,
           schemaVersion: 1,
           exportedAt: new Date().toISOString(),
@@ -441,6 +471,8 @@ export const useAppStore = create<AppStoreState>()(
           keybinds: parsed.payload.keybinds,
           sessions: parsed.payload.sessions,
           scenarios: parsed.payload.scenarios ?? [],
+          playlists: parsed.payload.playlists ?? starters(),
+          playlistRun: null,
         });
         return {
           ok: true,
@@ -457,6 +489,8 @@ export const useAppStore = create<AppStoreState>()(
           keybinds: { ...DEFAULT_KEYBINDS },
           sessions: [],
           scenarios: [],
+          playlists: starters(),
+          playlistRun: null,
         }),
     }),
     {
@@ -467,6 +501,7 @@ export const useAppStore = create<AppStoreState>()(
         keybinds: state.keybinds,
         sessions: state.sessions,
         scenarios: state.scenarios,
+        playlists: state.playlists,
       }),
       merge: (persistedState, currentState) => {
         const raw = isRecord(persistedState) ? persistedState : {};
@@ -480,6 +515,7 @@ export const useAppStore = create<AppStoreState>()(
           keybinds: sanitizeKeybinds(raw.keybinds),
           sessions: rawSessions,
           scenarios: readScenarios(raw.scenarios),
+          playlists: readPlaylists(raw.playlists),
         };
       },
     },

@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { getModuleById } from './core/registry/moduleRegistry';
 import type { NavigationTarget } from './core/types';
 import { DashboardPage } from './pages/DashboardPage';
+import { PlaylistsPage } from './pages/PlaylistsPage';
+import { useAppStore } from './core/storage/appStore';
 import { SettingsPage } from './pages/SettingsPage';
 import { DiagnosticsView } from './ui/DiagnosticsView';
 import { Shell } from './ui/Shell';
@@ -15,6 +17,8 @@ export function App() {
   const renderContent = () => {
     if (activeTarget.type === 'page') {
       switch (activeTarget.pageId) {
+        case 'playlists':
+          return <PlaylistsPage />;
         case 'dashboard':
           return (
             <DashboardPage
@@ -45,7 +49,10 @@ export function App() {
   };
 
   return (
-    <Shell activeTarget={activeTarget} onNavigate={setActiveTarget}>
+    <Shell activeTarget={activeTarget} onNavigate={target => {
+      if (useAppStore.getState().playlistRun) useAppStore.getState().stopPlaylist();
+      setActiveTarget(target);
+    }}>
       {renderContent()}
     </Shell>
   );

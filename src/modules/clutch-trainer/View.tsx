@@ -1,3 +1,4 @@
+import { currentStep, playlistConfig } from '../../core/playlists/runtime';
 import { useMemo, useState } from 'react';
 import { formatInputCode } from '../../core/input/inputManager';
 import { arenaOptions } from '../../core/render/roundRun';
@@ -8,7 +9,7 @@ import { ms, TrainingViewport, useTraining } from '../../ui/TrainingViewport';
 import { ClutchRun, defaults, survivalRates, type ClutchConfig } from './engine';
 
 export function View() {
-  const [config, set] = useState(defaults);
+  const [config, set] = useState(() => playlistConfig('clutch-trainer', defaults));
   const keys = useAppStore(s => s.keybinds);
   const sessions = useAppStore(s => s.sessions);
   const controller = useMemo(() => new TrainingController(read => new ClutchRun(config, read), arenaOptions), [config]);
@@ -17,7 +18,7 @@ export function View() {
 
   return <section className="space-y-3 text-sm">
     <h2 className="text-lg font-semibold">[08] Clutch-Trainer</h2>
-    <fieldset disabled={controller.active} className="flex flex-wrap items-center gap-3 [&_select]:border [&_select]:p-1">
+    <fieldset disabled={controller.active || !!currentStep()} className="flex flex-wrap items-center gap-3 [&_select]:border [&_select]:p-1">
       <label>Impuls <select value={config.mode} onChange={e => set({ ...config, mode: e.target.value as ClutchConfig['mode'] })}>
         <option value="single-hit">Einzeltreffer</option><option value="double-hit">Doppeltreffer</option>
         <option value="fireball-splash">Feuerball</option>

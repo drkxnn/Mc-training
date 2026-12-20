@@ -68,6 +68,7 @@ export class CombatRun implements TrainingRun {
   }
 
   get last() { return this.hits.at(-1); }
+  get progress() { return { elapsedMs: this.elapsed, hits: this.hits.length }; }
   get proximity() {
     const { player, entities: [bot] } = this.sim;
     return Math.hypot(player.posX - bot.posX, player.posY - bot.posY, player.posZ - bot.posZ);

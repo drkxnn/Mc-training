@@ -1,4 +1,5 @@
 import { soundEngine } from '../../core/audio/soundEngine';
+import { currentStep } from '../../core/playlists/runtime';
 import {
   DEFAULT_ROLLING_TICKS, interpolateGhostPose, LivingEntityState, Mc189Simulation, SOLID_BLOCK,
   TICK_MS, TickRecorder, VoxelWorld,
@@ -79,6 +80,8 @@ export class BridgeRun implements TrainingRun {
       ? !!this.config.raceEndless
       : (this.config.goal ?? 'endless') === 'endless';
   }
+
+  get progress() { return { elapsedMs: this.elapsed, hits: this.blocks.length }; }
 
   get hasValidAttempt() {
     return this.blocks.length > 0 || this.falls > 0 || Object.keys(this.errors).length > 0;
@@ -259,6 +262,10 @@ export class BridgeRun implements TrainingRun {
           this.raceStartTick = this.sim.tickCount;
         }
         if (under === GOAL && player.onGround && player.posY === 1) {
+          if (currentStep('bridge-rhythm')) {
+            this.reset();
+            break;
+          }
           this.done = true;
           const isNewPb = this.bestMs === undefined || this.raceMs < this.bestMs;
           this.bestMs = Math.min(this.bestMs ?? Infinity, this.raceMs);

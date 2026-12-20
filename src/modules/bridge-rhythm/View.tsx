@@ -1,3 +1,4 @@
+import { currentStep, playlistConfig } from '../../core/playlists/runtime';
 import { useMemo } from 'react';
 import { formatInputCode } from '../../core/input/inputManager';
 import { TrainingController } from '../../core/render/trainingController';
@@ -10,7 +11,8 @@ import { distances, type BridgeConfig, type BridgeGoal } from './types';
 const seconds = (value?: number) => value === undefined ? '–' : (value / 1000).toFixed(2) + ' s';
 
 export function BridgeRhythmView() {
-  const { config, update } = useBridgeConfig();
+  const { config: base, update } = useBridgeConfig();
+  const config = useMemo(() => playlistConfig('bridge-rhythm', base), [base]);
   const keys = useAppStore(s => s.keybinds);
   const controller = useMemo(() => new TrainingController(read => new BridgeRun(config, read), {
     blockColor: (_, b) => b === GOAL ? 0x49bf78 : b === START ? 0xb5c9d9 : 0xe7bf86,
@@ -25,7 +27,7 @@ export function BridgeRhythmView() {
 
   return <section className="space-y-3 text-sm">
     <h2 className="text-lg font-semibold">3D Fast-Bridging</h2>
-    <fieldset disabled={controller.active} className="flex flex-wrap items-center gap-3 [&_select]:border [&_select]:p-1">
+    <fieldset disabled={controller.active || !!currentStep()} className="flex flex-wrap items-center gap-3 [&_select]:border [&_select]:p-1">
       <label>Modus <select value={config.mode} onChange={e => update({ mode: e.target.value as BridgeConfig['mode'] })}>
         <option value="free-bridge">Freies Bauen</option>
         <option value="target-race">Zeitlauf</option>

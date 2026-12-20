@@ -1,3 +1,4 @@
+import { playlistConfig } from '../../core/playlists/runtime';
 import { useEffect, useRef, useState } from 'react';
 import { formatInputCode } from '../../core/input/inputManager';
 import { BOW, TICK_MS } from '../../core/physics/mc189';
@@ -125,7 +126,7 @@ function ToggleButton({
 }
 
 export function ProjectileAimView({ module }: ModuleViewProps) {
-  const config = useProjectileAimConfigStore((s) => s.config);
+  const config = playlistConfig('projectile-aim', useProjectileAimConfigStore((s) => s.config));
   const updateConfig = useProjectileAimConfigStore((s) => s.updateConfig);
   const selectFireballPreset = useProjectileAimConfigStore((s) => s.selectFireballPreset);
   const updateFireballProfile = useProjectileAimConfigStore((s) => s.updateFireballProfile);

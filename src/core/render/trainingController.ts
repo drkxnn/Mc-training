@@ -1,4 +1,5 @@
 import { soundEngine } from '../audio/soundEngine';
+import { currentStep, reachedGoal } from '../playlists/runtime';
 import { inputManager } from '../input/inputManager';
 import {
   createInputBridge, replayShortcutCode, type GhostFrame, type Mc189Simulation,
@@ -9,6 +10,7 @@ import type { NormalizedInputEvent, SessionResult } from '../types';
 import { Mc189Renderer, type Mc189RendererOptions, type RenderTargetBox, type ReplayPlaybackState } from './mc189Renderer';
 
 export interface TrainingRun {
+  readonly progress: { elapsedMs: number; hits: number };
   sim: Mc189Simulation;
   done: boolean;
   hasValidAttempt?: boolean;
@@ -191,7 +193,8 @@ export class TrainingController<R extends TrainingRun> {
     this.lastFrame = Math.max(now, this.lastFrame);
     this.bridge?.applyLook(this.run.sim);
     this.render();
-    if (this.run.done) return this.finish();
+    const { elapsedMs, hits } = this.run.progress;
+    if (this.run.done || reachedGoal(elapsedMs, hits)) return this.finish();
     if (now - this.lastHud >= 40) {
       this.lastHud = now;
       this.notify();
@@ -212,7 +215,7 @@ export class TrainingController<R extends TrainingRun> {
     const result = this.run.result(this.startedAt);
     const valid = (this.run.hasValidAttempt ?? (result.metrics.totalAttempts > 0)) && result.durationMs > 0;
     this.saved = false;
-    if (valid) {
+    if (valid || (currentStep() && result.durationMs > 0)) {
       try {
         useAppStore.getState().addSession(result);
         this.saved = true;

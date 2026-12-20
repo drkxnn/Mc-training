@@ -1,3 +1,4 @@
+import { playlistConfig, currentStep, reachedGoal } from '../../core/playlists/runtime';
 import { soundEngine } from '../../core/audio/soundEngine';
 import { inputManager } from '../../core/input/inputManager';
 import {
@@ -1012,7 +1013,7 @@ export class PearlTrainerRun {
         : null;
 
     let savedSession: SessionResult | null = null;
-    if (saveToStore && this.totalAttempts > 0) {
+    if (saveToStore && (this.totalAttempts > 0 || currentStep('pearl-trainer'))) {
       const modeTag =
         this.config.mode === 'progressive-platforms'
           ? `Progressive Lvl ${this.reachedLevel}/${this.maxLevels}`
@@ -1100,7 +1101,7 @@ export class PearlTrainerEngine {
   private rafId?: number;
   private phase: PearlTrainerPhase = 'idle';
   private pointerLockError: string | null = null;
-  private runConfig = usePearlTrainerConfigStore.getState().config;
+  private runConfig = playlistConfig('pearl-trainer', usePearlTrainerConfigStore.getState().config);
   private run: PearlTrainerRun;
   private startedAtIso = '';
   private lastFramePerf = 0;
@@ -1149,7 +1150,7 @@ export class PearlTrainerEngine {
       inputManager.subscribe(this.handleGlobalInput),
       usePearlTrainerConfigStore.subscribe(({ config }) => {
         if (this.phase === 'idle' || this.phase === 'finished') {
-          this.runConfig = config;
+          this.runConfig = playlistConfig('pearl-trainer', config);
           this.rebuildPreviewRun();
           this.notify();
         }
@@ -1304,7 +1305,7 @@ export class PearlTrainerEngine {
   public cancel() {
     this.stop('idle');
     this.pointerLockError = null;
-    this.runConfig = usePearlTrainerConfigStore.getState().config;
+    this.runConfig = playlistConfig('pearl-trainer', usePearlTrainerConfigStore.getState().config);
     this.summary = null;
     this.rebuildPreviewRun();
     this.notify();
@@ -1325,7 +1326,7 @@ export class PearlTrainerEngine {
       this.replay = null;
     }
     if (this.phase !== 'paused') {
-      this.runConfig = usePearlTrainerConfigStore.getState().config;
+      this.runConfig = playlistConfig('pearl-trainer', usePearlTrainerConfigStore.getState().config);
       this.run.dispose();
       this.run = this.createRun(this.runConfig);
       this.summary = null;
@@ -1356,7 +1357,7 @@ export class PearlTrainerEngine {
     this.bridge?.applyLook(this.run.sim);
     this.renderCurrentFrame();
 
-    if (this.run.done) {
+    if (this.run.done || reachedGoal(this.run.elapsedMs, this.run.successes)) {
       this.finishRun();
       return;
     }
@@ -1387,7 +1388,7 @@ export class PearlTrainerEngine {
 
   public getSnapshot(): PearlTrainerSnapshot {
     const cfg =
-      this.phase === 'idle' ? usePearlTrainerConfigStore.getState().config : this.run.config;
+      this.phase === 'idle' ? playlistConfig('pearl-trainer', usePearlTrainerConfigStore.getState().config) : this.run.config;
 
     return {
       phase: this.phase,

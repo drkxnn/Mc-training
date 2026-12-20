@@ -177,6 +177,7 @@ export interface ModuleContract {
 }
 
 export interface AppBackupPayload {
+  playlists?: import('../playlists/model').WarmupPlaylist[];
   scenarios?: import('../scenarios/schema').DrillBlueprintV1[];
   schemaVersion: 1;
   exportedAt: string;
@@ -185,7 +186,7 @@ export interface AppBackupPayload {
   sessions: SessionResult[];
 }
 
-export type AppPageId = 'dashboard' | 'diagnostics' | 'settings';
+export type AppPageId = 'dashboard' | 'diagnostics' | 'settings' | 'playlists';
 
 export type NavigationTarget =
   | { type: 'page'; pageId: AppPageId }

@@ -1,3 +1,4 @@
+import { playlistConfig, currentStep, reachedGoal } from '../../core/playlists/runtime';
 import { soundEngine } from '../../core/audio/soundEngine';
 import { inputManager } from '../../core/input/inputManager';
 import {
@@ -1059,7 +1060,7 @@ export class ProjectileAimRun {
     let savedSession: SessionResult | null = null;
     const isEndless = this.config.goalType === 'endless';
     const hasValidAction = totalAttempts > 0 || this.shotsFired > 0 || this.hits > 0;
-    if (saveToStore && this.elapsedMs > 0 && hasValidAction) {
+    if (saveToStore && this.elapsedMs > 0 && (hasValidAction || currentStep('projectile-aim'))) {
       const notes =
         this.config.mode === 'bridge-runner'
           ? `${this.config.mode} · ${effectiveWeapon} · ${accuracyPercent.toFixed(1)}% · Void ${voidKnockoffRatePercent?.toFixed(1) ?? '0.0'}% (${this.directKills}D/${this.splashKills}S)`
@@ -1177,7 +1178,7 @@ export class ProjectileAimEngine {
   private rafId?: number;
   private phase: ProjectileAimPhase = 'idle';
   private pointerLockError: string | null = null;
-  private runConfig = useProjectileAimConfigStore.getState().config;
+  private runConfig = playlistConfig('projectile-aim', useProjectileAimConfigStore.getState().config);
   private run: ProjectileAimRun;
   private startedAtIso = '';
   private lastFramePerf = 0;
@@ -1228,7 +1229,7 @@ export class ProjectileAimEngine {
           this.renderer.showHitboxes = config.showHitboxes;
         }
         if (this.phase === 'idle' || this.phase === 'finished') {
-          this.runConfig = config;
+          this.runConfig = playlistConfig('projectile-aim', config);
           this.rebuildPreviewRun();
           this.notify();
         }
@@ -1292,7 +1293,7 @@ export class ProjectileAimEngine {
 
   public quickReset() {
     if (this.phase !== 'running') return;
-    this.runConfig = useProjectileAimConfigStore.getState().config;
+    this.runConfig = playlistConfig('projectile-aim', useProjectileAimConfigStore.getState().config);
     this.run.dispose();
     this.run = this.createRun(this.runConfig);
     this.startedAtIso = new Date().toISOString();
@@ -1346,7 +1347,7 @@ export class ProjectileAimEngine {
   public cancel() {
     this.stop('idle');
     this.pointerLockError = null;
-    this.runConfig = useProjectileAimConfigStore.getState().config;
+    this.runConfig = playlistConfig('projectile-aim', useProjectileAimConfigStore.getState().config);
     this.summary = null;
     this.rebuildPreviewRun();
     this.notify();
@@ -1363,7 +1364,7 @@ export class ProjectileAimEngine {
     }
     this.pointerLockError = null;
     if (this.phase !== 'paused') {
-      this.runConfig = useProjectileAimConfigStore.getState().config;
+      this.runConfig = playlistConfig('projectile-aim', useProjectileAimConfigStore.getState().config);
       this.run.dispose();
       this.run = this.createRun(this.runConfig);
       this.summary = null;
@@ -1398,7 +1399,7 @@ export class ProjectileAimEngine {
     this.bridge?.applyLook(this.run.sim);
     this.renderCurrentFrame();
 
-    if (this.run.done) {
+    if (this.run.done || reachedGoal(this.run.elapsedMs, this.run.progressCount)) {
       this.finishRun();
       return;
     }
@@ -1427,7 +1428,7 @@ export class ProjectileAimEngine {
 
   public getSnapshot(): ProjectileAimSnapshot {
     const cfg =
-      this.phase === 'idle' ? useProjectileAimConfigStore.getState().config : this.run.config;
+      this.phase === 'idle' ? playlistConfig('projectile-aim', useProjectileAimConfigStore.getState().config) : this.run.config;
     const sim = this.run.sim;
     const p = sim.player;
     const limit = this.run.durationLimitMs;

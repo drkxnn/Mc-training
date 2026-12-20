@@ -1,3 +1,4 @@
+import { playlistConfig } from '../../core/playlists/runtime';
 import { useEffect, useRef, useState } from 'react';
 import { formatInputCode } from '../../core/input/inputManager';
 import { computeModuleStats, useAppStore } from '../../core/storage/appStore';
@@ -87,7 +88,7 @@ function MetricCard({ label, value, sub }: { label: string; value: string; sub?:
 }
 
 export function AimTrackingView({ module }: ModuleViewProps) {
-  const config = useAimTrackingConfigStore((s) => s.config);
+  const config = playlistConfig('aim-tracking', useAimTrackingConfigStore((s) => s.config));
   const updateConfig = useAimTrackingConfigStore((s) => s.updateConfig);
   const resetConfig = useAimTrackingConfigStore((s) => s.resetConfig);
 

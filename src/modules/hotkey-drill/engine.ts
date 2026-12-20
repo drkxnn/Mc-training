@@ -1,3 +1,4 @@
+import { playlistConfig, currentStep, reachedGoal } from '../../core/playlists/runtime';
 import { soundEngine } from '../../core/audio/soundEngine';
 import { formatInputCode, inputManager } from '../../core/input/inputManager';
 import { useAppStore } from '../../core/storage/appStore';
@@ -326,7 +327,7 @@ export class HotkeyDrillEngine {
     if (!this.unsubscribeConfig) {
       this.unsubscribeConfig = useHotkeyDrillConfigStore.subscribe((state) => {
         if (this.phase === 'idle' || this.phase === 'finished') {
-          this.runConfig = this.cloneConfig(state.config);
+          this.runConfig = this.cloneConfig(playlistConfig('hotkey-drill', state.config));
           this.validationError = validateDrillConfig(this.runConfig);
           this.notify();
         }
@@ -503,7 +504,7 @@ export class HotkeyDrillEngine {
   }
 
   private readCurrentConfig(): HotkeyDrillConfig {
-    return this.cloneConfig(useHotkeyDrillConfigStore.getState().config);
+    return this.cloneConfig(playlistConfig('hotkey-drill', useHotkeyDrillConfigStore.getState().config));
   }
 
   private cloneConfig(cfg: HotkeyDrillConfig): HotkeyDrillConfig {
@@ -557,6 +558,7 @@ export class HotkeyDrillEngine {
       if (this.phase !== 'running') return;
       const now = performance.now();
       this.elapsedMs = Math.max(0, Math.round(now - this.runStartedAtPerf));
+      if (reachedGoal(this.elapsedMs, this.hits)) return this.finishRun();
 
       if (runMeta.isTimeMode && runMeta.targetDurationMs !== null) {
         const remaining = Math.max(0, runMeta.targetDurationMs - this.elapsedMs);
@@ -821,6 +823,7 @@ export class HotkeyDrillEngine {
   }
 
   private advanceAfterPrompt(): void {
+    if (reachedGoal(performance.now() - this.runStartedAtPerf, this.hits)) return this.finishRun();
     const runMeta = parseRunLength(this.runConfig.runLength);
     if (!runMeta.isTimeMode && runMeta.targetPrompts !== null) {
       if (this.promptsCompleted >= runMeta.targetPrompts) {
@@ -1121,7 +1124,7 @@ export class HotkeyDrillEngine {
     const score = Math.max(0, Math.round(this.scorePoints));
 
     let savedSession: SessionResult | null = null;
-    if (totalAttempts > 0) {
+    if (totalAttempts > 0 || currentStep('hotkey-drill')) {
       const modeLabel = this.runConfig.mode === 'single' ? 'Single' : 'Combo';
       const noteParts = [modeLabel, runMeta.label];
       if (this.runConfig.sneakHoldRequired) noteParts.push('Sneak-Hold');

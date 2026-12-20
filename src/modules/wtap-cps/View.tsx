@@ -1,3 +1,4 @@
+import { playlistConfig } from '../../core/playlists/runtime';
 import { computeModuleStats, useAppStore } from '../../core/storage/appStore';
 import type { ModuleViewProps } from '../../core/types';
 import { useWtapCpsConfigStore } from './configStore';
@@ -5,7 +6,7 @@ import { CpsView } from './CpsView';
 import { CombatView } from './CombatView';
 
 export function WtapCpsView({ module }: ModuleViewProps) {
-  const config = useWtapCpsConfigStore((s) => s.config);
+  const config = playlistConfig('wtap-cps', useWtapCpsConfigStore((s) => s.config));
   const updateConfig = useWtapCpsConfigStore((s) => s.updateConfig);
   const sessions = useAppStore((s) => s.sessions);
   const moduleStats = computeModuleStats(sessions, module.id);

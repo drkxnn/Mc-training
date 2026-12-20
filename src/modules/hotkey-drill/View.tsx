@@ -1,3 +1,4 @@
+import { playlistConfig } from '../../core/playlists/runtime';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { formatInputCode } from '../../core/input/inputManager';
 import { getKeybindLabel, useAppStore } from '../../core/storage/appStore';
@@ -41,7 +42,7 @@ export function HotkeyDrillView({ module }: ModuleViewProps) {
     engineRef.current!.getSnapshot(),
   );
 
-  const config = useHotkeyDrillConfigStore((s) => s.config);
+  const config = playlistConfig('hotkey-drill', useHotkeyDrillConfigStore((s) => s.config));
   const setSlotName = useHotkeyDrillConfigStore((s) => s.setSlotName);
   const setSlotRole = useHotkeyDrillConfigStore((s) => s.setSlotRole);
   const setSlotEnabled = useHotkeyDrillConfigStore((s) => s.setSlotEnabled);

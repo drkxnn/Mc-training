@@ -1,3 +1,4 @@
+import { currentStep, playlistConfig } from '../../core/playlists/runtime';
 import { useMemo, useState } from 'react';
 import { formatInputCode } from '../../core/input/inputManager';
 import { BEDWARS_FIREBALL_PROFILE, TICK_MS } from '../../core/physics/mc189';
@@ -16,7 +17,7 @@ const parameters = [
 ] as const;
 
 export function View() {
-  const [config, set] = useState(defaults);
+  const [config, set] = useState(() => playlistConfig('fireball-jump', defaults));
   const keys = useAppStore(s => s.keybinds);
   const controller = useMemo(() => new TrainingController(read => new JumpRun(config, read), arenaOptions), [config]);
   const canvas = useTraining(controller);
@@ -24,7 +25,7 @@ export function View() {
 
   return <section className="space-y-3 text-sm">
     <h2 className="text-lg font-semibold">[09] Fireball-Jump</h2>
-    <fieldset disabled={controller.active} className="flex flex-wrap items-center gap-3 [&_select]:border [&_select]:p-1">
+    <fieldset disabled={controller.active || !!currentStep()} className="flex flex-wrap items-center gap-3 [&_select]:border [&_select]:p-1">
       <label>Drill <select value={config.mode} onChange={e => set({ ...config, mode: e.target.value as JumpConfig['mode'] })}>
         <option value="gap-jump">Gap-Jump</option><option value="highground">Highground</option>
       </select></label>

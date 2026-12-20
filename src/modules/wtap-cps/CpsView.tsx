@@ -1,3 +1,4 @@
+import { playlistConfig } from '../../core/playlists/runtime';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { formatInputCode } from '../../core/input/inputManager';
 import { useAppStore } from '../../core/storage/appStore';
@@ -77,7 +78,7 @@ function TrendLineSvg({
 }
 
 export function CpsView() {
-  const config = useWtapCpsConfigStore((s) => s.config);
+  const config = playlistConfig('wtap-cps', useWtapCpsConfigStore((s) => s.config));
   const updateConfig = useWtapCpsConfigStore((s) => s.updateConfig);
 
   const keybinds = useAppStore((s) => s.keybinds);

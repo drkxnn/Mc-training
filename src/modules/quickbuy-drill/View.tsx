@@ -1,3 +1,4 @@
+import { playlistConfig } from '../../core/playlists/runtime';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { formatInputCode } from '../../core/input/inputManager';
 import { computeModuleStats, useAppStore } from '../../core/storage/appStore';
@@ -34,7 +35,7 @@ function formatSeconds(ms: number): string {
 }
 
 export function QuickbuyDrillView({ module }: ModuleViewProps) {
-  const config = useQuickbuyConfigStore((s) => s.config);
+  const config = playlistConfig('quickbuy-drill', useQuickbuyConfigStore((s) => s.config));
   const setGridSlot = useQuickbuyConfigStore((s) => s.setGridSlot);
   const resetGrid = useQuickbuyConfigStore((s) => s.resetGrid);
   const clearGrid = useQuickbuyConfigStore((s) => s.clearGrid);

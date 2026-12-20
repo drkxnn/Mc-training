@@ -1,3 +1,4 @@
+import { playlistConfig, currentStep, reachedGoal } from '../../core/playlists/runtime';
 import { soundEngine } from '../../core/audio/soundEngine';
 import { inputManager } from '../../core/input/inputManager';
 import { useAppStore } from '../../core/storage/appStore';
@@ -60,7 +61,7 @@ export class WtapCpsEngine {
   private targetEl: HTMLElement | null = null;
 
   private phase: WtapCpsPhase = 'idle';
-  private activeConfig: WtapCpsConfig = { ...useWtapCpsConfigStore.getState().config };
+  private activeConfig: WtapCpsConfig = { ...playlistConfig('wtap-cps', useWtapCpsConfigStore.getState().config) };
 
   private startedAtIso = '';
   private runStartedAtPerf = 0;
@@ -85,7 +86,7 @@ export class WtapCpsEngine {
   private attached = false;
 
   public constructor() {
-    this.activeConfig = { ...useWtapCpsConfigStore.getState().config };
+    this.activeConfig = { ...playlistConfig('wtap-cps', useWtapCpsConfigStore.getState().config) };
   }
 
   public attach(): void {
@@ -95,7 +96,7 @@ export class WtapCpsEngine {
     this.unsubInput = inputManager.subscribe(this.handleInput);
     this.unsubConfig = useWtapCpsConfigStore.subscribe((state) => {
       if (this.phase === 'idle' || this.phase === 'finished') {
-        this.activeConfig = { ...state.config };
+        this.activeConfig = { ...playlistConfig('wtap-cps', state.config) };
         this.notify();
       }
     });
@@ -141,7 +142,7 @@ export class WtapCpsEngine {
 
   public getSnapshot(): WtapCpsSnapshot {
     const cfg =
-      this.phase === 'idle' ? useWtapCpsConfigStore.getState().config : this.activeConfig;
+      this.phase === 'idle' ? playlistConfig('wtap-cps', useWtapCpsConfigStore.getState().config) : this.activeConfig;
     const now = performance.now();
 
     const cpsEndless = cfg.cpsDurationSec === 0;
@@ -209,7 +210,7 @@ export class WtapCpsEngine {
   public prepareCpsTest(): void {
     this.attach();
     this.clearTickTimer();
-    this.activeConfig = { ...useWtapCpsConfigStore.getState().config, activeTab: 'cps-stability' };
+    this.activeConfig = { ...playlistConfig('wtap-cps', useWtapCpsConfigStore.getState().config), activeTab: 'cps-stability' };
     this.resetInternalState();
     this.phase = 'ready';
     this.targetX = ARENA_WIDTH / 2;
@@ -363,6 +364,10 @@ export class WtapCpsEngine {
   private handleCpsTick = (): void => {
     if (this.phase !== 'running' || this.activeConfig.activeTab !== 'cps-stability') return;
     const now = performance.now();
+    if (currentStep('wtap-cps')) {
+      const hits = this.activeConfig.cpsMovingTarget ? this.clickSamples.filter(c => c.insideTarget).length : this.clickSamples.length;
+      if (reachedGoal(now - this.runStartedAtPerf, hits)) return this.finishCpsRun();
+    }
     const dtSec = Math.min(0.1, Math.max(0, (now - this.lastFramePerf) / 1000));
     this.lastFramePerf = now;
 
@@ -453,7 +458,7 @@ export class WtapCpsEngine {
       : 'cps-static';
 
     let savedSession: SessionResult | null = null;
-    if (totalClicks > 0) {
+    if (totalClicks > 0 || currentStep('wtap-cps')) {
       const session: SessionResult = {
         id: `${MODULE_ID}-${Date.now()}`,
         moduleId: MODULE_ID,

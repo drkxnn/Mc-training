@@ -1,3 +1,4 @@
+import { playlistConfig, currentStep, reachedGoal } from '../../core/playlists/runtime';
 import { soundEngine } from '../../core/audio/soundEngine';
 import { formatInputCode, inputManager } from '../../core/input/inputManager';
 import { useAppStore } from '../../core/storage/appStore';
@@ -224,7 +225,7 @@ export class QuickbuyDrillEngine {
   private tickTimer: ReturnType<typeof setInterval> | null = null;
 
   public constructor() {
-    this.runConfig = this.cloneConfig(useQuickbuyConfigStore.getState().config);
+    this.runConfig = this.cloneConfig(playlistConfig('quickbuy-drill', useQuickbuyConfigStore.getState().config));
     this.validationError = validateQuickbuyConfig(this.runConfig);
   }
 
@@ -235,7 +236,7 @@ export class QuickbuyDrillEngine {
     this.unsubInput = inputManager.subscribe(this.handleInput);
     this.unsubConfig = useQuickbuyConfigStore.subscribe((state) => {
       if (this.phase === 'idle' || this.phase === 'finished') {
-        this.runConfig = this.cloneConfig(state.config);
+        this.runConfig = this.cloneConfig(playlistConfig('quickbuy-drill', state.config));
         this.validationError = validateQuickbuyConfig(this.runConfig);
         this.notify();
       }
@@ -286,7 +287,7 @@ export class QuickbuyDrillEngine {
   public getSnapshot(): QuickbuyDrillSnapshot {
     const cfg =
       this.phase === 'idle'
-        ? useQuickbuyConfigStore.getState().config
+        ? playlistConfig('quickbuy-drill', useQuickbuyConfigStore.getState().config)
         : this.runConfig;
     const totalAttempts = this.itemsBought + this.misclicks;
     const liveAccuracyPercent =
@@ -339,7 +340,7 @@ export class QuickbuyDrillEngine {
     }
 
     this.attach();
-    this.runConfig = this.cloneConfig(useQuickbuyConfigStore.getState().config);
+    this.runConfig = this.cloneConfig(playlistConfig('quickbuy-drill', useQuickbuyConfigStore.getState().config));
     const err = validateQuickbuyConfig(this.runConfig);
     this.validationError = err;
     if (err) {
@@ -389,7 +390,7 @@ export class QuickbuyDrillEngine {
     this.lastFeedback = null;
     this.elapsedMs = 0;
     this.hoveredSlotIndex = null;
-    this.runConfig = this.cloneConfig(useQuickbuyConfigStore.getState().config);
+    this.runConfig = this.cloneConfig(playlistConfig('quickbuy-drill', useQuickbuyConfigStore.getState().config));
     this.validationError = validateQuickbuyConfig(this.runConfig);
     this.notify();
   }
@@ -410,7 +411,7 @@ export class QuickbuyDrillEngine {
   public returnToConfig(): void {
     if (this.phase === 'finished') {
       this.phase = 'idle';
-      this.runConfig = this.cloneConfig(useQuickbuyConfigStore.getState().config);
+      this.runConfig = this.cloneConfig(playlistConfig('quickbuy-drill', useQuickbuyConfigStore.getState().config));
       this.validationError = validateQuickbuyConfig(this.runConfig);
       this.notify();
     } else if (this.phase !== 'idle') {
@@ -464,6 +465,7 @@ export class QuickbuyDrillEngine {
     this.tickTimer = setInterval(() => {
       if (this.phase !== 'running') return;
       this.elapsedMs = Math.max(0, Math.round(performance.now() - this.runStartedAtPerf));
+      if (reachedGoal(this.elapsedMs, this.itemsBought)) return this.finishRun();
       this.notify();
     }, TICK_MS);
 
@@ -651,6 +653,7 @@ export class QuickbuyDrillEngine {
 
     soundEngine.play('hit');
 
+    if (reachedGoal(event.timestamp - this.runStartedAtPerf, this.itemsBought)) return this.finishRun();
     // Update suggested active requirement index
     const nextIncomplete = order.requirements.findIndex((r) => r.completed < r.quantity);
     if (nextIncomplete !== -1) {
@@ -900,7 +903,7 @@ export class QuickbuyDrillEngine {
     const score = Math.max(0, Math.round(this.scorePoints));
 
     let savedSession: SessionResult | null = null;
-    if (totalAttempts > 0) {
+    if (totalAttempts > 0 || currentStep('quickbuy-drill')) {
       const session: SessionResult = {
         id: `${MODULE_ID}-${Date.now()}`,
         moduleId: MODULE_ID,

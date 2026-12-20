@@ -57,6 +57,7 @@ export abstract class RoundRun implements TrainingRun {
   abstract result(startedAt: string): SessionResult;
 
   get rate() { return percent(this.wins, this.attempts); }
+  get progress() { return { elapsedMs: this.ticks * TICK_MS, hits: this.wins }; }
   get losses() { return this.attempts - this.wins; }
 
   protected reset() {

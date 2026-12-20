@@ -1,3 +1,4 @@
+import { currentStep, playlistConfig } from '../../core/playlists/runtime';
 import { useMemo, useState } from 'react';
 import { formatInputCode } from '../../core/input/inputManager';
 import { arenaOptions } from '../../core/render/roundRun';
@@ -14,7 +15,7 @@ const tips = {
 };
 
 export function View() {
-  const [config, set] = useState(defaults);
+  const [config, set] = useState(() => playlistConfig('bridge-fight', defaults));
   const keys = useAppStore(s => s.keybinds);
   const controller = useMemo(() => new TrainingController(read => new FightRun(config, read), arenaOptions), [config]);
   const canvas = useTraining(controller);
@@ -22,7 +23,7 @@ export function View() {
 
   return <section className="space-y-3 text-sm">
     <h2 className="text-lg font-semibold">[10] Bridge-Fight</h2>
-    <fieldset disabled={controller.active} className="flex flex-wrap items-center gap-3 [&_select]:border [&_select]:p-1">
+    <fieldset disabled={controller.active || !!currentStep()} className="flex flex-wrap items-center gap-3 [&_select]:border [&_select]:p-1">
       <label>Bot <select value={config.bot} onChange={e => set({ ...config, bot: e.target.value as FightConfig['bot'] })}>
         <option value="rush">Rush</option><option value="blocker">Blocker</option><option value="trade-hold">Trade-Hold</option>
       </select></label>

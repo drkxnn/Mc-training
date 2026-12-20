@@ -1,3 +1,4 @@
+import { playlistConfig, currentStep, reachedGoal } from '../../core/playlists/runtime';
 import { soundEngine } from '../../core/audio/soundEngine';
 import { inputManager } from '../../core/input/inputManager';
 import {
@@ -35,7 +36,7 @@ export class AimTrackingEngine {
   private rafId?: number;
   private phase: AimTrackingPhase = 'idle';
   private pointerLockError: string | null = null;
-  private runConfig = useAimTrackingConfigStore.getState().config;
+  private runConfig = playlistConfig('aim-tracking', useAimTrackingConfigStore.getState().config);
   private sim = createAimSimulation(this.runConfig, () => ({}));
   private unsubscribeSim?: () => void;
   private startedAtIso = '';
@@ -83,7 +84,7 @@ export class AimTrackingEngine {
       }),
       useAimTrackingConfigStore.subscribe(({ config }) => {
         if (this.phase === 'idle' || this.phase === 'finished') {
-          this.runConfig = config;
+          this.runConfig = playlistConfig('aim-tracking', config);
           this.notify();
         }
       }),
@@ -120,7 +121,7 @@ export class AimTrackingEngine {
   public getSnapshot(): AimTrackingSnapshot {
     const cfg =
       this.phase === 'idle'
-        ? useAimTrackingConfigStore.getState().config
+        ? playlistConfig('aim-tracking', useAimTrackingConfigStore.getState().config)
         : this.runConfig;
     const isEndless = cfg.durationSec === 0;
     const totalMs = isEndless ? 0 : cfg.durationSec * 1000;
@@ -209,7 +210,7 @@ export class AimTrackingEngine {
   }
 
   private resetRunState() {
-    this.runConfig = useAimTrackingConfigStore.getState().config;
+    this.runConfig = playlistConfig('aim-tracking', useAimTrackingConfigStore.getState().config);
     this.unsubscribeSim?.();
     this.sim = createAimSimulation(this.runConfig, () => this.bridge?.readInput() ?? {});
     this.unsubscribeSim = this.sim.subscribe(this.onPhysics);
@@ -257,7 +258,7 @@ export class AimTrackingEngine {
     if (this.onTarget) this.timeOnTargetMs += dt;
     if (this.inOptimalSpacing) this.timeInSpacingMs += dt;
     if (this.onTarget && this.inOptimalSpacing) this.timeCombinedMs += dt;
-    if (!isEndless && this.elapsedMs >= duration) {
+    if (reachedGoal(this.elapsedMs, this.clickHits) || (!isEndless && this.elapsedMs >= duration)) {
       this.finishRun();
       return;
     }
@@ -308,7 +309,7 @@ export class AimTrackingEngine {
 
     let savedSession: SessionResult | null = null;
     const isEndless = this.runConfig.durationSec === 0;
-    if (this.clickHits + this.clickMisses > 0 || this.elapsedMs >= 1000) {
+    if (this.clickHits + this.clickMisses > 0 || this.elapsedMs >= 1000 || currentStep('aim-tracking')) {
       const session: SessionResult = {
         id: `${MODULE_ID}-${Date.now()}`,
         moduleId: MODULE_ID,

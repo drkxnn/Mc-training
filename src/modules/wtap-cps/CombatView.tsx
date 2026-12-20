@@ -1,3 +1,4 @@
+import { currentStep, playlistConfig } from '../../core/playlists/runtime';
 import { useMemo, useState } from 'react';
 import { formatInputCode } from '../../core/input/inputManager';
 import { TrainingController } from '../../core/render/trainingController';
@@ -14,7 +15,7 @@ const sliders: [keyof Knockback, string, number, number][] = [
 ];
 
 export function CombatView() {
-  const [config, setConfig] = useState<CombatConfig>(defaults);
+  const [config, setConfig] = useState<CombatConfig>(() => playlistConfig('wtap-cps', defaults));
   const keys = useAppStore(s => s.keybinds);
   const controller = useMemo(() => new TrainingController(read => new CombatRun(config, read), {
     blockColor: (_, b) => b === WALL ? 0x94a9bc : 0xd5d9dc,
@@ -31,7 +32,7 @@ export function CombatView() {
   };
 
   return <section className="space-y-3 text-sm">
-    <fieldset disabled={controller.active} className="flex flex-wrap items-center gap-3 [&_select]:border [&_select]:p-1">
+    <fieldset disabled={controller.active || !!currentStep()} className="flex flex-wrap items-center gap-3 [&_select]:border [&_select]:p-1">
       <label>Bot <select value={config.bot} onChange={e => setConfig({ ...config, bot: e.target.value as CombatConfig['bot'] })}>
         <option value="approach">Direkter Anlauf</option><option value="strafe">Strafe</option><option value="trade">Trade</option>
       </select></label>

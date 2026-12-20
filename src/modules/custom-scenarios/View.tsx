@@ -6,6 +6,7 @@ import { parseScenario } from '../../core/scenarios/validator';
 import { useAppStore } from '../../core/storage/appStore';
 import { TrainingViewport, useTraining } from '../../ui/TrainingViewport';
 import { ScenarioRunner } from './engine';
+import { currentStep } from '../../core/playlists/runtime';
 
 const button = 'border border-neutral-400 px-2.5 py-1 hover:bg-neutral-100 disabled:opacity-50';
 const json = (b: DrillBlueprintV1) => JSON.stringify(b, null, 2);
@@ -40,6 +41,12 @@ export function View() {
   const [fallback, show] = useState('');
   const [active, play] = useState<DrillBlueprintV1>();
   const check = useMemo(() => parseScenario(text), [text]);
+  const step = currentStep('custom-scenarios');
+  const scenario = useMemo(() => {
+    const saved = scenarios.find(s => s.id === step?.subMode);
+    return saved && { ...saved, rules: { ...saved.rules, mode: 'endless' as const } };
+  }, [scenarios, step]);
+  if (step) return scenario ? <Play blueprint={scenario} /> : <p>Szenario fehlt.</p>;
   const b = check.ok ? check.value : null;
   if (active) return <Play blueprint={active} back={() => play(undefined)} />;
   function save(value: DrillBlueprintV1) {
