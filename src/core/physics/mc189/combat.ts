@@ -63,22 +63,45 @@ export type AttackResult =
   | { type: 'attackHit'; target: LivingEntityState; damage: number; critical: boolean;
       sprintBonus: boolean; knockbackLevel: number; fullHit: boolean };
 
-export function attackEntity(
-  a: LivingEntityState, target: LivingEntityState, world: VoxelWorld,
-  profile: ServerPhysicsProfile = VANILLA_189_PROFILE, random = replayRandom(),
-): AttackResult {
+/** Attack packet contents. Sampled on the client before the local hit slowdown. */
+export interface AttackSnapshot {
+  sprint: boolean;
+  critical: boolean;
+  amount: number;
+}
+
+export function snapshotAttack(a: LivingEntityState, profile: ServerPhysicsProfile = VANILLA_189_PROFILE): AttackSnapshot {
   const sprint = profile.wTapRequiresServerSprintReset ? a.serverSprintState : a.isSprinting;
   const critical = isCriticalHit(a);
   const base = f(a.attackDamage);
   const amount = f((critical && base > 0 ? f(base * C.criticalHitMultiplier) : base) + f(a.enchantmentDamage));
+  return { sprint, critical, amount };
+}
 
+/** Client-side part of an attack. It always acts immediately, even with simulated ping. */
+export function applyAttackerHitSlowdown(a: LivingEntityState, profile: ServerPhysicsProfile = VANILLA_189_PROFILE) {
   // OtherClientPlayerEntity.damage returns true even if the server rejects the hit.
   if (a.isSprinting || a.knockbackLevel > 0) {
     a.motionX *= profile.attackerHitSlowdown;
     a.motionZ *= profile.attackerHitSlowdown;
     a.setSprinting(false);
   }
+}
 
+export function attackEntity(
+  a: LivingEntityState, target: LivingEntityState, world: VoxelWorld,
+  profile: ServerPhysicsProfile = VANILLA_189_PROFILE, random = replayRandom(),
+): AttackResult {
+  const snapshot = snapshotAttack(a, profile);
+  applyAttackerHitSlowdown(a, profile);
+  return resolveAttack(a, snapshot, target, world, profile, random);
+}
+
+/** Server-side part of an attack: reach check, damage, i-frames and knockback. */
+export function resolveAttack(
+  a: LivingEntityState, { sprint, critical, amount }: AttackSnapshot, target: LivingEntityState, world: VoxelWorld,
+  profile: ServerPhysicsProfile = VANILLA_189_PROFILE, random = replayRandom(),
+): AttackResult {
   const visible = !traceSegment(world, eyePosition(a), eyePosition(target));
   const limit = visible ? C.serverMaxAttackDistSqVisible : C.serverMaxAttackDistSqObstructed;
   const distanceSq = distanceSquared({ x: a.posX, y: a.posY, z: a.posZ },

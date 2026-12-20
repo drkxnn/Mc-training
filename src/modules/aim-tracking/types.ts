@@ -11,12 +11,14 @@ export interface AimTrackingConfig {
   durationSec: AimRunDurationSec;
   clickTracking: boolean;
   autoSprint: boolean;
+  enemyKnockback: boolean;
 }
 
 export interface AimTrackingSummary {
   score: number;
   durationMs: number;
   strafeProfile: StrafeProfile;
+  enemyKnockback: boolean;
   timeOnTargetPercent: number;
   spacingPercent: number;
   combinedPercent: number;
@@ -36,6 +38,7 @@ export interface AimTrackingSnapshot {
   durationSec: AimRunDurationSec;
   clickTracking: boolean;
   autoSprint: boolean;
+  enemyKnockback: boolean;
   elapsedMs: number;
   remainingMs: number;
   distanceBlocks: number;

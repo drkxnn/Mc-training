@@ -152,6 +152,8 @@ export interface AppSettings {
   mcSensitivity: number;
   /** Vertical field of view in degrees (70–110, default 90). */
   fov: number;
+  /** Simulated server round-trip ping in ms (0–150, default 0). */
+  simulatedPingMs: number;
 }
 
 export interface ModuleViewProps {

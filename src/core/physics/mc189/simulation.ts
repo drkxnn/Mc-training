@@ -1,7 +1,10 @@
-import { attackEntity, onUpdateWalkingPlayer, replayRandom, type AttackResult, type SprintPacket } from './combat';
 import {
-  BOW, COMBAT, PLACEMENT, TICK, TICK_MS, VANILLA_189_PROFILE, VANILLA_FIREBALL_PROFILE,
-  type FireballProfile, type ServerPhysicsProfile,
+  applyAttackerHitSlowdown, attackEntity, onUpdateWalkingPlayer, replayRandom, resolveAttack, snapshotAttack,
+  type AttackResult, type AttackSnapshot, type SprintPacket,
+} from './combat';
+import {
+  BOW, COMBAT, MAX_SIMULATED_PING_MS, pingDelayTicks, PLACEMENT, TICK, TICK_MS, VANILLA_189_PROFILE,
+  VANILLA_FIREBALL_PROFILE, type FireballProfile, type ServerPhysicsProfile,
 } from './constants';
 import { LivingEntityState, stepLivingMovement, type MovementInput } from './entities';
 import { updateFov } from './interpolation';
@@ -59,6 +62,14 @@ function consume(clicks: TickInput['attackClicks'], run: (time?: number) => void
   }
 }
 
+/**
+ * 'pre' runs at the start of the click phase, before player movement (own attacks, own projectile spawns).
+ * 'post' runs after all entities and projectiles moved (velocity packets of received knockback).
+ */
+export type DelayPhase = 'pre' | 'post';
+interface DelayedEffect { tick: number; phase: DelayPhase; run: () => void }
+export type ServerVelocityMode = 'set' | 'add';
+
 export class Mc189Simulation {
   readonly world: VoxelWorld;
   readonly player: LivingEntityState;
@@ -81,6 +92,13 @@ export class Mc189Simulation {
   private readonly listeners = new Set<(event: PhysicsEvent) => void>();
   private readonly readInput?: SimulationOptions['readInput'];
   private readonly entityInput?: SimulationOptions['entityInput'];
+  /** Server -> client delay in ticks, see pingDelayTicks. 0 without simulated ping. */
+  readonly oneWayTicks: number;
+  /** Client -> server -> client delay in ticks, see pingDelayTicks. 0 without simulated ping. */
+  readonly rttTicks: number;
+  private delayed: DelayedEffect[] = [];
+  /** True whenever the next projectile step belongs to the next tick. */
+  private shotsDone = true;
 
   constructor(options: SimulationOptions = {}) {
     this.world = options.world ?? new VoxelWorld();
@@ -93,10 +111,14 @@ export class Mc189Simulation {
         continue;
       }
       if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || (key === 'knockbackFriction' && value === 0)
+        || (key === 'simulatedPingMs' && value > MAX_SIMULATED_PING_MS)
         || (['missPenaltyTicks', 'maxHurtResistantTime', 'powerLevel', 'punchLevel'].includes(key) && !Number.isSafeInteger(value))) {
         throw new RangeError('Invalid combat profile setting: ' + key);
       }
     }
+    const ping = pingDelayTicks(this.profile.simulatedPingMs);
+    this.oneWayTicks = ping.oneWayTicks;
+    this.rttTicks = ping.rttTicks;
     this.fireballProfile = Object.freeze({ ...VANILLA_FIREBALL_PROFILE, ...options.fireballProfile });
     for (const [key, value] of Object.entries(this.fireballProfile)) {
       if (key === 'selfDamage' && value === null) continue;
@@ -122,17 +144,77 @@ export class Mc189Simulation {
 
   get projectiles() { return this.shots.active; }
 
+  /** Number of queued server effects that have not been applied yet. */
+  get pendingServerEffects() { return this.delayed.length; }
+
+  /**
+   * Queue an effect `delayTicks` ticks later than it would act without ping. A delay of 0 runs
+   * it immediately. The queue is deterministic: effects of the same tick and phase keep their order.
+   */
+  delay(delayTicks: number, phase: DelayPhase, run: () => void) {
+    if (!Number.isSafeInteger(delayTicks) || delayTicks < 0) throw new RangeError('Expected nonnegative tick delay');
+    if (delayTicks === 0) {
+      run();
+      return;
+    }
+    // Without ping a 'pre' effect requested after this tick's projectile step acts in the next tick.
+    const tick = this.tickCount + delayTicks + (phase === 'pre' && this.shotsDone ? 1 : 0);
+    this.delayed.push({ tick, phase, run });
+  }
+
+  private runDelayed(phase: DelayPhase) {
+    if (!this.delayed.length) return;
+    const due = this.delayed.filter(d => d.phase === phase && d.tick <= this.tickCount);
+    if (!due.length) return;
+    this.delayed = this.delayed.filter(d => !due.includes(d));
+    for (const effect of due) effect.run();
+  }
+
+  /**
+   * Run a server-side effect that changes a velocity. For the local player the result reaches the
+   * client only after `oneWayTicks`: 'set' like a velocity packet (knockback), 'add' like an explosion
+   * packet. Other entities and 0 ms ping apply the effect immediately and unchanged.
+   */
+  applyServerVelocity<T>(target: LivingEntityState, mode: ServerVelocityMode, effect: () => T): T {
+    if (!this.oneWayTicks || target !== this.player) return effect();
+    const { motionX, motionY, motionZ } = target;
+    const result = effect();
+    const x = target.motionX, y = target.motionY, z = target.motionZ;
+    target.motionX = motionX;
+    target.motionY = motionY;
+    target.motionZ = motionZ;
+    if (x === motionX && y === motionY && z === motionZ) return result;
+    this.delay(this.oneWayTicks, 'post', () => {
+      if (mode === 'set') {
+        target.motionX = x;
+        target.motionY = y;
+        target.motionZ = z;
+      } else {
+        target.motionX += x - motionX;
+        target.motionY += y - motionY;
+        target.motionZ += z - motionZ;
+      }
+    });
+    return result;
+  }
+
+  /** Own projectiles are spawned by the server: with ping they appear one full RTT later. */
+  private spawnDelay(owner: LivingEntityState) {
+    if (!this.rttTicks || owner !== this.player) return undefined;
+    return (spawn: () => void) => this.delay(this.rttTicks, 'pre', spawn);
+  }
+
   throwSnowball(owner = this.player, time?: number) {
-    return this.shots.shoot('snowball', owner, 0, time);
+    return this.shots.shoot('snowball', owner, 0, time, this.spawnDelay(owner));
   }
 
   throwEnderPearl(owner = this.player, time?: number) {
     if (owner === this.player && this.creative) return null;
-    return this.shots.shoot('ender_pearl', owner, 0, time);
+    return this.shots.shoot('ender_pearl', owner, 0, time, this.spawnDelay(owner));
   }
 
   launchFireball(owner = this.player, time?: number) {
-    return this.shots.launch(owner, time);
+    return this.shots.launch(owner, time, this.spawnDelay(owner));
   }
 
   startBowDraw() {
@@ -149,7 +231,7 @@ export class Mc189Simulation {
     const charge = bowCharge(p.bowChargeTicks);
     this.bowFromInput = p.isDrawingBow = p.isUsingItem = false;
     p.bowChargeTicks = 0;
-    return charge < BOW.minChargeThreshold ? null : this.shots.shoot('arrow', p, charge);
+    return charge < BOW.minChargeThreshold ? null : this.shots.shoot('arrow', p, charge, undefined, this.spawnDelay(p));
   }
 
   cancelBowDraw() {
@@ -215,7 +297,23 @@ export class Mc189Simulation {
       this.emit({ type: 'attackMiss', reason: hit.type }, time);
       return;
     }
+    if (this.rttTicks) {
+      // Client: swing and hit slowdown now. Server: reach, damage and knockback after one RTT.
+      const target = hit.entity;
+      const snapshot = snapshotAttack(this.player, this.profile);
+      applyAttackerHitSlowdown(this.player, this.profile);
+      this.delay(this.rttTicks, 'pre', () => this.resolveHit(target, snapshot, time));
+      return;
+    }
     const result = attackEntity(this.player, hit.entity, this.world, this.profile, this.random);
+    this.emitHit(result, time);
+  }
+
+  private resolveHit(target: LivingEntityState, snapshot: AttackSnapshot, time?: number) {
+    this.emitHit(resolveAttack(this.player, snapshot, target, this.world, this.profile, this.random), time);
+  }
+
+  private emitHit(result: AttackResult, time?: number) {
     this.emit(result, time);
     if (result.type === 'attackHit' && result.fullHit) {
       const { target, sprintBonus, knockbackLevel } = result;
@@ -284,10 +382,12 @@ export class Mc189Simulation {
 
   stepTick(input?: TickInput) {
     this.tickCount++;
+    this.shotsDone = false;
     if (this.rightClickDelayTimer > 0) this.rightClickDelayTimer--;
     this.target = getMouseOver(this.world, this.player, this.entities, this.creative, this.profile, 1, this.projectiles);
     const keys = input ?? this.readInput?.() ?? {};
     if (this.leftClickCounter > 0) this.leftClickCounter--;
+    this.runDelayed('pre');
     this.handleClicks(keys);
 
     const p = this.player;
@@ -307,6 +407,8 @@ export class Mc189Simulation {
       this.move(e, this.entityInput?.(e, this.tickCount) ?? {});
     }
     this.shots.tick();
+    this.shotsDone = true;
+    this.runDelayed('post');
     this.emit({ type: 'tick', target: this.target });
   }
 }

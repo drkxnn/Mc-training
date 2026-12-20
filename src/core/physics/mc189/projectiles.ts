@@ -311,7 +311,9 @@ export function predictEnderPearlTrajectory(
 }
 
 type Environment = Pick<Mc189Simulation, 'world' | 'player' | 'entities' | 'profile' | 'fireballProfile'
-  | 'creative' | 'disableRandomSpread' | 'tickCount'>;
+  | 'creative' | 'disableRandomSpread' | 'tickCount' | 'applyServerVelocity'>;
+/** Receives the spawn callback when the server spawn is delayed by simulated ping. */
+export type DeferSpawn = (spawn: () => void) => void;
 
 export class ProjectileSystem {
   readonly active: ProjectileState[] = [];
@@ -337,13 +339,18 @@ export class ProjectileSystem {
     return Math.sqrt(-2 * Math.log(this.random())) * Math.cos(2 * Math.PI * this.random());
   }
 
-  private spawn(projectile: ProjectileState, time?: number) {
-    this.active.push(projectile);
-    this.emit({ type: 'projectileSpawned', projectile, position: position(projectile) }, time);
+  private spawn(projectile: ProjectileState, time?: number, defer?: DeferSpawn) {
+    const run = () => {
+      this.active.push(projectile);
+      this.emit({ type: 'projectileSpawned', projectile, position: position(projectile) }, time);
+    };
+    if (defer) defer(run);
+    else run();
     return projectile;
   }
 
-  shoot(type: Exclude<ProjectileType, 'fireball'>, owner: LivingEntityState, charge = 0, time?: number) {
+  shoot(type: Exclude<ProjectileType, 'fireball'>, owner: LivingEntityState, charge = 0, time?: number,
+    defer?: DeferSpawn) {
     const p = createShotProjectile(
       this.nextId--,
       type,
@@ -352,10 +359,10 @@ export class ProjectileSystem {
       this.sim.disableRandomSpread,
       this.random,
     );
-    return this.spawn(p, time);
+    return this.spawn(p, time, defer);
   }
 
-  launch(owner: LivingEntityState, time?: number) {
+  launch(owner: LivingEntityState, time?: number, defer?: DeferSpawn) {
     const { fireballProfile: profile, tickCount } = this.sim;
     if (tickCount < (this.nextLaunch.get(owner) ?? 0)) return null;
     this.nextLaunch.set(owner, tickCount + profile.cooldownTicks);
@@ -373,7 +380,7 @@ export class ProjectileSystem {
     p.powerX = x / norm * FIREBALL.accelerationMagnitude;
     p.powerY = y / norm * FIREBALL.accelerationMagnitude;
     p.powerZ = z / norm * FIREBALL.accelerationMagnitude;
-    return this.spawn(p, time);
+    return this.spawn(p, time, defer);
   }
 
   deflect(p: ProjectileState, attacker: LivingEntityState, melee: boolean, time?: number) {
@@ -449,9 +456,11 @@ export class ProjectileSystem {
         const value = component / norm * strength * force;
         return local ? f(value) : value;
       };
-      target.motionX += impulse(x, blast.horizontalForce);
-      target.motionY += impulse(y, blast.verticalForce);
-      target.motionZ += impulse(z, blast.horizontalForce);
+      this.sim.applyServerVelocity(target, 'add', () => {
+        target.motionX += impulse(x, blast.horizontalForce);
+        target.motionY += impulse(y, blast.verticalForce);
+        target.motionZ += impulse(z, blast.horizontalForce);
+      });
     }
     if (blast.breakPlacedBlocks) world.removePlacedWithin(center, radius);
     this.emit({ type: 'fireballExploded', projectile: p, position: center, radius });
@@ -474,15 +483,17 @@ export class ProjectileSystem {
     if (amount === 0 && target.isPlayer && !(p.type === 'snowball' && profile.snowballPlayerKnockback)) return false;
     const hit = applyDamage(target, amount, profile);
     if (!hit) return false;
-    if (hit.fullHit) knockBack(p.owner, target, 0, profile, this.random);
-    if (p.type === 'arrow' && profile.punchLevel > 0) {
-      const horizontal = f(Math.sqrt(p.motionX * p.motionX + p.motionZ * p.motionZ));
-      if (horizontal > 0) {
-        target.motionX += p.motionX * profile.punchLevel * ARROW.punchHorizontalPerLevel / horizontal;
-        target.motionY += ARROW.punchVerticalBonus;
-        target.motionZ += p.motionZ * profile.punchLevel * ARROW.punchHorizontalPerLevel / horizontal;
+    this.sim.applyServerVelocity(target, 'set', () => {
+      if (hit.fullHit) knockBack(p.owner, target, 0, profile, this.random);
+      if (p.type === 'arrow' && profile.punchLevel > 0) {
+        const horizontal = f(Math.sqrt(p.motionX * p.motionX + p.motionZ * p.motionZ));
+        if (horizontal > 0) {
+          target.motionX += p.motionX * profile.punchLevel * ARROW.punchHorizontalPerLevel / horizontal;
+          target.motionY += ARROW.punchVerticalBonus;
+          target.motionZ += p.motionZ * profile.punchLevel * ARROW.punchHorizontalPerLevel / horizontal;
+        }
       }
-    }
+    });
     return true;
   }
 

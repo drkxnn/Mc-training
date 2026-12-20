@@ -28,7 +28,10 @@ function arena(config: BridgeConfig, readInput: () => TickInput) {
   const player = new LivingEntityState(diagonal ? 2.5 : 0.5, 1, 0.5, true);
   player.yaw = player.prevYaw = diagonal ? 45 : 0;
   player.pitch = player.prevPitch = diagonal ? 78 : 81;
-  return new Mc189Simulation({ world, player, readInput });
+  return new Mc189Simulation({
+    world, player, readInput,
+    profile: { simulatedPingMs: useAppStore.getState().settings.simulatedPingMs },
+  });
 }
 
 const failures: Record<PlacementFailure, string> = {

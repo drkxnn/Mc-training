@@ -1,8 +1,9 @@
 import {
   AxisAlignedBB, clamp, createFlatArena, getInterpolatedEntity, LivingEntityState,
   Mc189Simulation, SOLID_BLOCK, TICK_MS, wrapAngleTo180,
-  type MovementInput, type TickInput, type Vec3,
+  type MovementInput, type ServerPhysicsProfile, type TickInput, type Vec3,
 } from '../../core/physics/mc189';
+import { useAppStore } from '../../core/storage/appStore';
 import type { AimTrackingConfig } from './types';
 
 export const WALL = Object.freeze({ ...SOLID_BLOCK });
@@ -55,14 +56,29 @@ export function createAimSimulation(config: AimTrackingConfig, readInput: () => 
     return { moveForward: forward, moveStrafe: direction * (distance > 5 ? 0.35 : 1) };
   }
 
+  const enemyKnockback = config.enemyKnockback ?? false;
+  const physicsProfile: Partial<ServerPhysicsProfile> = {
+    simulatedPingMs: useAppStore.getState().settings.simulatedPingMs,
+    ...(enemyKnockback
+      ? {}
+      : {
+          knockbackFriction: 1,
+          knockbackHorizontal: 0,
+          knockbackVertical: 0,
+          knockbackExtraHorizontal: 0,
+          knockbackExtraVertical: 0,
+        }),
+  };
+
   return new Mc189Simulation({
-    world: arena(), player, entities: [dummy], entityInput: steer,
+    world: arena(), player, entities: [dummy], entityInput: steer, profile: physicsProfile,
     readInput() {
       const input = readInput();
+      const allowAttack = config.clickTracking || enemyKnockback;
       return {
         ...input, sprint: config.autoSprint || input.sprint, heldItem: 'sword',
-        attackClicks: config.clickTracking ? input.attackClicks : 0,
-        attackHeld: config.clickTracking && input.attackHeld,
+        attackClicks: allowAttack ? input.attackClicks : 0,
+        attackHeld: allowAttack && input.attackHeld,
       };
     },
   });

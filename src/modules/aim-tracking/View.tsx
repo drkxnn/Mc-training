@@ -218,6 +218,14 @@ export function AimTrackingView({ module }: ModuleViewProps) {
               />
               Auto-Sprint beim Vorwärtslaufen (5.6 statt 4.3 Blöcke/s)
             </label>
+            <label className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={config.enemyKnockback}
+                onChange={(e) => updateConfig({ enemyKnockback: e.target.checked })}
+              />
+              Gegner-Knockback (echtes 1.8.9-KB am Dummy, Strafe via MovementInput)
+            </label>
 
             <div className="flex flex-wrap gap-3 text-sm">
               <label>
@@ -284,6 +292,10 @@ export function AimTrackingView({ module }: ModuleViewProps) {
 
             <div className="border border-neutral-200 bg-neutral-50 p-2 text-xs text-neutral-700">
               <div>
+                Simulierter Ping: <span className="font-mono">{settings.simulatedPingMs} ms</span>{' '}
+                (in Einstellungen anpassbar)
+              </div>
+              <div className="mt-1">
                 Bewegung: <span className="font-mono">{moveKeys}</span> · Sprint:{' '}
                 <span className="font-mono">{formatInputCode(keybinds.sprint)}</span> · Hit:{' '}
                 <span className="font-mono">{formatInputCode(keybinds.attack)}</span>

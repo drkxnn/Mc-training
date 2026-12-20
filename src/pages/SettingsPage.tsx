@@ -5,6 +5,7 @@ import {
   inputManager,
   type CaptureHandle,
 } from '../core/input/inputManager';
+import { pingDelayTicks } from '../core/physics/mc189';
 import {
   findKeybindConflict,
   getKeybindLabel,
@@ -290,6 +291,57 @@ export function SettingsPage() {
               className="w-full"
             />
           </div>
+
+          {(() => {
+            const pingTicks = pingDelayTicks(settings.simulatedPingMs);
+            return (
+              <div className="space-y-1.5 border-t border-neutral-200 pt-2 text-sm">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label htmlFor="mc-simulated-ping">Simulierter Ping (3D-Module):</label>
+                  <span className="font-mono text-xs">
+                    {settings.simulatedPingMs} ms (One-Way: {pingTicks.oneWayTicks}T · RTT:{' '}
+                    {pingTicks.rttTicks}T)
+                  </span>
+                </div>
+                <input
+                  id="mc-simulated-ping"
+                  type="range"
+                  min={0}
+                  max={150}
+                  step={1}
+                  value={settings.simulatedPingMs}
+                  onChange={(e) => updateSettings({ simulatedPingMs: Number(e.target.value) })}
+                  className="w-full"
+                />
+                <div className="flex flex-wrap gap-1.5">
+                  {(
+                    [
+                      [0, '0 ms Lokal'],
+                      [30, '30 ms EU'],
+                      [110, '110 ms Hypixel EU'],
+                    ] as const
+                  ).map(([ms, label]) => (
+                    <button
+                      key={ms}
+                      type="button"
+                      onClick={() => updateSettings({ simulatedPingMs: ms })}
+                      className={`border px-2 py-0.5 text-xs ${
+                        settings.simulatedPingMs === ms
+                          ? 'border-neutral-900 bg-neutral-900 text-white'
+                          : 'border-neutral-400 bg-white hover:bg-neutral-100'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                <p className="text-xs text-neutral-600">
+                  20 TPS (50 ms/Tick): One-Way = round((Ping / 2) / 50) Ticks (empfangenes KB),
+                  RTT = round(Ping / 50) Ticks (Server-Echo: eigener Hit &amp; Projektil-Spawn).
+                </p>
+              </div>
+            );
+          })()}
         </div>
       </div>
 

@@ -135,6 +135,7 @@ export class AimTrackingEngine {
       durationSec: cfg.durationSec,
       clickTracking: cfg.clickTracking,
       autoSprint: cfg.autoSprint,
+      enemyKnockback: cfg.enemyKnockback,
       elapsedMs: Math.round(this.elapsedMs),
       remainingMs: Math.round(remainingMs),
       distanceBlocks: round2(this.currentDistance),
@@ -325,6 +326,7 @@ export class AimTrackingEngine {
               ),
           custom: {
             profile: this.runConfig.strafeProfile,
+            enemyKnockback: this.runConfig.enemyKnockback ? 'ja' : 'nein',
             timeOnTargetPercent,
             spacingPercent,
             combinedPercent,
@@ -343,6 +345,7 @@ export class AimTrackingEngine {
       score,
       durationMs,
       strafeProfile: this.runConfig.strafeProfile,
+      enemyKnockback: this.runConfig.enemyKnockback,
       timeOnTargetPercent,
       spacingPercent,
       combinedPercent,

@@ -64,6 +64,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   defaultBpm: 120,
   mcSensitivity: 100,
   fov: 90,
+  simulatedPingMs: 0,
 };
 
 function clamp(value: number, min: number, max: number): number {
@@ -124,6 +125,10 @@ function sanitizeSettings(raw: unknown): AppSettings {
       typeof raw.fov === 'number' && Number.isFinite(raw.fov)
         ? Math.round(clamp(raw.fov, 70, 110))
         : DEFAULT_APP_SETTINGS.fov,
+    simulatedPingMs:
+      typeof raw.simulatedPingMs === 'number' && Number.isFinite(raw.simulatedPingMs)
+        ? Math.round(clamp(raw.simulatedPingMs, 0, 150))
+        : DEFAULT_APP_SETTINGS.simulatedPingMs,
   };
 }
 

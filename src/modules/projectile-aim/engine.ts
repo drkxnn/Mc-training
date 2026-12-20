@@ -261,6 +261,7 @@ export class ProjectileAimRun {
       disableRandomSpread: config.disableRandomSpread,
       profile: {
         snowballPlayerKnockback: true,
+        simulatedPingMs: useAppStore.getState().settings.simulatedPingMs,
       },
       seed: callbacks.seed,
       readInput: () => this.buildTickInput(readRawInput()),
@@ -1212,6 +1213,13 @@ export class ProjectileAimEngine {
       }),
       useAppStore.subscribe((state, previous) => {
         if (state.settings.fov !== previous.settings.fov) this.renderCurrentFrame();
+        if (
+          state.settings.simulatedPingMs !== previous.settings.simulatedPingMs &&
+          (this.phase === 'idle' || this.phase === 'finished')
+        ) {
+          this.rebuildPreviewRun();
+          this.notify();
+        }
       }),
     );
     this.renderCurrentFrame();

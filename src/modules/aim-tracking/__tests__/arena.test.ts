@@ -6,6 +6,7 @@ import type { AimTrackingConfig } from '../types';
 
 const config: AimTrackingConfig = {
   strafeProfile: 'long-strafes', durationSec: 20, clickTracking: true, autoSprint: true,
+  enemyKnockback: false,
 };
 
 test('aim uses survival raycasts, buffered attacks, invulnerability and optional clicks', () => {
@@ -43,4 +44,41 @@ test('three strafe profiles run through 20 TPS movement with walls and distinct 
     paths.add(path.join(','));
   }
   assert.equal(paths.size, 3);
+});
+
+test('enemyKnockback toggles real 1.8.9 knockback while preserving MovementInput strafing', () => {
+  const unhit = createAimSimulation({ ...config, clickTracking: false, enemyKnockback: false },
+    () => ({ moveForward: 0 }), () => 0.5);
+  const noKb = createAimSimulation({ ...config, clickTracking: true, enemyKnockback: false },
+    () => ({ moveForward: 1, attackClicks: [1] }), () => 0.5);
+  const withKb = createAimSimulation({ ...config, clickTracking: true, enemyKnockback: true },
+    () => ({ moveForward: 1, attackClicks: [1] }), () => 0.5);
+
+  unhit.stepTick({ moveForward: 1 });
+  noKb.stepTick({ moveForward: 1, attackClicks: [1] });
+  withKb.stepTick({ moveForward: 1, attackClicks: [1] });
+
+  assert.equal(noKb.entities[0].hurtResistantTime, 19);
+  assert.equal(noKb.entities[0].motionX, unhit.entities[0].motionX);
+  assert.equal(noKb.entities[0].motionY, unhit.entities[0].motionY);
+  assert.equal(noKb.entities[0].motionZ, unhit.entities[0].motionZ);
+
+  assert.equal(withKb.entities[0].hurtResistantTime, 19);
+  assert.ok(withKb.entities[0].motionZ > noKb.entities[0].motionZ + 0.15, 'expected real horizontal 1.8.9 knockback');
+  assert.ok(withKb.entities[0].motionY > 0.2, 'expected real vertical 1.8.9 knockback');
+
+  // Verify wall collision cleanly flips strafe direction without corrupting velocity
+  const wallSim = createAimSimulation({ ...config, enemyKnockback: true },
+    () => ({}), () => 0.5);
+  const dummy = wallSim.entities[0];
+  dummy.posX = dummy.prevPosX = 11.65;
+  dummy.motionX = 0.2;
+  wallSim.stepTick({});
+  assert.ok(Math.abs(dummy.posX - 0.5) <= 11.21);
+  assert.equal(dummy.isCollidedHorizontally, true);
+  assert.equal(dummy.motionX, 0);
+  // Subsequent ticks steer away using MovementInput only
+  wallSim.stepTick({});
+  wallSim.stepTick({});
+  assert.ok(Math.abs(dummy.posX - 0.5) <= 11.21);
 });

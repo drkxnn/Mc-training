@@ -75,6 +75,28 @@ export interface ServerPhysicsProfile {
   wTapRequiresServerSprintReset: boolean;
   entityReachSurvival: number;
   missPenaltyTicks: number;
+  /**
+   * Simulated round-trip time in ms (0..150, default 0). Not a vanilla setting.
+   * See pingDelayTicks for the exact tick conversion.
+   */
+  simulatedPingMs: number;
+}
+
+export const MAX_SIMULATED_PING_MS = 150;
+
+/**
+ * Exact conversion of the simulated round-trip time into 50 ms ticks:
+ * - oneWayTicks = Math.round((simulatedPingMs / 2) / 50): server -> client packets,
+ *   e.g. velocity packets of received knockback and explosions.
+ * - rttTicks = Math.round(simulatedPingMs / 50): client -> server -> client echo,
+ *   e.g. the result of an own attack on a dummy or an own projectile spawn.
+ * 0 ms = 0/0, 30 ms = 0/1, 100 ms = 1/2, 110 ms = 1/2, 150 ms = 2/3 ticks.
+ */
+export function pingDelayTicks(simulatedPingMs: number) {
+  return {
+    oneWayTicks: Math.round((simulatedPingMs / 2) / TICK_MS),
+    rttTicks: Math.round(simulatedPingMs / TICK_MS),
+  };
 }
 
 // §7 uses absolute strengths and a divisor, only the air factors are multipliers.
@@ -93,4 +115,5 @@ export const VANILLA_189_PROFILE: Readonly<ServerPhysicsProfile> = Object.freeze
   wTapRequiresServerSprintReset: true,
   entityReachSurvival: COMBAT.entityReachSurvival,
   missPenaltyTicks: COMBAT.missPenaltyTicks,
+  simulatedPingMs: 0,
 });

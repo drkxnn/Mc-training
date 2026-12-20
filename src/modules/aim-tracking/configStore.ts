@@ -9,6 +9,7 @@ export const DEFAULT_AIM_TRACKING_CONFIG: AimTrackingConfig = {
   durationSec: 30,
   clickTracking: true,
   autoSprint: true,
+  enemyKnockback: false,
 };
 
 const VALID_PROFILES = new Set<StrafeProfile>(['long-strafes', 'fast-strafes', 'combo-circle']);
@@ -41,6 +42,10 @@ function sanitizeConfig(raw: unknown): AimTrackingConfig {
       typeof raw.autoSprint === 'boolean'
         ? raw.autoSprint
         : DEFAULT_AIM_TRACKING_CONFIG.autoSprint,
+    enemyKnockback:
+      typeof raw.enemyKnockback === 'boolean'
+        ? raw.enemyKnockback
+        : DEFAULT_AIM_TRACKING_CONFIG.enemyKnockback,
   };
 }
 

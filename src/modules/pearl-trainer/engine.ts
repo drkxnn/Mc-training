@@ -150,6 +150,7 @@ export class PearlTrainerRun {
   private reactionStartMs = 0;
   private knockbackApplied = false;
   private pearlThrownThisAttempt = false;
+  private pearlThrowRequested = false;
   private activeThrow: ActiveThrowState | null = null;
   private stableGroundTicks = 0;
   private clutchWindowActiveFlag = false;
@@ -468,6 +469,7 @@ export class PearlTrainerRun {
       player,
       disableRandomSpread: this.config.disableRandomSpread,
       block: CLUTCH_PLACED_BLOCK,
+      profile: { simulatedPingMs: useAppStore.getState().settings.simulatedPingMs },
       seed: this.seed,
       readInput: () => this.buildTickInput(this.readRawInput()),
     });
@@ -478,6 +480,7 @@ export class PearlTrainerRun {
     this.reactionStartMs = this.elapsedMs;
     this.knockbackApplied = s.knockbackImpulse === null;
     this.pearlThrownThisAttempt = false;
+    this.pearlThrowRequested = false;
     this.stableGroundTicks = 0;
     this.groundOutcome = null;
     this.clutchWindowActiveFlag = false;
@@ -514,9 +517,13 @@ export class PearlTrainerRun {
     }
 
     if (role === 'pearl') {
-      const canThrow = this.attemptState === 'aiming' && !this.pearlThrownThisAttempt;
+      const canThrow =
+        this.attemptState === 'aiming' && !this.pearlThrownThisAttempt && !this.pearlThrowRequested;
       // Only allow discrete click to fire exactly one pearl per attempt
       const clicks = canThrow ? this.limitToOneClick(raw.useClicks) : 0;
+      if (canThrow && this.hasClicks(clicks)) {
+        this.pearlThrowRequested = true;
+      }
       return {
         ...base,
         useClicks: clicks,
@@ -670,10 +677,13 @@ export class PearlTrainerRun {
       simTick >= this.scenario.knockbackDelayTicks
     ) {
       this.knockbackApplied = true;
-      p.motionX = this.scenario.knockbackImpulse.x;
-      p.motionY = this.scenario.knockbackImpulse.y;
-      p.motionZ = this.scenario.knockbackImpulse.z;
-      p.onGround = false;
+      const impulse = this.scenario.knockbackImpulse;
+      this.sim.delay(this.sim.oneWayTicks, 'post', () => {
+        p.motionX = impulse.x;
+        p.motionY = impulse.y;
+        p.motionZ = impulse.z;
+        p.onGround = false;
+      });
       this.reactionStartMs = this.elapsedMs;
       this.statusBanner = 'KNOCKBACK! Umdrehen & Pearlen!';
       this.onCue?.('tick', 0.65);
@@ -1114,6 +1124,13 @@ export class PearlTrainerEngine {
       }),
       useAppStore.subscribe((state, previous) => {
         if (state.settings.fov !== previous.settings.fov) this.renderCurrentFrame();
+        if (
+          state.settings.simulatedPingMs !== previous.settings.simulatedPingMs &&
+          (this.phase === 'idle' || this.phase === 'finished')
+        ) {
+          this.rebuildPreviewRun();
+          this.notify();
+        }
       }),
     );
     this.renderCurrentFrame();

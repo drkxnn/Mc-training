@@ -3,6 +3,7 @@ import {
   onUpdateWalkingPlayer, SOLID_BLOCK, VANILLA_189_PROFILE, VoxelWorld, wrapAngleTo180,
   type MovementInput, type ServerPhysicsProfile, type TickInput,
 } from '../../core/physics/mc189';
+import { useAppStore } from '../../core/storage/appStore';
 
 export type Bot = 'approach' | 'strafe' | 'trade';
 export type Focus = 'w-tap' | 's-tap' | 'block-hit' | 'free';
@@ -57,7 +58,9 @@ export function combatArena(config: CombatConfig, readInput: () => TickInput) {
   }
 
   return new Mc189Simulation({
-    world, player, entities: [dummy], profile: config.profile, entityInput: steer,
+    world, player, entities: [dummy],
+    profile: { simulatedPingMs: useAppStore.getState().settings.simulatedPingMs, ...config.profile },
+    entityInput: steer,
     readInput: () => ({ ...readInput(), heldItem: 'sword' }),
   });
 }
@@ -69,5 +72,6 @@ export function tradeAttack(sim: Mc189Simulation) {
   face(bot, sim.player);
   const target = getMouseOver(sim.world, bot, [sim.player], false, sim.profile);
   if (target.type !== 'ENTITY') return false;
-  return attackEntity(bot, sim.player, sim.world, sim.profile).type === 'attackHit';
+  return sim.applyServerVelocity(sim.player, 'set', () =>
+    attackEntity(bot, sim.player, sim.world, sim.profile)).type === 'attackHit';
 }
