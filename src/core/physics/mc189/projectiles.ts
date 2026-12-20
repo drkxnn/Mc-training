@@ -1,4 +1,4 @@
-import { AxisAlignedBB, distanceSquared, type Vec3 } from './aabb';
+import { AxisAlignedBB, distanceSquared, type BlockFace, type Vec3 } from './aabb';
 import { applyDamage, knockBack } from './combat';
 import {
   ARROW, BOW, ENDER_PEARL, EXPLOSION, FIREBALL, SNOWBALL, THROWABLE, W_TAP,
@@ -18,12 +18,25 @@ export type ProjectileType = 'snowball' | 'ender_pearl' | 'arrow' | 'fireball';
 type Target = LivingEntityState | ProjectileState;
 export type ProjectileEvent = { projectile: ProjectileState } & (
   | { type: 'projectileSpawned'; position: Vec3 }
-  | { type: 'projectileHitBlock'; blockPos: Vec3; hitVec: Vec3 }
+  | { type: 'projectileHitBlock'; blockPos: Vec3; hitVec: Vec3; face: BlockFace }
   | { type: 'projectileHitEntity'; target: Target; hitVec: Vec3 }
   | { type: 'enderPearlTeleport'; target: LivingEntityState; position: Vec3 }
   | { type: 'fireballDeflected'; previousOwnerId: number; ownerId: number }
   | { type: 'fireballExploded'; position: Vec3; radius: number }
 );
+
+export interface EnderPearlTrajectoryImpact {
+  pos: Vec3;
+  blockPos: Vec3;
+  face: BlockFace;
+  teleportPos: Vec3;
+  ticks: number;
+}
+
+export interface EnderPearlTrajectory {
+  points: Vec3[];
+  impact: EnderPearlTrajectoryImpact | null;
+}
 
 export class ProjectileState {
   posX: number;
@@ -166,6 +179,87 @@ function exposure(world: VoxelWorld, box: AxisAlignedBB, center: Vec3) {
   return f(clear / total);
 }
 
+function createShotProjectile(
+  id: number,
+  type: Exclude<ProjectileType, 'fireball'>,
+  owner: LivingEntityState,
+  charge: number,
+  disableRandomSpread: boolean,
+  random: () => number,
+) {
+  const arrow = type === 'arrow', config = arrow ? ARROW : THROWABLE;
+  const radians = (angle: number) => f(f(f(angle) / 180) * f(Math.PI));
+  const yaw = radians(owner.yaw), pitch = radians(owner.pitch);
+  const p = new ProjectileState(id, type, owner,
+    owner.posX - f(cos(yaw) * config.spawnLateralOffset),
+    owner.posY + owner.eyeHeight + config.spawnVerticalOffset,
+    owner.posZ - f(sin(yaw) * config.spawnLateralOffset));
+  const scale = arrow ? 1 : THROWABLE.initialDirectionPreScale;
+  const x = f(f(-sin(yaw) * cos(pitch)) * scale);
+  const y = f(-sin(pitch) * scale);
+  const z = f(f(cos(yaw) * cos(pitch)) * scale);
+  const norm = length(x, y, z);
+  const speed = arrow ? f(f(charge * BOW.arrowSpeedFactorFromBow) * ARROW.speedMultiplier) : THROWABLE.baseSpeed;
+  const gaussian = () =>
+    disableRandomSpread ? 0 : Math.sqrt(-2 * Math.log(random())) * Math.cos(2 * Math.PI * random());
+  const velocity = (component: number) => {
+    const noise = gaussian();
+    const sign = arrow && !disableRandomSpread && random() < 0.5 ? -1 : 1;
+    return (component / norm + noise * sign * config.gaussianSpreadFactor * config.defaultDivergence) * speed;
+  };
+  p.motionX = velocity(x);
+  p.motionY = velocity(y);
+  p.motionZ = velocity(z);
+  p.isCritical = arrow && charge === BOW.maxChargeClamp;
+  rotate(p, true);
+  return p;
+}
+
+/**
+ * Pure, deterministic 1.8.9 ender pearl trajectory prediction.
+ * Uses the exact same spawn geometry, velocity, raytrace sweep and tick integration
+ * as ProjectileSystem with disableRandomSpread: true against sim.world.
+ */
+export function predictEnderPearlTrajectory(
+  sim: Pick<Mc189Simulation, 'world' | 'player'>,
+  maxTicks = 120,
+): EnderPearlTrajectory {
+  const p = createShotProjectile(0, 'ender_pearl', sim.player, 0, true, () => 0.5);
+  const points: Vec3[] = [position(p)];
+  const limit = Math.max(0, Math.floor(maxTicks));
+
+  for (let tick = 1; tick <= limit; tick++) {
+    p.prevPosX = p.posX;
+    p.prevPosY = p.posY;
+    p.prevPosZ = p.posZ;
+    p.prevYaw = p.yaw;
+    p.prevPitch = p.pitch;
+    p.ticksExisted++;
+    p.ticksInAir++;
+
+    const water = sim.world.touchesWater(p.boundingBox);
+    const start = position(p);
+    const hit = sweep(sim.world, p, []);
+    if (hit && !('target' in hit)) {
+      points.push({ ...hit.hitVec });
+      return {
+        points,
+        impact: {
+          pos: { ...hit.hitVec },
+          blockPos: { ...hit.blockPos },
+          face: hit.face,
+          teleportPos: start,
+          ticks: tick,
+        },
+      };
+    }
+    integrate(p, water);
+    points.push(position(p));
+  }
+
+  return { points, impact: null };
+}
+
 type Environment = Pick<Mc189Simulation, 'world' | 'player' | 'entities' | 'profile' | 'fireballProfile'
   | 'creative' | 'disableRandomSpread' | 'tickCount'>;
 
@@ -200,29 +294,14 @@ export class ProjectileSystem {
   }
 
   shoot(type: Exclude<ProjectileType, 'fireball'>, owner: LivingEntityState, charge = 0, time?: number) {
-    const arrow = type === 'arrow', config = arrow ? ARROW : THROWABLE;
-    const radians = (angle: number) => f(f(f(angle) / 180) * f(Math.PI));
-    const yaw = radians(owner.yaw), pitch = radians(owner.pitch);
-    const p = new ProjectileState(this.nextId--, type, owner,
-      owner.posX - f(cos(yaw) * config.spawnLateralOffset),
-      owner.posY + owner.eyeHeight + config.spawnVerticalOffset,
-      owner.posZ - f(sin(yaw) * config.spawnLateralOffset));
-    const scale = arrow ? 1 : THROWABLE.initialDirectionPreScale;
-    const x = f(f(-sin(yaw) * cos(pitch)) * scale);
-    const y = f(-sin(pitch) * scale);
-    const z = f(f(cos(yaw) * cos(pitch)) * scale);
-    const norm = length(x, y, z);
-    const speed = arrow ? f(f(charge * BOW.arrowSpeedFactorFromBow) * ARROW.speedMultiplier) : THROWABLE.baseSpeed;
-    const velocity = (component: number) => {
-      const noise = this.gaussian();
-      const sign = arrow && !this.sim.disableRandomSpread && this.random() < 0.5 ? -1 : 1;
-      return (component / norm + noise * sign * config.gaussianSpreadFactor * config.defaultDivergence) * speed;
-    };
-    p.motionX = velocity(x);
-    p.motionY = velocity(y);
-    p.motionZ = velocity(z);
-    p.isCritical = arrow && charge === BOW.maxChargeClamp;
-    rotate(p, true);
+    const p = createShotProjectile(
+      this.nextId--,
+      type,
+      owner,
+      charge,
+      this.sim.disableRandomSpread,
+      this.random,
+    );
     return this.spawn(p, time);
   }
 
@@ -374,7 +453,7 @@ export class ProjectileSystem {
         return true;
       }
     } else {
-      this.emit({ type: 'projectileHitBlock', projectile: p, blockPos: hit.blockPos, hitVec: hit.hitVec });
+      this.emit({ type: 'projectileHitBlock', projectile: p, blockPos: hit.blockPos, hitVec: hit.hitVec, face: hit.face });
       if (p.type === 'arrow') {
         stick(this.sim.world, p, hit);
         return true;

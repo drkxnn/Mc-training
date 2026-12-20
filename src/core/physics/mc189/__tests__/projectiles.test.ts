@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   BEDWARS_FIREBALL_PROFILE, createFlatArena, LivingEntityState, Mc189Simulation,
-  SOLID_BLOCK, VANILLA_FIREBALL_PROFILE, WATER, type PhysicsEvent, type SimulationOptions,
+  predictEnderPearlTrajectory, SOLID_BLOCK, VANILLA_FIREBALL_PROFILE, WATER,
+  type PhysicsEvent, type SimulationOptions,
 } from '..';
 
 const f = Math.fround;
@@ -317,4 +318,47 @@ test('fireball jump has repeatable height, cooldown and capped self damage', t =
   assert.equal(peak, 3.9050052670068833);
   assert.ok(sim.launchFireball());
   t.diagnostic('BedWars preset, yaw 180, pitch 60, jump height ' + peak + ' blocks');
+});
+
+test('predictEnderPearlTrajectory matches real throwEnderPearl impact block, face, hitVec and teleport pos', () => {
+  const scenarios = [
+    { yaw: 0, pitch: -14, target: { x: 0, y: 0, z: 32 }, fill: true },
+    { yaw: -12.5, pitch: -34, target: { x: 9, y: 4, z: 42 }, fill: true },
+    { yaw: 20, pitch: -14, target: { x: -7, y: 1, z: 18 }, fill: false }, // side-wall hit on vertical pillar
+  ];
+  for (const s of scenarios) {
+    const { sim, player, world, events } = setup({ disableRandomSpread: true });
+    if (s.fill) {
+      world.fillBox(
+        { x: s.target.x - 4, y: s.target.y, z: s.target.z - 5 },
+        { x: s.target.x + 4, y: s.target.y, z: s.target.z + 5 },
+      );
+    } else {
+      world.fillBox(
+        { x: s.target.x - 2, y: s.target.y - 2, z: s.target.z },
+        { x: s.target.x + 2, y: s.target.y + 6, z: s.target.z },
+      );
+    }
+    player.yaw = player.prevYaw = s.yaw;
+    player.pitch = player.prevPitch = s.pitch;
+
+    const predicted = predictEnderPearlTrajectory(sim, 120);
+    assert.ok(predicted.impact, `expected predicted impact for yaw=${s.yaw} pitch=${s.pitch}`);
+    assert.ok(predicted.points.length >= 2);
+    // Ensure prediction is pure and did not mutate sim state
+    assert.equal(sim.projectiles.length, 0);
+    assert.equal(sim.tickCount, 0);
+
+    const pearl = sim.throwEnderPearl();
+    assert.ok(pearl);
+    for (let i = 0; i < 120 && sim.projectiles.length > 0; i++) sim.stepTick();
+
+    const hit = events.find(e => e.type === 'projectileHitBlock');
+    const tp = events.find(e => e.type === 'enderPearlTeleport');
+    assert.ok(hit && tp);
+    assert.deepEqual(predicted.impact.blockPos, hit.blockPos);
+    assert.equal(predicted.impact.face, hit.face);
+    assert.deepEqual(predicted.impact.pos, hit.hitVec);
+    assert.deepEqual(predicted.impact.teleportPos, tp.position);
+  }
 });

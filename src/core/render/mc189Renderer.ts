@@ -6,9 +6,10 @@ import {
 import { CanvasPointerLock } from './pointerLock';
 import { ProjectileMeshes } from './projectileMeshes';
 import { TargetBoxMeshes, type RenderTargetBox } from './targetBoxMeshes';
+import { TrajectoryMeshes, type RenderTrajectory } from './trajectoryMeshes';
 import { blockTransform, VoxelMeshes, type BlockColor } from './voxelMeshes';
 
-export type { RenderTargetBox };
+export type { RenderTargetBox, RenderTrajectory };
 
 export interface Mc189RendererOptions {
   blockColor?: BlockColor;
@@ -94,6 +95,7 @@ export class Mc189Renderer {
   private readonly blocks: VoxelMeshes;
   private readonly shots = new ProjectileMeshes();
   private readonly targetBoxes = new TargetBoxMeshes();
+  private readonly trajectories = new TrajectoryMeshes();
   private readonly cube = new THREE.BoxGeometry();
   private readonly edges = new THREE.EdgesGeometry(this.cube);
   private readonly selection = new THREE.LineSegments(this.edges, new THREE.LineBasicMaterial({ color: 0x080a0c }));
@@ -120,7 +122,7 @@ export class Mc189Renderer {
     sun.position.set(6, 12, 4);
     this.selection.matrixAutoUpdate = false;
     this.scene.add(new THREE.HemisphereLight(0xffffff, 0xc3cedc, 1.9), sun, this.blocks.group, this.selection);
-    this.scene.add(this.shots.group, this.targetBoxes.group);
+    this.scene.add(this.shots.group, this.targetBoxes.group, this.trajectories.group);
     const resize = () => {
       if (this.disposed) return;
       const width = Math.max(1, canvas.clientWidth), height = Math.max(1, canvas.clientHeight);
@@ -149,6 +151,10 @@ export class Mc189Renderer {
 
   setTargetBoxes(boxes: readonly RenderTargetBox[]) {
     this.targetBoxes.sync(boxes);
+  }
+
+  setTrajectories(trajectories: readonly RenderTrajectory[]) {
+    this.trajectories.sync(trajectories);
   }
 
   render(sim: Mc189Simulation, fov = CAMERA.defaultFov) {
@@ -194,6 +200,7 @@ export class Mc189Renderer {
     this.blocks.dispose();
     this.shots.dispose();
     this.targetBoxes.dispose();
+    this.trajectories.dispose();
     for (const model of this.models.values()) model.dispose();
     this.models.clear();
     this.cube.dispose();
