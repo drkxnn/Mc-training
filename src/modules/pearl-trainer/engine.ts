@@ -197,7 +197,9 @@ export class PearlTrainerRun {
         : 1;
     this.reachedLevel = this.level;
     this.levelLivesRemaining =
-      config.mode === 'progressive-platforms' && config.progressive.livesPerLevel > 0
+      config.mode === 'progressive-platforms' &&
+      !config.progressive.endless &&
+      config.progressive.livesPerLevel > 0
         ? config.progressive.livesPerLevel
         : null;
 
@@ -207,6 +209,12 @@ export class PearlTrainerRun {
     this.recorder = new TickRecorder({ rollingBuffer: true, maxRollingTicks: DEFAULT_ROLLING_TICKS });
 
     this.loadScenario();
+  }
+
+  get isEndless(): boolean {
+    return this.config.mode === 'progressive-platforms'
+      ? !!this.config.progressive.endless
+      : this.totalRounds === null;
   }
 
   get maxLevels(): number {
@@ -902,18 +910,25 @@ export class PearlTrainerRun {
       if (isSuccess) {
         if (this.level >= this.config.progressive.maxLevels) {
           this.reachedLevel = this.config.progressive.maxLevels;
+          if (this.config.progressive.endless) {
+            this.level = clamp(this.config.progressive.startLevel, 1, this.config.progressive.maxLevels);
+            this.roundIndex++;
+            this.pendingAdvanceScenario = true;
+            this.pendingResetAtMs = this.elapsedMs + 550;
+            return;
+          }
           this.done = true;
           return;
         }
         this.level++;
         this.reachedLevel = Math.max(this.reachedLevel, this.level);
-        if (this.config.progressive.livesPerLevel > 0) {
+        if (!this.config.progressive.endless && this.config.progressive.livesPerLevel > 0) {
           this.levelLivesRemaining = this.config.progressive.livesPerLevel;
         }
         this.pendingAdvanceScenario = true;
         this.pendingResetAtMs = this.elapsedMs + 550;
       } else {
-        if (this.levelLivesRemaining !== null) {
+        if (!this.config.progressive.endless && this.levelLivesRemaining !== null) {
           this.levelLivesRemaining--;
           if (this.levelLivesRemaining <= 0) {
             this.done = true;
@@ -997,7 +1012,7 @@ export class PearlTrainerRun {
         : null;
 
     let savedSession: SessionResult | null = null;
-    if (saveToStore && (this.totalAttempts > 0 || this.elapsedMs >= 1000)) {
+    if (saveToStore && this.totalAttempts > 0) {
       const modeTag =
         this.config.mode === 'progressive-platforms'
           ? `Progressive Lvl ${this.reachedLevel}/${this.maxLevels}`
@@ -1032,6 +1047,7 @@ export class PearlTrainerRun {
             sideWallHits: this.sideWallHits,
             blockClutchSaves: this.blockClutchSaves,
             misses: this.misses,
+            ...(this.isEndless ? { endless: true } : {}),
             ...(avgReactionMs !== null ? { avgReactionMs } : {}),
             ...(avgSwitchToThrowMs !== null ? { avgSwitchToThrowMs } : {}),
             ...(avgMissDeviationBlocks !== null ? { avgMissDeviationBlocks } : {}),

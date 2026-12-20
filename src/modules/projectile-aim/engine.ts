@@ -1038,7 +1038,9 @@ export class ProjectileAimRun {
     const misses = Math.max(0, totalAttempts - this.hits);
 
     let savedSession: SessionResult | null = null;
-    if (saveToStore && (this.elapsedMs >= 1000 || totalAttempts > 0)) {
+    const isEndless = this.config.goalType === 'endless';
+    const hasValidAction = totalAttempts > 0 || this.shotsFired > 0 || this.hits > 0;
+    if (saveToStore && this.elapsedMs > 0 && hasValidAction) {
       const notes =
         this.config.mode === 'bridge-runner'
           ? `${this.config.mode} · ${effectiveWeapon} · ${accuracyPercent.toFixed(1)}% · Void ${voidKnockoffRatePercent?.toFixed(1) ?? '0.0'}% (${this.directKills}D/${this.splashKills}S)`
@@ -1070,6 +1072,7 @@ export class ProjectileAimRun {
             maxDistance: this.config.maxDistance,
             elevationOffset: this.config.elevationOffset,
             bowDrawRule: this.config.bowDrawRule,
+            ...(isEndless ? { endless: true } : {}),
             ...(this.config.mode === 'grid-targets'
               ? {
                   gridVariant: this.config.gridVariant,

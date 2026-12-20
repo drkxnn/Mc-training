@@ -42,6 +42,7 @@ export function CombatView() {
       <label>Ziel <select value={config.goal} onChange={e => setConfig({ ...config, goal: e.target.value as CombatConfig['goal'] })}>
         <option value="20s">20 s</option><option value="30s">30 s</option><option value="60s">60 s</option>
         <option value="20hits">20 Treffer</option><option value="40hits">40 Treffer</option>
+        <option value="endless">Unendlich</option>
       </select></label>
       <details className="basis-full">
         <summary className="cursor-pointer">Knockback · {config.profile === vanilla ? 'Vanilla 1.8.9' : 'Angepasst'}</summary>
@@ -60,7 +61,9 @@ export function CombatView() {
       <span> · Abstand {run.spacing.toFixed(2)} Blöcke</span>
       <div>Dummy · Schutz <progress aria-label="Schutzzeit des Dummys" max={run.hurtWindow} value={run.hurtTicks} /> {run.hurtTicks} / {run.hurtWindow} Ticks</div>
       <div>{run.hits.length}{run.hitGoal && ' / ' + run.hitGoal} Treffer · Combo {run.combo} · Sprint-Serie {run.sprintChain}
-        {run.durationMs && ' · ' + ((run.durationMs - run.elapsed) / 1000).toFixed(1) + ' s übrig'}</div>
+        {run.durationMs
+          ? ' · ' + ((run.durationMs - run.elapsed) / 1000).toFixed(1) + ' s übrig'
+          : ' · ' + (run.elapsed / 1000).toFixed(1) + ' s'}</div>
       {last && <>
         <div>{last.kb} {last.critical && '· Crit'} · {last.distance.toFixed(2)} Blöcke · {last.technique ?? 'Kein Tap'}</div>
         <div>Reset-Delay {ms(last.resetDelayMs)} · Dauer {ms(last.releaseMs)} {last.sprintResetMs !== undefined && '· Reset bestätigt'}</div>

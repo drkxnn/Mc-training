@@ -17,7 +17,7 @@ export const DEFAULT_WTAP_CPS_CONFIG: WtapCpsConfig = {
 };
 
 const VALID_TABS = new Set<WtapCpsTab>(['combat-3d', 'cps-stability']);
-const VALID_DURATIONS = new Set<CpsDurationSec>([5, 10, 15, 30]);
+const VALID_DURATIONS = new Set<CpsDurationSec>([5, 10, 15, 30, 0]);
 const VALID_BUTTONS = new Set<CpsButtonChoice>(['attack', 'useItem']);
 
 function isRecord(value: unknown): value is Record<string, unknown> {

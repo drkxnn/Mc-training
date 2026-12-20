@@ -4,7 +4,7 @@ export type WtapCpsTab = 'combat-3d' | 'cps-stability';
 
 export type CpsButtonChoice = 'attack' | 'useItem';
 
-export type CpsDurationSec = 5 | 10 | 15 | 30;
+export type CpsDurationSec = 5 | 10 | 15 | 30 | 0;
 
 export type WtapCpsSessionMode = 'cps-static' | 'cps-tracking';
 
@@ -54,6 +54,7 @@ export interface WtapCpsSnapshot {
   cpsDurationMs: number;
   cpsElapsedMs: number;
   cpsRemainingMs: number;
+  cpsEndless: boolean;
   cpsMovingTarget: boolean;
   cpsButton: CpsButtonChoice;
   totalClicks: number;

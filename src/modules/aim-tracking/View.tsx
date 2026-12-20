@@ -11,7 +11,7 @@ import {
 } from './engine';
 import type { AimRunDurationSec, AimTrackingSnapshot, StrafeProfile } from './types';
 
-const DURATIONS: readonly AimRunDurationSec[] = [20, 30, 60];
+const DURATIONS: readonly AimRunDurationSec[] = [20, 30, 60, 0];
 
 const PROFILES: readonly { value: StrafeProfile; label: string; hint: string }[] = [
   {
@@ -196,7 +196,7 @@ export function AimTrackingView({ module }: ModuleViewProps) {
                         : 'border-neutral-400 bg-white hover:bg-neutral-100'
                     }`}
                   >
-                    {d}s
+                    {d === 0 ? 'Unendlich' : `${d}s`}
                   </button>
                 ))}
               </div>
@@ -339,7 +339,9 @@ export function AimTrackingView({ module }: ModuleViewProps) {
         {isActive && (
           <div className="pointer-events-none absolute inset-x-0 top-0 flex flex-wrap items-start justify-between gap-2 p-2 text-white">
             <div className="space-y-0.5 bg-black/65 px-2 py-1 font-mono text-xs">
-              <div className="text-base font-bold">{formatSec(snapshot.remainingMs)}</div>
+              <div className="text-base font-bold">
+                {snapshot.isEndless ? formatSec(snapshot.elapsedMs) : formatSec(snapshot.remainingMs)}
+              </div>
               <div>Aim {pct(snapshot.liveTimeOnTargetPercent)}</div>
               <div>Spacing {pct(snapshot.liveSpacingPercent)}</div>
               <div>Combined {pct(snapshot.liveCombinedPercent)}</div>
@@ -369,7 +371,8 @@ export function AimTrackingView({ module }: ModuleViewProps) {
               {phase === 'finished' ? 'Neuer Run (Pointer Lock)' : 'Start (Pointer Lock)'}
             </button>
             <p className="bg-white/90 px-2 text-xs text-neutral-700">
-              {PROFILES.find((p) => p.value === config.strafeProfile)?.label} · {config.durationSec}s
+              {PROFILES.find((p) => p.value === config.strafeProfile)?.label} ·{' '}
+              {config.durationSec === 0 ? 'Unendlich' : `${config.durationSec}s`}
               · Sens {settings.mcSensitivity} % · FOV {settings.fov}°
             </p>
             {snapshot.pointerLockError && (
@@ -385,7 +388,10 @@ export function AimTrackingView({ module }: ModuleViewProps) {
           <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/55 text-white">
             <div className="text-sm font-semibold uppercase tracking-wide">Pausiert</div>
             <div className="font-mono text-xs">
-              Restzeit {formatSec(snapshot.remainingMs)} · Aim{' '}
+              {snapshot.isEndless
+                ? `Zeit ${formatSec(snapshot.elapsedMs)}`
+                : `Restzeit ${formatSec(snapshot.remainingMs)}`}{' '}
+              · Aim{' '}
               {pct(snapshot.liveTimeOnTargetPercent)} · Spacing {pct(snapshot.liveSpacingPercent)}
             </div>
             <div className="pointer-events-auto flex gap-2">
@@ -394,14 +400,14 @@ export function AimTrackingView({ module }: ModuleViewProps) {
                 onClick={() => engine.resume()}
                 className="border border-white bg-white px-3 py-1 text-xs font-semibold text-neutral-900 hover:bg-neutral-200"
               >
-                Fortsetzen
+                Weiter
               </button>
               <button
                 type="button"
                 onClick={() => engine.finishEarly()}
                 className="border border-white px-3 py-1 text-xs hover:bg-white/10"
               >
-                Beenden & auswerten
+                Beenden &amp; Auswerten
               </button>
               <button
                 type="button"

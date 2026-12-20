@@ -409,3 +409,17 @@ test('TargetBoxMeshes syncs, updates, removes and disposes target box meshes cle
   meshes.dispose();
   assert.equal(meshes.group.children.length, 0);
 });
+
+test('endless projectile-aim run continues past 60s, tags endless: true, and does not save 0-attempt runs', () => {
+  const run = new ProjectileAimRun(
+    makeConfig({ mode: 'grid-targets', goalType: 'endless' }),
+    () => ({}),
+    { random: seededRandom(9), seed: 9 },
+  );
+  for (let i = 0; i < 1300; i++) run.advance(50);
+  assert.equal(run.done, false);
+  assert.ok(run.elapsedMs >= 65_000);
+  const emptySummary = run.buildSummary(new Date().toISOString(), true);
+  assert.equal(emptySummary.savedSession, null);
+  run.dispose();
+});

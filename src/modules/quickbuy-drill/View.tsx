@@ -17,7 +17,7 @@ import type {
   SlotPerformanceStat,
 } from './types';
 
-const ORDERS_COUNT_OPTIONS: readonly QuickbuyRunOrdersCount[] = [5, 10, 15];
+const ORDERS_COUNT_OPTIONS: readonly QuickbuyRunOrdersCount[] = [5, 10, 15, 0];
 
 const ORDER_MIX_OPTIONS: readonly { value: QuickbuyOrderMix; label: string }[] = [
   { value: 'mixed', label: 'Gemischt (Szenarien + Zufall)' },
@@ -131,9 +131,14 @@ export function QuickbuyDrillView({ module }: ModuleViewProps) {
           <div className="flex flex-wrap items-center justify-between gap-2 border border-neutral-300 bg-neutral-50 px-3 py-2 text-xs">
             <div className="flex flex-wrap items-center gap-4 font-mono">
               <span>
+                Zeit: <strong>{formatSeconds(snapshot.elapsedMs)}</strong>
+              </span>
+              <span>
                 Aufträge:{' '}
                 <strong>
-                  {snapshot.ordersCompleted} / {snapshot.ordersCount}
+                  {snapshot.isEndless
+                    ? snapshot.ordersCompleted
+                    : `${snapshot.ordersCompleted} / ${snapshot.ordersCount}`}
                 </strong>
               </span>
               <span>
@@ -167,11 +172,11 @@ export function QuickbuyDrillView({ module }: ModuleViewProps) {
                 type="button"
                 onClick={(e) => {
                   e.currentTarget.blur();
-                  engineRef.current?.cancel();
+                  engineRef.current?.finishEarly();
                 }}
-                className="border border-neutral-500 bg-white px-2.5 py-1 text-xs font-medium hover:bg-neutral-100"
+                className="border border-neutral-900 bg-neutral-900 px-2.5 py-1 text-xs font-medium text-white hover:bg-neutral-800"
               >
-                Abbrechen (Esc)
+                Beenden &amp; Auswerten (Esc)
               </button>
             </div>
           </div>
@@ -530,7 +535,7 @@ export function QuickbuyDrillView({ module }: ModuleViewProps) {
           <div className="flex flex-wrap items-center justify-between gap-3 border border-neutral-400 bg-neutral-50 p-3">
             <div className="space-y-0.5 text-xs">
               <p className="font-semibold text-neutral-900">
-                Bereit: {config.ordersCount} Einkaufslisten ·{' '}
+                Bereit: {config.ordersCount === 0 ? 'Unendlich' : `${config.ordersCount} Einkaufslisten`} ·{' '}
                 {config.hotkeyAssign ? 'Hover + Hotbar-Taste (1–9)' : 'Standard-Klick'}
               </p>
               <p className="text-neutral-600">
@@ -598,7 +603,7 @@ export function QuickbuyDrillView({ module }: ModuleViewProps) {
                           : 'border-neutral-300 bg-white hover:bg-neutral-100'
                       }`}
                     >
-                      {cnt} Listen
+                      {cnt === 0 ? 'Unendlich' : `${cnt} Listen`}
                     </button>
                   ))}
                 </div>

@@ -8,7 +8,7 @@ import type {
   WtapCpsSnapshot,
 } from './types';
 
-const CPS_DURATIONS: readonly CpsDurationSec[] = [5, 10, 15, 30];
+const CPS_DURATIONS: readonly CpsDurationSec[] = [5, 10, 15, 30, 0];
 
 function TrendLineSvg({
   title,
@@ -134,7 +134,7 @@ export function CpsView() {
                           : 'border-neutral-400 hover:bg-neutral-100'
                       }`}
                     >
-                      {sec}s
+                      {sec === 0 ? 'Unendlich' : `${sec}s`}
                     </button>
                   ))}
                 </div>
@@ -255,15 +255,17 @@ export function CpsView() {
             <div className="flex flex-wrap items-center justify-between gap-2 border border-neutral-300 bg-neutral-50 px-3 py-2 text-xs">
               <span>
                 {snapshot.phase === 'ready'
-                  ? `Bereit – erster Klick (${cpsKeyLabel}) im Feld startet den ${config.cpsDurationSec}s-Timer.`
-                  : `Läuft – Restzeit: ${(snapshot.cpsRemainingMs / 1000).toFixed(1)}s`}
+                  ? `Bereit – erster Klick (${cpsKeyLabel}) im Feld startet ${snapshot.cpsEndless ? 'den Endlos-Lauf' : `den ${config.cpsDurationSec}s-Timer`}.`
+                  : snapshot.cpsEndless
+                    ? `Läuft (Unendlich) – Vergangene Zeit: ${(snapshot.cpsElapsedMs / 1000).toFixed(1)}s`
+                    : `Läuft – Restzeit: ${(snapshot.cpsRemainingMs / 1000).toFixed(1)}s`}
               </span>
               <button
                 type="button"
-                onClick={() => engineRef.current?.cancel()}
-                className="border border-neutral-400 bg-white px-2.5 py-1 hover:bg-neutral-100"
+                onClick={() => engineRef.current?.finishEarly()}
+                className="border border-neutral-900 bg-neutral-900 px-2.5 py-1 font-medium text-white hover:bg-neutral-800"
               >
-                Abbrechen (Esc)
+                Beenden &amp; Auswerten (Esc)
               </button>
             </div>
 

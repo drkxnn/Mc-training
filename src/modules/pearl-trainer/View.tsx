@@ -49,7 +49,7 @@ const ROUND_OPTIONS: readonly { value: number; label: string }[] = [
   { value: 5, label: '5 Runden' },
   { value: 10, label: '10 Runden' },
   { value: 15, label: '15 Runden' },
-  { value: 0, label: 'Endlos' },
+  { value: 0, label: 'Unendlich' },
 ];
 
 const HOTBAR_ACTIONS: readonly KeybindAction[] = [
@@ -370,6 +370,21 @@ export function PearlTrainerView({ module }: ModuleViewProps) {
                   />
                   Seitlichen Versatz links/rechts variieren
                 </label>
+                <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                  <span className="text-neutral-600">Run-Ziel:</span>
+                  <ToggleButton
+                    active={!config.progressive.endless}
+                    onClick={() => updateProgressive({ endless: false })}
+                  >
+                    {config.progressive.maxLevels} Level
+                  </ToggleButton>
+                  <ToggleButton
+                    active={!!config.progressive.endless}
+                    onClick={() => updateProgressive({ endless: true })}
+                  >
+                    Unendlich
+                  </ToggleButton>
+                </div>
                 <p className="text-[11px] text-neutral-500">
                   12 Level: 5×5 → 3×3 → 2×2 → 1×1 · Distanz 14–54 B · bergauf &amp; bergab · jedes
                   Level per 1.8.9-Trajektorie als erreichbar validiert.
@@ -838,7 +853,7 @@ export function PearlTrainerView({ module }: ModuleViewProps) {
                 <div>
                   Erfolg {snapshot.cleanLandings + snapshot.blockClutchSaves} / {snapshot.totalAttempts}{' '}
                   ({pct(snapshot.successRatePercent)}) · Streak {snapshot.streak} (Best{' '}
-                  {snapshot.bestStreak})
+                  {snapshot.bestStreak}) · {formatSec(snapshot.elapsedMs)}
                 </div>
 
                 {snapshot.levelLivesRemaining !== null && (
@@ -1007,7 +1022,7 @@ export function PearlTrainerView({ module }: ModuleViewProps) {
               {snapshot.config.mode === 'progressive-platforms'
                 ? `Level ${snapshot.level}/${snapshot.maxLevels}`
                 : `Versuche ${snapshot.totalAttempts}`}{' '}
-              · Erfolgsquote {pct(snapshot.successRatePercent)} · Streak {snapshot.streak}
+              · Zeit {formatSec(snapshot.elapsedMs)} · Erfolgsquote {pct(snapshot.successRatePercent)} · Streak {snapshot.streak}
             </div>
             <div className="pointer-events-auto flex flex-wrap gap-2">
               <button
@@ -1015,7 +1030,7 @@ export function PearlTrainerView({ module }: ModuleViewProps) {
                 onClick={() => engine.resume()}
                 className="border border-white bg-white px-3 py-1 text-xs font-semibold text-neutral-900 hover:bg-neutral-200"
               >
-                Fortsetzen
+                Weiter
               </button>
               <button
                 type="button"
@@ -1038,7 +1053,7 @@ export function PearlTrainerView({ module }: ModuleViewProps) {
                 onClick={() => engine.finishEarly()}
                 className="border border-white px-3 py-1 text-xs hover:bg-white/10"
               >
-                Beenden &amp; auswerten
+                Beenden &amp; Auswerten
               </button>
               <button
                 type="button"

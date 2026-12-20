@@ -5,7 +5,7 @@ import { useAppStore } from '../../core/storage/appStore';
 import { ms, TimingGraph, TrainingViewport, useTraining } from '../../ui/TrainingViewport';
 import { useBridgeConfig } from './configStore';
 import { BridgeRun, GOAL, resetCode, START } from './engine';
-import { distances, type BridgeConfig } from './types';
+import { distances, type BridgeConfig, type BridgeGoal } from './types';
 
 const seconds = (value?: number) => value === undefined ? '–' : (value / 1000).toFixed(2) + ' s';
 
@@ -34,10 +34,24 @@ export function BridgeRhythmView() {
       <label>Achse <select value={config.axis} onChange={e => update({ axis: e.target.value as BridgeConfig['axis'] })}>
         <option value="straight">Gerade</option><option value="diagonal">Diagonal</option>
       </select></label>
-      {race && <label>Distanz <select value={config.distance} onChange={e => update({ distance: Number(e.target.value) as BridgeConfig['distance'] })}>
-        {distances.map(d => <option key={d} value={d}>{d} Blöcke</option>)}
-      </select></label>}
-      {race && <label className="flex items-center gap-1.5">
+      {race ? (
+        <label>Distanz <select value={config.raceEndless ? 'endless' : String(config.distance)}
+          onChange={e => e.target.value === 'endless'
+            ? update({ raceEndless: true })
+            : update({ raceEndless: false, distance: Number(e.target.value) as BridgeConfig['distance'] })}>
+          {distances.map(d => <option key={d} value={d}>{d} Blöcke</option>)}
+          <option value="endless">Unendlich</option>
+        </select></label>
+      ) : (
+        <label>Ziel <select value={config.goal ?? 'endless'}
+          onChange={e => update({ goal: e.target.value as BridgeGoal })}>
+          <option value="endless">Unendlich</option>
+          <option value="30s">30 s</option>
+          <option value="60s">60 s</option>
+          <option value="50blocks">50 Blöcke</option>
+        </select></label>
+      )}
+      {race && !config.raceEndless && <label className="flex items-center gap-1.5">
         <input type="checkbox" checked={config.showPbGhost !== false}
           onChange={e => update({ showPbGhost: e.target.checked })} />
         PB-Ghost
@@ -52,7 +66,8 @@ export function BridgeRhythmView() {
       <div>{run.streak} Blöcke · Beste Serie {run.bestStreak} · {run.liveSpeed.toFixed(2)} Blöcke/s</div>
       <div>Yaw {player.yaw.toFixed(2)}° · Pitch {player.pitch.toFixed(2)}° · Start {config.axis === 'straight' ? '0° / 81°' : '45° / 78°'}</div>
       <div>Sneak {ms(last?.sneakDurationMs)} · Kante → Block {ms(last?.edgeToPlaceMs)} · Block → Loslassen {ms(last?.placeToUnsneakMs)}</div>
-      {race && <div>Zeit {seconds(run.raceMs)} · Bestzeit {seconds(run.bestMs)}</div>}
+      <div>Zeit {seconds(race && !config.raceEndless ? run.raceMs : run.elapsed)}
+        {race && !config.raceEndless && ` · Bestzeit ${seconds(run.bestMs)}`}</div>
       {paced && <div>Taktabweichung {(last?.beatDeltaMs ?? 0) > 0 && '+'}{ms(last?.beatDeltaMs)}</div>}
       {run.lastError && <div>{run.lastError}</div>}
       {run.lastFall && <div className={run.elapsed < run.bannerUntil ? 'bg-red-100 p-1 font-bold' : ''}>

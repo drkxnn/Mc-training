@@ -33,6 +33,7 @@ export interface ProgressivePlatformsConfig {
   readonly maxLevels: number;
   readonly livesPerLevel: number; // 0 = unlimited retries
   readonly randomizeLateral: boolean;
+  readonly endless?: boolean;
   readonly levels: readonly ProgressiveLevelSpec[];
 }
 

@@ -12,7 +12,7 @@ export type Knockback = Pick<ServerPhysicsProfile,
 export interface CombatConfig {
   bot: Bot;
   focus: Focus;
-  goal: '20s' | '30s' | '60s' | '20hits' | '40hits';
+  goal: '20s' | '30s' | '60s' | '20hits' | '40hits' | 'endless';
   profile: Knockback;
 }
 

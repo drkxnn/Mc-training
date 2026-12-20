@@ -20,6 +20,7 @@ const RUN_LENGTH_OPTIONS: readonly { value: RunLengthPreset; label: string }[] =
   { value: 'prompts-60', label: '60 Prompts' },
   { value: 'time-30', label: '30s Zeit' },
   { value: 'time-60', label: '60s Zeit' },
+  { value: 'endless', label: 'Unendlich' },
 ];
 
 function formatSeconds(ms: number): string {
@@ -87,11 +88,6 @@ export function HotkeyDrillView({ module }: ModuleViewProps) {
     engineRef.current?.start();
   };
 
-  const handleCancel = (target?: HTMLButtonElement | null) => {
-    target?.blur();
-    engineRef.current?.cancel();
-  };
-
   const handleRestart = (target?: HTMLButtonElement | null) => {
     target?.blur();
     engineRef.current?.restart();
@@ -134,9 +130,11 @@ export function HotkeyDrillView({ module }: ModuleViewProps) {
               <span>
                 Fortschritt:{' '}
                 <strong>
-                  {snapshot.isTimeMode
-                    ? formatSeconds(snapshot.remainingMs ?? 0)
-                    : `${snapshot.promptsCompleted} / ${snapshot.targetPrompts ?? 0}`}
+                  {snapshot.isEndless
+                    ? `${formatSeconds(snapshot.elapsedMs)} · ${snapshot.promptsCompleted} Prompts`
+                    : snapshot.isTimeMode
+                      ? formatSeconds(snapshot.remainingMs ?? 0)
+                      : `${snapshot.promptsCompleted} / ${snapshot.targetPrompts ?? 0}`}
                 </strong>
               </span>
               {snapshot.mode === 'combo' && (
@@ -165,10 +163,13 @@ export function HotkeyDrillView({ module }: ModuleViewProps) {
               </button>
               <button
                 type="button"
-                onClick={(e) => handleCancel(e.currentTarget)}
-                className="border border-neutral-500 bg-white px-2.5 py-1 text-xs font-medium hover:bg-neutral-100"
+                onClick={(e) => {
+                  e.currentTarget.blur();
+                  engineRef.current?.finishEarly();
+                }}
+                className="border border-neutral-900 bg-neutral-900 px-2.5 py-1 text-xs font-medium text-white hover:bg-neutral-800"
               >
-                Abbrechen (Esc)
+                Beenden &amp; Auswerten (Esc)
               </button>
             </div>
           </div>

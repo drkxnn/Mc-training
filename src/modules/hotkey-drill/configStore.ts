@@ -55,6 +55,7 @@ const VALID_RUN_LENGTHS = new Set<RunLengthPreset>([
   'prompts-60',
   'time-30',
   'time-60',
+  'endless',
 ]);
 const VALID_ERROR_MODES = new Set<ErrorMode>(['must-correct', 'advance']);
 

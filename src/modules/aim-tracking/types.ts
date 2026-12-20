@@ -2,7 +2,7 @@ import type { SessionResult } from '../../core/types';
 
 export type StrafeProfile = 'long-strafes' | 'fast-strafes' | 'combo-circle';
 
-export type AimRunDurationSec = 20 | 30 | 60;
+export type AimRunDurationSec = 20 | 30 | 60 | 0;
 
 export type AimTrackingPhase = 'idle' | 'running' | 'paused' | 'finished';
 
@@ -36,6 +36,7 @@ export interface AimTrackingSnapshot {
   pointerLockError: string | null;
   strafeProfile: StrafeProfile;
   durationSec: AimRunDurationSec;
+  isEndless: boolean;
   clickTracking: boolean;
   autoSprint: boolean;
   enemyKnockback: boolean;

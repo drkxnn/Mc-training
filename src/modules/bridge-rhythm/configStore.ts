@@ -8,7 +8,8 @@ import { distances, type BridgeConfig } from './types';
 export const BRIDGE_PB_GHOSTS_KEY = 'mc-trainer:bridge-pb-ghosts:v1';
 
 export const defaults: BridgeConfig = {
-  mode: 'free-bridge', axis: 'straight', distance: 16, blocksPerSecond: 4, showPbGhost: true,
+  mode: 'free-bridge', axis: 'straight', distance: 16, blocksPerSecond: 4,
+  goal: 'endless', raceEndless: false, showPbGhost: true,
 };
 
 function getBrowserStorage() {
@@ -44,7 +45,12 @@ export const useBridgeConfig = create<{
       || !Number.isFinite(c.blocksPerSecond) || c.blocksPerSecond < 3 || c.blocksPerSecond > 6.5) return current;
     return {
       ...current,
-      config: { ...c, showPbGhost: typeof c.showPbGhost === 'boolean' ? c.showPbGhost : true },
+      config: {
+        ...c,
+        goal: c.goal && ['endless', '30s', '60s', '50blocks'].includes(c.goal) ? c.goal : 'endless',
+        raceEndless: typeof c.raceEndless === 'boolean' ? c.raceEndless : false,
+        showPbGhost: typeof c.showPbGhost === 'boolean' ? c.showPbGhost : true,
+      },
     };
   },
 }));

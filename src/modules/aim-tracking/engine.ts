@@ -122,8 +122,9 @@ export class AimTrackingEngine {
       this.phase === 'idle'
         ? useAimTrackingConfigStore.getState().config
         : this.runConfig;
-    const totalMs = cfg.durationSec * 1000;
-    const remainingMs = Math.max(0, totalMs - this.elapsedMs);
+    const isEndless = cfg.durationSec === 0;
+    const totalMs = isEndless ? 0 : cfg.durationSec * 1000;
+    const remainingMs = isEndless ? 0 : Math.max(0, totalMs - this.elapsedMs);
     const denom = Math.max(1, this.elapsedMs);
     const hasSamples = this.elapsedMs > 0;
 
@@ -133,6 +134,7 @@ export class AimTrackingEngine {
       pointerLockError: this.pointerLockError,
       strafeProfile: cfg.strafeProfile,
       durationSec: cfg.durationSec,
+      isEndless,
       clickTracking: cfg.clickTracking,
       autoSprint: cfg.autoSprint,
       enemyKnockback: cfg.enemyKnockback,
@@ -242,8 +244,10 @@ export class AimTrackingEngine {
 
   private frame = (now: number) => {
     if (this.phase !== 'running') return;
+    const isEndless = this.runConfig.durationSec === 0;
     const duration = this.runConfig.durationSec * 1000;
-    const dt = clamp(now - this.lastFramePerf, 0, duration - this.elapsedMs);
+    const rawDt = Math.max(0, now - this.lastFramePerf);
+    const dt = isEndless ? rawDt : clamp(rawDt, 0, duration - this.elapsedMs);
     this.lastFramePerf = Math.max(now, this.lastFramePerf);
     this.sim.advance(dt);
     this.bridge?.applyLook(this.sim);
@@ -253,7 +257,7 @@ export class AimTrackingEngine {
     if (this.onTarget) this.timeOnTargetMs += dt;
     if (this.inOptimalSpacing) this.timeInSpacingMs += dt;
     if (this.onTarget && this.inOptimalSpacing) this.timeCombinedMs += dt;
-    if (this.elapsedMs >= duration) {
+    if (!isEndless && this.elapsedMs >= duration) {
       this.finishRun();
       return;
     }
@@ -303,7 +307,8 @@ export class AimTrackingEngine {
     );
 
     let savedSession: SessionResult | null = null;
-    if (this.elapsedMs >= 1000) {
+    const isEndless = this.runConfig.durationSec === 0;
+    if (this.clickHits + this.clickMisses > 0 || this.elapsedMs >= 1000) {
       const session: SessionResult = {
         id: `${MODULE_ID}-${Date.now()}`,
         moduleId: MODULE_ID,
@@ -332,12 +337,13 @@ export class AimTrackingEngine {
             combinedPercent,
             avgDistanceBlocks,
             ...(clickAccuracyPercent !== null ? { clickAccuracyPercent } : {}),
+            ...(isEndless ? { endless: true } : {}),
           },
         },
         events: this.rawEvents.slice(-MAX_STORED_EVENTS),
         notes: `${this.runConfig.strafeProfile} · Aim ${timeOnTargetPercent.toFixed(1)}% · Spacing ${spacingPercent.toFixed(1)}% · Combined ${combinedPercent.toFixed(1)}%`,
       };
-      useAppStore.getState().recordSession(session);
+      useAppStore.getState().addSession(session);
       savedSession = session;
     }
 

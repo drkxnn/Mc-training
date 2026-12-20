@@ -87,7 +87,7 @@ const VALID_FIREBALL_PRESETS = new Set<FireballPresetId>([
   'vanilla-throwable',
   'custom',
 ]);
-const VALID_GOAL_TYPES = new Set<RunGoalType>(['duration', 'targets']);
+const VALID_GOAL_TYPES = new Set<RunGoalType>(['duration', 'targets', 'endless']);
 const VALID_DURATIONS = new Set<RunDurationSec>([30, 60]);
 const VALID_TARGET_GOALS = new Set<RunTargetGoal>([15, 30]);
 const VALID_GRID_VARIANTS = new Set<GridVariant>(['single-flick', 'gridshot']);

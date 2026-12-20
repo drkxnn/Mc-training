@@ -101,7 +101,7 @@ export interface SessionMetrics {
   totalAttempts: number;
   hits: number;
   misses: number;
-  custom?: Record<string, number | string>;
+  custom?: Record<string, number | string | boolean>;
 }
 
 export interface SessionResult {

@@ -65,3 +65,24 @@ test('early release, missed clicks, collisions and unguarded falls', () => {
     assert.equal(run.lastError, 'KLICK_INS_LEERE (NO_TARGET)');
   }
 });
+
+test('endless free-bridge and target-race do not auto-terminate and tag endless metadata', () => {
+  const freeRun = new BridgeRun({ ...defaults, mode: 'free-bridge', goal: 'endless' }, () => ({}));
+  for (let i = 0; i < 1300; i++) freeRun.advance(50);
+  assert.equal(freeRun.done, false);
+  assert.equal(freeRun.isEndless, true);
+  assert.equal(freeRun.result('').metrics.custom?.endless, true);
+  freeRun.dispose();
+
+  const raceEndless = new BridgeRun({ ...defaults, mode: 'target-race', raceEndless: true }, () => ({}));
+  for (let i = 0; i < 1300; i++) raceEndless.advance(50);
+  assert.equal(raceEndless.done, false);
+  assert.equal(raceEndless.isEndless, true);
+  assert.equal(raceEndless.result('').metrics.custom?.endless, true);
+  raceEndless.dispose();
+
+  const fixedRace = new BridgeRun({ ...defaults, mode: 'target-race', raceEndless: false }, () => ({}));
+  assert.equal(fixedRace.isEndless, false);
+  assert.equal(fixedRace.result('').metrics.custom?.endless, undefined);
+  fixedRace.dispose();
+});

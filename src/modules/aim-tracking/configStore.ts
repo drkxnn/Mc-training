@@ -13,7 +13,7 @@ export const DEFAULT_AIM_TRACKING_CONFIG: AimTrackingConfig = {
 };
 
 const VALID_PROFILES = new Set<StrafeProfile>(['long-strafes', 'fast-strafes', 'combo-circle']);
-const VALID_DURATIONS = new Set<AimRunDurationSec>([20, 30, 60]);
+const VALID_DURATIONS = new Set<AimRunDurationSec>([20, 30, 60, 0]);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);

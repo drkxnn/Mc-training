@@ -183,6 +183,11 @@ export function DashboardPage({ onOpenModule }: DashboardPageProps) {
                       </td>
                       <td className="border border-neutral-300 px-2.5 py-1.5">
                         {mod ? mod.name : session.moduleId}
+                        {session.metrics.custom?.endless === true && (
+                          <span className="ml-1.5 border border-neutral-400 px-1 text-[10px]">
+                            Unendlich
+                          </span>
+                        )}
                       </td>
                       <td className="border border-neutral-300 px-2.5 py-1.5 font-mono">
                         {session.score}

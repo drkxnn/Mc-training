@@ -64,6 +64,7 @@ export class WtapCpsEngine {
 
   private startedAtIso = '';
   private runStartedAtPerf = 0;
+  private lastDurationMs = 0;
 
   // CPS Stability state
   private clickSamples: CpsClickSample[] = [];
@@ -143,14 +144,17 @@ export class WtapCpsEngine {
       this.phase === 'idle' ? useWtapCpsConfigStore.getState().config : this.activeConfig;
     const now = performance.now();
 
-    const cpsDurationMs = cfg.cpsDurationSec * 1000;
+    const cpsEndless = cfg.cpsDurationSec === 0;
+    const cpsDurationMs = cpsEndless ? 0 : cfg.cpsDurationSec * 1000;
     const cpsElapsedMs =
       this.phase === 'running' && cfg.activeTab === 'cps-stability'
-        ? clamp(Math.round(now - this.runStartedAtPerf), 0, cpsDurationMs)
+        ? cpsEndless
+          ? Math.max(0, Math.round(now - this.runStartedAtPerf))
+          : clamp(Math.round(now - this.runStartedAtPerf), 0, cpsDurationMs)
         : this.phase === 'finished' && cfg.activeTab === 'cps-stability'
-          ? cpsDurationMs
+          ? this.lastDurationMs || cpsDurationMs
           : 0;
-    const cpsRemainingMs = Math.max(0, cpsDurationMs - cpsElapsedMs);
+    const cpsRemainingMs = cpsEndless ? 0 : Math.max(0, cpsDurationMs - cpsElapsedMs);
 
     const currentCps = this.computeSlidingCps(now);
     const avgCps =
@@ -177,6 +181,7 @@ export class WtapCpsEngine {
       cpsDurationMs,
       cpsElapsedMs,
       cpsRemainingMs,
+      cpsEndless,
       cpsMovingTarget: cfg.cpsMovingTarget,
       cpsButton: cfg.cpsButton,
       totalClicks: this.clickSamples.length,
@@ -212,6 +217,14 @@ export class WtapCpsEngine {
     void soundEngine.unlock();
     inputManager.setTrainingActive(true);
     this.notify();
+  }
+
+  public finishEarly(): void {
+    if (this.phase === 'running') {
+      this.finishCpsRun(true);
+    } else if (this.phase === 'ready') {
+      this.finishCpsRun(true);
+    }
   }
 
   public cancel(): void {
@@ -261,7 +274,7 @@ export class WtapCpsEngine {
 
     if (event.kind === 'down' && event.code === 'Escape') {
       if (this.phase === 'ready' || this.phase === 'running') {
-        this.cancel();
+        this.finishEarly();
       }
       return;
     }
@@ -374,10 +387,12 @@ export class WtapCpsEngine {
       }
     }
 
-    const durationMs = this.activeConfig.cpsDurationSec * 1000;
-    if (now - this.runStartedAtPerf >= durationMs) {
-      this.finishCpsRun();
-      return;
+    if (this.activeConfig.cpsDurationSec > 0) {
+      const durationMs = this.activeConfig.cpsDurationSec * 1000;
+      if (now - this.runStartedAtPerf >= durationMs) {
+        this.finishCpsRun(false);
+        return;
+      }
     }
 
     this.notify();
@@ -396,14 +411,21 @@ export class WtapCpsEngine {
     return count;
   }
 
-  private finishCpsRun(): void {
+  private finishCpsRun(manual = false): void {
+    const wasRunning = this.phase === 'running';
     this.clearTickTimer();
     inputManager.setTrainingActive(false);
     this.phase = 'finished';
 
-    const durationMs = this.activeConfig.cpsDurationSec * 1000;
+    const isEndless = this.activeConfig.cpsDurationSec === 0;
+    const durationMs = !wasRunning
+      ? 0
+      : isEndless || manual
+        ? Math.max(1, Math.round(performance.now() - this.runStartedAtPerf))
+        : this.activeConfig.cpsDurationSec * 1000;
+    this.lastDurationMs = durationMs;
     const totalClicks = this.clickSamples.length;
-    const avgCps = round1(totalClicks / this.activeConfig.cpsDurationSec);
+    const avgCps = durationMs > 0 && totalClicks > 0 ? round1((totalClicks / durationMs) * 1000) : 0;
     const intervals = this.clickSamples
       .map((s) => s.intervalMs)
       .filter((v): v is number => v !== null);
@@ -454,6 +476,7 @@ export class WtapCpsEngine {
             avgDriftPx,
             maxDriftPx,
             ...(targetHitPercent !== null ? { targetHitPercent } : {}),
+            ...(isEndless ? { endless: true } : {}),
           },
         },
         events: this.rawEvents.slice(-MAX_STORED_EVENTS),

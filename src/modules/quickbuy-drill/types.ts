@@ -48,7 +48,7 @@ export interface QuickbuyItemDefinition {
 
 export type QuickbuyOrderMix = 'mixed' | 'scenarios' | 'random';
 
-export type QuickbuyRunOrdersCount = 5 | 10 | 15;
+export type QuickbuyRunOrdersCount = 5 | 10 | 15 | 0;
 
 export type QuickbuyPhase = 'idle' | 'countdown' | 'running' | 'finished';
 
@@ -135,6 +135,7 @@ export interface QuickbuyDrillSnapshot {
   countdownValue: number;
   orderMix: QuickbuyOrderMix;
   ordersCount: QuickbuyRunOrdersCount;
+  isEndless: boolean;
   hotkeyAssign: boolean;
   grid: readonly (QuickbuyItemId | null)[];
   hoveredSlotIndex: number | null;

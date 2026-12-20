@@ -89,7 +89,7 @@ export const DEFAULT_QUICKBUY_CONFIG: QuickbuyDrillConfig = {
 
 const VALID_ITEM_IDS = new Set<string>(QUICKBUY_ITEM_POOL.map((i) => i.id));
 const VALID_ORDER_MIX = new Set<QuickbuyOrderMix>(['mixed', 'scenarios', 'random']);
-const VALID_ORDERS_COUNT = new Set<QuickbuyRunOrdersCount>([5, 10, 15]);
+const VALID_ORDERS_COUNT = new Set<QuickbuyRunOrdersCount>([5, 10, 15, 0]);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);

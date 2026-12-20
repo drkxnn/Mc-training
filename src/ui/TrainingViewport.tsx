@@ -24,8 +24,27 @@ export function TrainingViewport<R extends TrainingRun>({ controller, canvas, ch
         {!replay?.active && <>
           <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 text-xl font-bold text-black [text-shadow:0_0_2px_white]">+</div>
           <div className="absolute left-2 top-2 max-w-[95%] bg-white/90 p-2 leading-5">{children}</div>
-          {phase !== 'running' && <div className="absolute inset-x-0 bottom-3 text-center">
-            <span className="bg-white/90 p-1">Klick zum {phase === 'paused' ? 'Fortsetzen' : 'Starten'}</span>
+          {phase === 'paused' && (
+            <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/55 text-white">
+              <div className="text-sm font-semibold uppercase tracking-wide">Pausiert</div>
+              <div className="pointer-events-auto flex flex-wrap justify-center gap-2">
+                <button type="button" className="border border-white bg-white px-3 py-1 text-xs font-semibold text-neutral-900 hover:bg-neutral-200" onClick={controller.start}>
+                  Weiter
+                </button>
+                <button type="button" className="border border-white px-3 py-1 text-xs hover:bg-white/10" onClick={controller.finish}>
+                  Beenden &amp; Auswerten
+                </button>
+                {hasReplay && (
+                  <button type="button" className="border border-amber-300 px-3 py-1 text-xs text-amber-200 hover:bg-white/10" onClick={controller.startFailReplay}>
+                    Letzte 3s in 0.25× ({replayKeyLabel})
+                  </button>
+                )}
+              </div>
+              <div className="text-[11px] text-white/75">Esc oder Ende beendet &amp; wertet aus</div>
+            </div>
+          )}
+          {phase !== 'running' && phase !== 'paused' && <div className="absolute inset-x-0 bottom-3 text-center">
+            <span className="bg-white/90 p-1">Klick zum Starten</span>
           </div>}
         </>}
         {replay?.active && <div className="absolute inset-x-2 top-2 space-y-1 border border-neutral-800 bg-black/80 p-2 font-mono text-white">
@@ -53,7 +72,7 @@ export function TrainingViewport<R extends TrainingRun>({ controller, canvas, ch
     {error && <p role="alert">{error}</p>}
     <div className="flex flex-wrap items-center gap-3">
       {phase !== 'running' && !replay?.active && <button className="border px-3 py-1" onClick={controller.start}>
-        {phase === 'paused' ? 'Fortsetzen' : phase === 'finished' ? 'Erneut starten' : 'Starten'}
+        {phase === 'paused' ? 'Weiter' : phase === 'finished' ? 'Erneut starten' : 'Starten'}
       </button>}
       {active && !replay?.active && <button className="border px-3 py-1" onClick={controller.finish}>Beenden &amp; Auswerten</button>}
       {hasReplay && !replay?.active && <button type="button" className="border border-neutral-800 px-3 py-1" onClick={controller.startFailReplay}>

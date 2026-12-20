@@ -108,21 +108,24 @@ export const BEDWARS_COMBO_TEMPLATES: readonly ComboTemplate[] = [
 
 export function parseRunLength(preset: RunLengthPreset): {
   isTimeMode: boolean;
+  isEndless: boolean;
   targetPrompts: number | null;
   targetDurationMs: number | null;
   label: string;
 } {
   switch (preset) {
     case 'prompts-20':
-      return { isTimeMode: false, targetPrompts: 20, targetDurationMs: null, label: '20 Prompts' };
+      return { isTimeMode: false, isEndless: false, targetPrompts: 20, targetDurationMs: null, label: '20 Prompts' };
     case 'prompts-40':
-      return { isTimeMode: false, targetPrompts: 40, targetDurationMs: null, label: '40 Prompts' };
+      return { isTimeMode: false, isEndless: false, targetPrompts: 40, targetDurationMs: null, label: '40 Prompts' };
     case 'prompts-60':
-      return { isTimeMode: false, targetPrompts: 60, targetDurationMs: null, label: '60 Prompts' };
+      return { isTimeMode: false, isEndless: false, targetPrompts: 60, targetDurationMs: null, label: '60 Prompts' };
     case 'time-30':
-      return { isTimeMode: true, targetPrompts: null, targetDurationMs: 30_000, label: '30s Zeitmodus' };
+      return { isTimeMode: true, isEndless: false, targetPrompts: null, targetDurationMs: 30_000, label: '30s Zeitmodus' };
     case 'time-60':
-      return { isTimeMode: true, targetPrompts: null, targetDurationMs: 60_000, label: '60s Zeitmodus' };
+      return { isTimeMode: true, isEndless: false, targetPrompts: null, targetDurationMs: 60_000, label: '60s Zeitmodus' };
+    case 'endless':
+      return { isTimeMode: false, isEndless: true, targetPrompts: null, targetDurationMs: null, label: 'Unendlich' };
   }
 }
 
@@ -353,6 +356,7 @@ export class HotkeyDrillEngine {
       mode: this.runConfig.mode,
       runLength: this.runConfig.runLength,
       isTimeMode: runMeta.isTimeMode,
+      isEndless: runMeta.isEndless,
       targetPrompts: runMeta.targetPrompts,
       targetDurationMs: runMeta.targetDurationMs,
       promptsCompleted: this.promptsCompleted,
@@ -458,6 +462,14 @@ export class HotkeyDrillEngine {
     this.runConfig = this.readCurrentConfig();
     this.validationError = validateDrillConfig(this.runConfig);
     this.notify();
+  }
+
+  public finishEarly(): void {
+    if (this.phase === 'running') {
+      this.finishRun();
+    } else if (this.phase === 'countdown') {
+      this.cancel();
+    }
   }
 
   public restart(): void {
@@ -580,7 +592,9 @@ export class HotkeyDrillEngine {
     }
 
     if (event.code === 'Escape' && event.kind === 'down') {
-      if (this.phase === 'countdown' || this.phase === 'running') {
+      if (this.phase === 'running') {
+        this.finishRun();
+      } else if (this.phase === 'countdown') {
         this.cancel();
       }
       return;
@@ -1136,13 +1150,14 @@ export class HotkeyDrillEngine {
             medianReactionMs: medianReactionMs ?? 0,
             sneakHoldRequired: this.runConfig.sneakHoldRequired ? 'ja' : 'nein',
             weaknessFocus: this.runConfig.weaknessFocus ? 'ja' : 'nein',
+            ...(runMeta.isEndless ? { endless: true } : {}),
           },
         },
         events: this.rawEvents.slice(-MAX_STORED_EVENTS),
         notes: noteParts.join(' · '),
       };
 
-      useAppStore.getState().recordSession(sessionResult);
+      useAppStore.getState().addSession(sessionResult);
       savedSession = sessionResult;
     }
 

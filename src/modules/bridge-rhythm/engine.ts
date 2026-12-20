@@ -22,7 +22,7 @@ export function resetCode(keys: KeybindConfig) {
 function arena(config: BridgeConfig, readInput: () => TickInput) {
   const world = new VoxelWorld().fillBox({ x: -2, y: 0, z: 0 }, { x: 2, y: 0, z: 4 }, START);
   const diagonal = config.axis === 'diagonal';
-  if (config.mode === 'target-race') {
+  if (config.mode === 'target-race' && !config.raceEndless) {
     // Measure the void along the travel axis, rounded to the nearest voxel.
     const gap = diagonal ? Math.round(config.distance / Math.SQRT2) : config.distance;
     const x = diagonal ? 3 + gap : -2;
@@ -74,21 +74,31 @@ export class BridgeRun implements TrainingRun {
   private nextBeat = 0;
   private attemptOffset = 0;
 
+  get isEndless() {
+    return this.config.mode === 'target-race'
+      ? !!this.config.raceEndless
+      : (this.config.goal ?? 'endless') === 'endless';
+  }
+
+  get hasValidAttempt() {
+    return this.blocks.length > 0 || this.falls > 0 || Object.keys(this.errors).length > 0;
+  }
+
   constructor(readonly config: BridgeConfig, private read: () => TickInput) {
     this.sim = arena(config, read);
     this.recorder = new TickRecorder({
       rollingBuffer: true,
       maxRollingTicks: DEFAULT_ROLLING_TICKS,
-      recordGhost: config.mode === 'target-race',
+      recordGhost: config.mode === 'target-race' && !config.raceEndless,
     });
     this.recorder.attach(this.sim);
     this.unsubscribe = this.sim.subscribe(this.onEvent);
-    if (config.mode === 'target-race') {
+    if (config.mode === 'target-race' && !config.raceEndless) {
       this.pbGhost = loadBridgePbGhost(config.axis, config.distance);
     }
     for (const session of useAppStore.getState().sessions) {
       const c = session.metrics.custom;
-      if (session.moduleId === 'bridge-rhythm' && c?.mode === 'target-race'
+      if (session.moduleId === 'bridge-rhythm' && c?.mode === 'target-race' && !c.endless
         && c.axis === config.axis && c.distance === config.distance && typeof c.raceMs === 'number') {
         this.bestMs = Math.min(this.bestMs ?? Infinity, c.raceMs);
       }
@@ -96,7 +106,12 @@ export class BridgeRun implements TrainingRun {
   }
 
   getGhostPose(): GhostFrame | null {
-    if (this.config.mode !== 'target-race' || this.config.showPbGhost === false || !this.pbGhost) {
+    if (
+      this.config.mode !== 'target-race' ||
+      this.config.raceEndless ||
+      this.config.showPbGhost === false ||
+      !this.pbGhost
+    ) {
       return null;
     }
     const tickFloat = this.raceStartTick === undefined
@@ -224,7 +239,20 @@ export class BridgeRun implements TrainingRun {
           this.reset();
           break;
         }
-        if (this.config.mode !== 'target-race') break;
+        if (this.config.mode !== 'target-race') {
+          const goal = this.config.goal ?? 'endless';
+          if (
+            (goal === '30s' && this.elapsed >= 30_000) ||
+            (goal === '60s' && this.elapsed >= 60_000) ||
+            (goal === '50blocks' && this.blocks.length >= 50)
+          ) {
+            this.done = true;
+            this.unsubscribe();
+            this.recorder.dispose();
+          }
+          break;
+        }
+        if (this.config.raceEndless) break;
         const under = world.getBlock(Math.floor(player.posX), 0, Math.floor(player.posZ));
         if (under !== START && this.raceStart === undefined) {
           this.raceStart = time;
@@ -277,7 +305,9 @@ export class BridgeRun implements TrainingRun {
         custom: {
           mode: this.config.mode, axis: this.config.axis, distance: this.config.distance,
           blocksPerSecond: this.config.blocksPerSecond, falls: this.falls, avgBlocksPerSecond: avg.speed,
-          ...(this.done && { raceMs: this.raceMs }), ...this.errors,
+          ...(this.done && this.config.mode === 'target-race' && !this.config.raceEndless && { raceMs: this.raceMs }),
+          ...(this.isEndless ? { endless: true } : {}),
+          ...this.errors,
           ...(avg.sneak !== null && { avgSneakDurationMs: avg.sneak }),
           ...(avg.release !== null && { avgPlaceToUnsneakMs: avg.release }),
         },

@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { getMouseOver, type TickInput } from '../../core/physics/mc189';
+import { computeModuleStats } from '../../core/storage/appStore';
+import type { SessionResult } from '../../core/types';
 import { defaults, vanilla, type CombatConfig } from './arena';
 import { CombatRun } from './engine';
 
@@ -106,4 +108,31 @@ test('strafe changes direction, timed and hit goals stop the run', () => {
   }
   assert.equal(training.run.hits.length, 20);
   assert.ok(training.run.done);
+});
+
+test('endless combat run never auto-stops, tags endless: true, and is excluded from highScore', () => {
+  const { run, step } = replay({ goal: 'endless' });
+  const sim = run.sim;
+  for (let i = 0; i < 1400; i++) {
+    const target = getMouseOver(sim.world, sim.player, sim.entities);
+    step({ attackClicks: Number(target.type === 'ENTITY' && !run.hurtTicks) });
+  }
+  assert.equal(run.done, false);
+  assert.ok(run.elapsed >= 70_000);
+  assert.equal(run.result('').metrics.custom?.endless, true);
+  run.dispose();
+
+  const fixed: SessionResult = {
+    id: 'fixed-1', moduleId: 'wtap-cps', startedAt: '2026-01-01T00:00:00Z',
+    endedAt: '2026-01-01T00:01:00Z', durationMs: 30000, score: 400,
+    metrics: { accuracyPercent: 80, avgDeltaMs: 50, bestStreak: 5, totalAttempts: 10, hits: 8, misses: 2 },
+  };
+  const endless: SessionResult = {
+    ...fixed, id: 'endless-1', score: 99999,
+    metrics: { ...fixed.metrics, custom: { endless: true } },
+  };
+  const stats = computeModuleStats([fixed, endless], 'wtap-cps');
+  assert.equal(stats.sessionsCount, 2);
+  assert.equal(stats.highScore, 400);
+  assert.equal(stats.avgScore, 400);
 });

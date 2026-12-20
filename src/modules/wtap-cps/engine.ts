@@ -45,9 +45,18 @@ export class CombatRun implements TrainingRun {
   private wasBlocking = false;
   private lastTrade = -Infinity;
 
+  get hasValidAttempt() {
+    return this.hits.length > 0 || this.misses > 0 || this.incoming > 0;
+  }
+
   constructor(readonly config: CombatConfig, read: () => TickInput) {
-    if (config.goal.endsWith('hits')) this.hitGoal = parseInt(config.goal, 10);
-    else this.durationMs = parseInt(config.goal, 10) * 1000;
+    if (config.goal === 'endless') {
+      // Unbounded run: ends only manually
+    } else if (config.goal.endsWith('hits')) {
+      this.hitGoal = parseInt(config.goal, 10);
+    } else {
+      this.durationMs = parseInt(config.goal, 10) * 1000;
+    }
     this.sim = combatArena(config, () => {
       this.input = read();
       return this.input;
@@ -188,6 +197,7 @@ export class CombatRun implements TrainingRun {
           ...(stats.avgDelayMs !== null && { avgResetDelayMs: stats.avgDelayMs }),
           ...(stats.avgReleaseMs !== null && { avgReleaseMs: stats.avgReleaseMs }),
           ...(stats.avgDistance !== null && { avgHitDistance: stats.avgDistance }),
+          ...(this.config.goal === 'endless' ? { endless: true } : {}),
         },
       },
       events: this.hits.slice(-200).map((hit, i) => ({

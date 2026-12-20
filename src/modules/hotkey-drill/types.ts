@@ -39,7 +39,8 @@ export type RunLengthPreset =
   | 'prompts-40'
   | 'prompts-60'
   | 'time-30'
-  | 'time-60';
+  | 'time-60'
+  | 'endless';
 
 export type ErrorMode = 'must-correct' | 'advance';
 
@@ -153,6 +154,7 @@ export interface HotkeyDrillSnapshot {
   mode: HotkeyDrillMode;
   runLength: RunLengthPreset;
   isTimeMode: boolean;
+  isEndless: boolean;
   targetPrompts: number | null;
   targetDurationMs: number | null;
   promptsCompleted: number;

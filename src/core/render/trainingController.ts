@@ -11,6 +11,7 @@ import { Mc189Renderer, type Mc189RendererOptions, type ReplayPlaybackState } fr
 export interface TrainingRun {
   sim: Mc189Simulation;
   done: boolean;
+  hasValidAttempt?: boolean;
   lastFailClip?: ReplayClip | null;
   lastFailReason?: string;
   getGhostPose?(): GhostFrame | null;
@@ -28,6 +29,7 @@ export function mean(values: (number | undefined)[]) {
 export class TrainingController<R extends TrainingRun> {
   phase: 'idle' | 'running' | 'paused' | 'finished' = 'idle';
   error = '';
+  saved = false;
   replay: ReplayPlaybackState | null = null;
   run: R;
   private renderer?: Mc189Renderer;
@@ -35,6 +37,7 @@ export class TrainingController<R extends TrainingRun> {
   private frameId = 0;
   private lastFrame = 0;
   private lastHud = 0;
+  private pausedAt = 0;
   private startedAt = '';
   private notify = () => {};
   private extraReservedKeys: readonly string[];
@@ -77,6 +80,16 @@ export class TrainingController<R extends TrainingRun> {
       if (event.repeat) return;
       if (
         event.kind === 'down' &&
+        !this.replay?.active &&
+        (event.code === 'End' ||
+          (event.code === 'Escape' && this.phase === 'paused' && performance.now() - this.pausedAt > 300)) &&
+        this.active
+      ) {
+        this.finish();
+        return;
+      }
+      if (
+        event.kind === 'down' &&
         event.code === this.replayShortcut &&
         this.run.lastFailClip &&
         !this.replay?.active
@@ -110,6 +123,7 @@ export class TrainingController<R extends TrainingRun> {
     const clip = this.run.lastFailClip;
     if (!clip || !this.renderer) return;
     if (this.phase === 'running') {
+      this.pausedAt = performance.now();
       this.phase = 'paused';
       inputManager.setTrainingActive(false);
       cancelAnimationFrame(this.frameId);
@@ -155,6 +169,7 @@ export class TrainingController<R extends TrainingRun> {
       this.lastFrame = this.lastHud = performance.now();
       this.frameId = requestAnimationFrame(this.frame);
     } else if (this.phase === 'running') {
+      this.pausedAt = performance.now();
       this.phase = 'paused';
       inputManager.setTrainingActive(false);
       cancelAnimationFrame(this.frameId);
@@ -193,10 +208,15 @@ export class TrainingController<R extends TrainingRun> {
     inputManager.setTrainingActive(false);
     this.renderer?.pointerLock.release();
     const result = this.run.result(this.startedAt);
-    try {
-      useAppStore.getState().addSession(result);
-    } catch {
-      this.error = 'Ergebnis konnte nicht dauerhaft gespeichert werden. Browserspeicher prüfen.';
+    const valid = (this.run.hasValidAttempt ?? (result.metrics.totalAttempts > 0)) && result.durationMs > 0;
+    this.saved = false;
+    if (valid) {
+      try {
+        useAppStore.getState().addSession(result);
+        this.saved = true;
+      } catch {
+        this.error = 'Ergebnis konnte nicht dauerhaft gespeichert werden. Browserspeicher prüfen.';
+      }
     }
     soundEngine.play('end');
     this.notify();

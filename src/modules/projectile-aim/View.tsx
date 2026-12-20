@@ -629,6 +629,12 @@ export function ProjectileAimView({ module }: ModuleViewProps) {
                     {g} {config.mode === 'bridge-runner' ? 'Kills' : config.mode === 'fireball-deflect' ? 'Deflects' : 'Treffer'}
                   </ToggleButton>
                 ))}
+                <ToggleButton
+                  active={config.goalType === 'endless'}
+                  onClick={() => updateConfig({ goalType: 'endless' })}
+                >
+                  Unendlich
+                </ToggleButton>
               </div>
             </div>
 
@@ -757,7 +763,9 @@ export function ProjectileAimView({ module }: ModuleViewProps) {
                   <span className="text-base font-bold">
                     {snapshot.remainingMs !== null
                       ? formatSec(snapshot.remainingMs)
-                      : `${snapshot.progressCount} / ${snapshot.progressGoal}`}
+                      : snapshot.progressGoal !== null
+                        ? `${snapshot.progressCount} / ${snapshot.progressGoal}`
+                        : `${formatSec(snapshot.elapsedMs)} · ${snapshot.progressCount}`}
                   </span>
                   <span className="text-[11px] uppercase text-neutral-300">
                     {snapshot.config.mode === 'fireball-deflect'
@@ -940,7 +948,9 @@ export function ProjectileAimView({ module }: ModuleViewProps) {
             <div className="font-mono text-xs">
               {snapshot.remainingMs !== null
                 ? `Restzeit ${formatSec(snapshot.remainingMs)}`
-                : `Fortschritt ${snapshot.progressCount} / ${snapshot.progressGoal}`}{' '}
+                : snapshot.progressGoal !== null
+                  ? `Fortschritt ${snapshot.progressCount} / ${snapshot.progressGoal}`
+                  : `Zeit ${formatSec(snapshot.elapsedMs)} · Fortschritt ${snapshot.progressCount}`}{' '}
               · Treffer {snapshot.hits} · Acc {pct(snapshot.accuracyPercent)}
             </div>
             <div className="pointer-events-auto flex flex-wrap gap-2">
@@ -949,14 +959,14 @@ export function ProjectileAimView({ module }: ModuleViewProps) {
                 onClick={() => engine.resume()}
                 className="border border-white bg-white px-3 py-1 text-xs font-semibold text-neutral-900 hover:bg-neutral-200"
               >
-                Fortsetzen
+                Weiter
               </button>
               <button
                 type="button"
                 onClick={() => engine.finishEarly()}
                 className="border border-white px-3 py-1 text-xs hover:bg-white/10"
               >
-                Beenden &amp; auswerten
+                Beenden &amp; Auswerten
               </button>
               <button
                 type="button"

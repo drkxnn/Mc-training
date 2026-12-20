@@ -461,3 +461,45 @@ test('void-clutch: knockback pushes off bridge, wall pearl activates clutch wind
   assert.equal(run.lastDiagnosis?.outcome, 'CLUTCH_SUCCESS');
   run.dispose();
 });
+
+test('progressive endless mode wraps past maxLevels without finishing and does not save 0-attempt runs', () => {
+  let nextInput: TickInput = {};
+  const run = new PearlTrainerRun(
+    makeConfig({
+      mode: 'progressive-platforms',
+      runMode: 'practice',
+      progressive: {
+        ...DEFAULT_PEARL_TRAINER_CONFIG.progressive,
+        startLevel: 3,
+        maxLevels: 3,
+        livesPerLevel: 1,
+        endless: true,
+        randomizeLateral: false,
+      },
+    }),
+    () => {
+      const out = nextInput;
+      nextInput = {};
+      return out;
+    },
+    { random: () => 0.5 },
+  );
+
+  // 0-attempt abort must not save even after elapsedMs > 1000
+  for (let i = 0; i < 30; i++) run.advance(TICK_MS);
+  const emptySummary = run.buildSummary(new Date().toISOString(), true);
+  assert.equal(emptySummary.savedSession, null);
+  assert.equal(run.isEndless, true);
+
+  // Cleanly land level 12 -> wraps back to startLevel (12) instead of finishing
+  const sol = findReachablePearlSolution(run.scenario.world, run.scenario.spawnPos, run.scenario.target, false);
+  assert.ok(sol);
+  run.sim.player.yaw = run.sim.player.prevYaw = sol.yaw;
+  run.sim.player.pitch = run.sim.player.prevPitch = sol.pitch;
+  nextInput = { useClicks: 1 };
+  advanceTicks(run, 120);
+  assert.equal(run.done, false);
+  assert.equal(run.cleanLandings, 1);
+  assert.equal(run.level, 3);
+  run.dispose();
+});

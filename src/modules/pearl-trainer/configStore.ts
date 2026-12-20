@@ -55,6 +55,7 @@ export const DEFAULT_PEARL_TRAINER_CONFIG: PearlTrainerConfig = {
     maxLevels: DEFAULT_PROGRESSIVE_LEVELS.length,
     livesPerLevel: 0,
     randomizeLateral: true,
+    endless: false,
     levels: DEFAULT_PROGRESSIVE_LEVELS,
   },
   voidClutch: {
@@ -127,6 +128,7 @@ function sanitizeProgressive(raw: unknown): ProgressivePlatformsConfig {
     livesPerLevel: num(raw.livesPerLevel, d.livesPerLevel, 0, 10, true),
     randomizeLateral:
       typeof raw.randomizeLateral === 'boolean' ? raw.randomizeLateral : d.randomizeLateral,
+    endless: typeof raw.endless === 'boolean' ? raw.endless : d.endless,
     levels: DEFAULT_PROGRESSIVE_LEVELS,
   };
 }

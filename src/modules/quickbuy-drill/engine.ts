@@ -308,6 +308,7 @@ export class QuickbuyDrillEngine {
       countdownValue: this.countdownValue,
       orderMix: cfg.orderMix,
       ordersCount: cfg.ordersCount,
+      isEndless: cfg.ordersCount === 0,
       hotkeyAssign: cfg.hotkeyAssign,
       grid: cfg.grid,
       hoveredSlotIndex: this.hoveredSlotIndex,
@@ -391,6 +392,14 @@ export class QuickbuyDrillEngine {
     this.runConfig = this.cloneConfig(useQuickbuyConfigStore.getState().config);
     this.validationError = validateQuickbuyConfig(this.runConfig);
     this.notify();
+  }
+
+  public finishEarly(): void {
+    if (this.phase === 'running') {
+      this.finishRun();
+    } else if (this.phase === 'countdown') {
+      this.cancel();
+    }
   }
 
   public restart(): void {
@@ -494,7 +503,9 @@ export class QuickbuyDrillEngine {
     }
 
     if (event.code === 'Escape') {
-      if (this.phase === 'countdown' || this.phase === 'running') {
+      if (this.phase === 'running') {
+        this.finishRun();
+      } else if (this.phase === 'countdown') {
         this.cancel();
       }
       return;
@@ -660,7 +671,7 @@ export class QuickbuyDrillEngine {
       misclicks: this.currentOrderMisclicks,
     });
 
-    if (this.completedOrders.length >= this.runConfig.ordersCount) {
+    if (this.runConfig.ordersCount > 0 && this.completedOrders.length >= this.runConfig.ordersCount) {
       this.finishRun();
       return;
     }
@@ -911,6 +922,7 @@ export class QuickbuyDrillEngine {
             ...(avgItemMs !== null ? { avgItemMs } : {}),
             wrongCellMisclicks: this.wrongCellMisclicks,
             wrongHotbarMisclicks: this.wrongHotbarMisclicks,
+            ...(this.runConfig.ordersCount === 0 ? { endless: true } : {}),
           },
         },
         events: this.rawEvents.slice(-MAX_STORED_EVENTS),
@@ -918,7 +930,7 @@ export class QuickbuyDrillEngine {
           this.runConfig.hotkeyAssign ? 'Hotkey-Assign' : 'Klick'
         } · Ø ${avgItemMs !== null ? `${avgItemMs.toFixed(0)} ms/Item` : '–'}`,
       };
-      useAppStore.getState().recordSession(session);
+      useAppStore.getState().addSession(session);
       savedSession = session;
     }
 
