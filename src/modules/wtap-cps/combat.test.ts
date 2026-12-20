@@ -7,6 +7,23 @@ import { defaults, vanilla, type CombatConfig } from './arena';
 import { CombatRun } from './engine';
 
 const forward = { moveForward: 1, sprint: true };
+test('proximity counter uses one shared cooldown across all profiles', () => {
+  for (const bot of ['approach', 'strafe', 'trade'] as const) {
+    const { run, step } = replay({ bot, proximityCounterHit: true });
+    run.sim.entities[0].posZ = -1;
+    run.combo = 3;
+    step({});
+    assert.equal(run.spacingHits, 1);
+    assert.equal(run.combo, 0);
+    assert.ok(run.sim.player.motionZ < 0);
+    step({}, 9);
+    assert.equal(run.incoming, 1);
+    assert.equal(run.result('').metrics.custom?.spacingHits, 1);
+  }
+  const { run, step } = replay();
+  step({}, 40);
+  assert.equal(run.incoming, 0);
+});
 const hit = { ...forward, attackClicks: 1 };
 function replay(config: Partial<CombatConfig> = {}) {
   let input: TickInput = {};

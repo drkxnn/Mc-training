@@ -155,6 +155,7 @@ export class ProjectileAimRun {
   private runnerSpawnedMs = 0;
   private runnerImpact: RunnerImpactMeta | null = null;
   private nextEnemyShotTick = 12;
+  private enemyRespawnTick = Infinity;
 
   private readonly shotMeta = new Map<ProjectileState, PlayerShotMeta>();
   private readonly blockHitVecThisTick = new Map<ProjectileState, Vec3>();
@@ -579,6 +580,7 @@ export class ProjectileAimRun {
           deflected.returnHitCredited = true;
           this.returnHits++;
           this.lastFeedback = 'RETURN-TREFFER (Direkt)!';
+          this.enemyRespawnTick = event.tick + 20;
           this.onCue?.('accent');
         }
       }
@@ -857,7 +859,21 @@ export class ProjectileAimRun {
 
   private stepDeflectTick(tick: number, timeMs: number) {
     const enemy = this.sim.entities[0];
-    if (!enemy) return;
+    const arena = this.deflectArena;
+    if (!enemy || !arena) return;
+
+    // Keep references held by projectiles. Only the original impact scores a return.
+    if (enemy.posY < arena.voidY || tick >= this.enemyRespawnTick) {
+      const { x, y, z } = arena.enemyPos;
+      enemy.posX = enemy.prevPosX = x;
+      enemy.posY = enemy.prevPosY = y;
+      enemy.posZ = enemy.prevPosZ = z;
+      enemy.motionX = enemy.motionY = enemy.motionZ = enemy.fallDistance = 0;
+      enemy.hurtResistantTime = enemy.hurtTime = enemy.lastDamage = enemy.damageTaken = 0;
+      enemy.onGround = true;
+      this.enemyRespawnTick = Infinity;
+      this.nextEnemyShotTick = tick + 12;
+    }
 
     // Keep enemy facing player
     const launchOrigin: Vec3 = {
@@ -902,7 +918,7 @@ export class ProjectileAimRun {
       (p) => p.type === 'fireball' && p.owner === enemy,
     ).length;
 
-    if (tick >= this.nextEnemyShotTick && activeIncoming < 2) {
+    if (enemy.onGround && this.enemyRespawnTick === Infinity && tick >= this.nextEnemyShotTick && activeIncoming < 2) {
       const fb = this.sim.launchFireball(enemy);
       if (fb) {
         this.incomingFireballs++;
@@ -936,6 +952,9 @@ export class ProjectileAimRun {
         activeSet.delete(p);
       }
     }
+
+    for (const p of this.incomingMeta.keys()) if (!activeSet.has(p)) this.incomingMeta.delete(p);
+    for (const p of this.deflectedMeta.keys()) if (!activeSet.has(p)) this.deflectedMeta.delete(p);
 
     // Detect missed player shots once projectile leaves simulation
     for (const [p, meta] of [...this.shotMeta]) {

@@ -29,6 +29,7 @@ export class CombatRun implements TrainingRun {
   penalties = 0;
   penaltyUntil = 0;
   incoming = 0;
+  spacingHits = 0;
   combo = 0;
   bestCombo = 0;
   sprintChain = 0;
@@ -67,6 +68,10 @@ export class CombatRun implements TrainingRun {
   }
 
   get last() { return this.hits.at(-1); }
+  get proximity() {
+    const { player, entities: [bot] } = this.sim;
+    return Math.hypot(player.posX - bot.posX, player.posY - bot.posY, player.posZ - bot.posZ);
+  }
   get spacing() {
     const eye = eyePosition(this.sim.player);
     const box = this.sim.entities[0].boundingBox;
@@ -120,14 +125,17 @@ export class CombatRun implements TrainingRun {
       case 'sprintReset':
         if (last && last.resetDelayMs !== undefined) last.sprintResetMs ??= e.timeMs - last.timeMs;
         break;
-      case 'tick':
+      case 'tick': {
         this.elapsed = e.timeMs;
         this.trackTap();
-        if (this.config.bot === 'trade' && e.tick - this.lastTrade >= this.hurtWindow && tradeAttack(sim)) {
+        const close = this.config.proximityCounterHit && this.proximity <= this.config.proximityHitRange;
+        if ((close || this.config.bot === 'trade') && e.tick - this.lastTrade >= this.hurtWindow && tradeAttack(sim)) {
           this.lastTrade = e.tick;
           this.incoming++;
+          if (close) this.spacingHits++;
+          soundEngine.play('hit');
           this.combo = this.sprintChain = 0;
-          this.lastFailReason = 'Trade-Gegentreffer';
+          this.lastFailReason = close ? 'Zu nah · Spacing-Hit' : 'Trade-Gegentreffer';
           this.lastFailClip = this.recorder.captureClip();
         }
         if (this.elapsed >= (this.durationMs ?? Infinity) || this.hits.length >= (this.hitGoal ?? Infinity)) {
@@ -135,6 +143,7 @@ export class CombatRun implements TrainingRun {
           this.unsubscribe();
           this.recorder.dispose();
         }
+      }
     }
   };
 
@@ -193,6 +202,8 @@ export class CombatRun implements TrainingRun {
           mode: 'combat-3d', bot: this.config.bot, focus: this.config.focus, goal: this.config.goal,
           ...this.config.profile, sprintKbPercent: stats.sprintPercent, criticalHits: stats.critical,
           penalties: this.penalties, incoming: this.incoming, bestSprintChain: this.bestChain,
+          proximityCounterHit: this.config.proximityCounterHit, proximityHitRange: this.config.proximityHitRange,
+          spacingHits: this.spacingHits,
           focusedResets: stats.focused,
           ...(stats.avgDelayMs !== null && { avgResetDelayMs: stats.avgDelayMs }),
           ...(stats.avgReleaseMs !== null && { avgReleaseMs: stats.avgReleaseMs }),

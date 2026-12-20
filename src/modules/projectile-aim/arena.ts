@@ -435,6 +435,7 @@ export function stepRunnerInput(
 }
 
 export interface DeflectArena {
+  readonly voidY: number;
   readonly world: VoxelWorld;
   readonly enemyPos: Vec3;
   readonly returnZone: AxisAlignedBB;
@@ -458,7 +459,8 @@ export function createDeflectArena(config: ProjectileAimConfig): DeflectArena {
     enemyPos.y + 2.6,
     enemyPos.z + 1.5,
   );
-  return { world, enemyPos, returnZone };
+  // fillBox creates permanent terrain, immune to removePlacedWithin.
+  return { world, enemyPos, returnZone, voidY: enemyY - 6 };
 }
 
 /**

@@ -389,6 +389,25 @@ test('fireball-deflect: incoming fireball can be deflected back toward enemy wit
   const summary = run.buildSummary(new Date().toISOString(), false);
   assert.equal(summary.deflectedCount, 1);
   assert.equal(summary.deflectRatePercent, 100);
+  const bot = run.sim.entities[0];
+  const spawn = run.deflectArena!.enemyPos;
+  assert.ok(bot.motionZ > 0);
+  for (let i = 0; i < 20; i++) run.advance(50);
+  assert.deepEqual([bot.posX, bot.posY, bot.posZ], [spawn.x, spawn.y, spawn.z]);
+  assert.equal(run.returnHits, 1);
+  // Also cover a splash-only fall without a scheduled direct-hit reset.
+  bot.posY = run.deflectArena!.voidY - 1;
+  bot.motionZ = 1;
+  bot.hurtResistantTime = 15;
+  run.advance(50);
+  assert.deepEqual([bot.prevPosX, bot.prevPosY, bot.prevPosZ], [spawn.x, spawn.y, spawn.z]);
+  assert.deepEqual([bot.motionX, bot.motionY, bot.motionZ, bot.hurtResistantTime, bot.fallDistance], [0,0,0,0,0]);
+  assert.ok(bot.onGround && run.sim.world.getBlock(0, 0, 12));
+  for (let i = 0; i < 11; i++) run.advance(50);
+  assert.equal(run.incomingFireballs, 1);
+  run.advance(50);
+  assert.equal(run.incomingFireballs, 2);
+  assert.equal(run.returnHits, 1);
   run.dispose();
 });
 

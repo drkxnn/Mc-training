@@ -44,6 +44,12 @@ export function CombatView() {
         <option value="20hits">20 Treffer</option><option value="40hits">40 Treffer</option>
         <option value="endless">Unendlich</option>
       </select></label>
+      <label><input type="checkbox" checked={config.proximityCounterHit}
+        onChange={e => setConfig({ ...config, proximityCounterHit: e.target.checked })} /> Zu-nah-Treffer</label>
+      <label>Reichweite {config.proximityHitRange.toFixed(1)} Blöcke
+        <input type="range" min="1.2" max="3" step="0.1" disabled={!config.proximityCounterHit}
+          value={config.proximityHitRange} onChange={e => setConfig({ ...config, proximityHitRange: Number(e.target.value) })} />
+      </label>
       <details className="basis-full">
         <summary className="cursor-pointer">Knockback · {config.profile === vanilla ? 'Vanilla 1.8.9' : 'Angepasst'}</summary>
         <div className="mt-2 flex flex-wrap gap-4">
@@ -59,6 +65,11 @@ export function CombatView() {
     <TrainingViewport controller={controller} canvas={canvas}>
       <strong>SPRINT-KB: {sim.player.serverSprintState ? 'BEREIT' : 'RESET NÖTIG'}</strong>
       <span> · Abstand {run.spacing.toFixed(2)} Blöcke</span>
+      <div className={sim.player.hurtTime > 0 ? 'bg-red-100 font-bold text-red-900' : ''}>
+        {run.incoming} Gegentreffer {config.proximityCounterHit &&
+          <>· {run.spacingHits} Spacing-Hits · Mitte zu Mitte {run.proximity.toFixed(2)} Blöcke</>}
+        {sim.player.hurtTime > 0 && ' · ' + run.lastFailReason}
+      </div>
       <div>Dummy · Schutz <progress aria-label="Schutzzeit des Dummys" max={run.hurtWindow} value={run.hurtTicks} /> {run.hurtTicks} / {run.hurtWindow} Ticks</div>
       <div>{run.hits.length}{run.hitGoal && ' / ' + run.hitGoal} Treffer · Combo {run.combo} · Sprint-Serie {run.sprintChain}
         {run.durationMs
@@ -75,6 +86,7 @@ export function CombatView() {
       <p>Sprint-KB-Quote {stats.sprintPercent.toFixed(1)} % · Trefferquote {stats.accuracy.toFixed(1)} % · {run.penalties} Miss-Penalties</p>
       <p>Ø Reset-Delay {ms(stats.avgDelayMs)} · Ø Release-Dauer {ms(stats.avgReleaseMs)} · Ø Distanz {stats.avgDistance?.toFixed(2) ?? '–'} Blöcke</p>
       <p>Längste Combo {run.bestCombo} · Längste Sprint-Serie {run.bestChain} · {run.incoming} Gegentreffer · {stats.focused} bestätigte Resets im Fokus</p>
+      {config.proximityCounterHit && <p>{run.spacingHits} Spacing-Hits bei ≤ {config.proximityHitRange.toFixed(1)} Blöcken</p>}
       <TimingGraph label="Reset-Delays" samples={run.hits.map(h => h.resetDelayMs)} />
     </section>}
   </section>;

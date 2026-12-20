@@ -14,6 +14,8 @@ export interface CombatConfig {
   focus: Focus;
   goal: '20s' | '30s' | '60s' | '20hits' | '40hits' | 'endless';
   profile: Knockback;
+  proximityCounterHit: boolean;
+  proximityHitRange: number;
 }
 
 export const vanilla: Knockback = {
@@ -24,6 +26,7 @@ export const vanilla: Knockback = {
 };
 export const defaults: CombatConfig = {
   bot: 'approach', focus: 'w-tap', goal: '30s', profile: vanilla,
+  proximityCounterHit: false, proximityHitRange: 2.2,
 };
 export const WALL = Object.freeze({ ...SOLID_BLOCK });
 
