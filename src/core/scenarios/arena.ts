@@ -2,7 +2,7 @@ import {
   attackEntity, BEDWARS_FIREBALL_PROFILE, getMouseOver, ICE, LivingEntityState,
   Mc189Simulation, onUpdateWalkingPlayer, PACKED_ICE, SLIME, SOLID_BLOCK, VoxelWorld, WATER,
   BED_FOOT, BED_HEAD, BLAST_GLASS, ENDSTONE, OBSIDIAN, WOOD_PLANKS, WOOL, ladderBlock, terrain,
-  type BlockState, type MovementInput,
+  type SmartBotSkill, type BlockState, type MovementInput,
 } from '../physics/mc189';
 import type { Bot, Cell, DrillBlueprintV1, Material, Spawn } from './schema';
 
@@ -69,7 +69,8 @@ function steer(e: LivingEntityState, bot: Bot, sim: Mc189Simulation, tick: numbe
   }
 }
 
-export function createArena(b: DrillBlueprintV1, ping = 0, impulse = true, smartBotAi = false) {
+export function createArena(b: DrillBlueprintV1, ping = 0, impulse = true, smartBotAi = false,
+  smartBotSkill: SmartBotSkill = 'hard') {
   const world = buildWorld(b.world);
   const player = spawn(b.world.playerSpawn);
   const kb = b.rules.startKnockback;
@@ -96,6 +97,7 @@ export function createArena(b: DrillBlueprintV1, ping = 0, impulse = true, smart
     fireballProfile: { ...fireballProfile, cooldownTicks: b.loadout.fireballCooldown ?? fireballProfile.cooldownTicks },
     hasteLevel: b.loadout.hasteLevel, efficiencyLevel: b.loadout.efficiencyLevel,
     smartBotAi: b.entities.bots.some(smart), botActive: active, botSpeed: e => config(e).speed,
+    smartBotSkill: e => config(e).smartBotSkill ?? smartBotSkill,
     entityInput: (e, tick): MovementInput => steer(e, config(e), sim, elapsed(e, tick)),
   });
   if (sim.botAi) sim.subscribe(event => {

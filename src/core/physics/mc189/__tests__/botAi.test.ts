@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createBridgePlatform, createFlatArena, LivingEntityState, Mc189Simulation, smartProfile, VoxelWorld } from '..';
+import { createBridgePlatform, createFlatArena, LivingEntityState, Mc189Simulation, smartBotSkills, smartProfile, VoxelWorld } from '..';
 
 function arena(z = 6, world: VoxelWorld = createFlatArena(18), reach = 3) {
   const bot = new LivingEntityState(.5, 1, .5, true);
@@ -80,4 +80,38 @@ test('bounded aim, no instantaneous reverse hit, jump reset consumes pending kno
   duel.subscribe(e => { if (e.type === 'jumpResetTriggered' && e.entity === target) reset = true; });
   duel.stepTick({ attackClicks: 1 });
   assert.ok(reset);
+});
+
+test('all skills fight on one-block bridges without lateral falls, overspeed or reach extensions', () => {
+  for (const smartBotSkill of smartBotSkills) {
+    const bot = new LivingEntityState(.8, 1, .5, true);
+    const player = new LivingEntityState(.35, 1, 6, true);
+    const sim = new Mc189Simulation({ world: createBridgePlatform(1, 80), player,
+      entities: [bot], smartBotAi: true, smartBotSkill, profile: { entityReachSurvival: 6 } });
+    let hits = 0;
+    for (let t = 0; t < 100; t++) {
+      sim.stepTick();
+      assert.ok(bot.onGround && bot.posX > 0 && bot.posX < 1, smartBotSkill);
+      assert.ok(Math.hypot(bot.posX-bot.prevPosX, bot.posZ-bot.prevPosZ) <= .2874);
+      const sprinting = bot.serverSprintState;
+      const hit = sim.botAi!.attack(sim, bot);
+      if (hit) {
+        hits++;
+        assert.ok(hit.hitDistance <= 3);
+        assert.equal(hit.sprintBonus, sprinting);
+      }
+    }
+    assert.ok(hits >= 2, smartBotSkill);
+  }
+});
+
+test('a point-blank hit starts a short S-tap and releases sprint', () => {
+  const { sim, bot, ai } = arena(2.4);
+  assert.ok(ai.attack(sim, bot));
+  sim.stepTick();
+  assert.equal(bot.previousForward, -1);
+  assert.equal(bot.serverSprintState, false);
+  sim.stepTick();
+  sim.stepTick();
+  assert.ok(bot.previousForward >= 0);
 });

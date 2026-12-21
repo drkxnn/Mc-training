@@ -1,4 +1,4 @@
-import type { Facing, FireballProfile, ServerPhysicsProfile, Vec3 } from '../physics/mc189';
+import type { SmartBotSkill, Facing, FireballProfile, ServerPhysicsProfile, Vec3 } from '../physics/mc189';
 
 export const items = ['hand', 'sword', 'blocks', 'bow', 'snowball', 'ender_pearl', 'fireball', 'ladder',
   'water_bucket', 'tnt', 'kb_stick', 'shears', 'pickaxe_wood', 'pickaxe_stone', 'pickaxe_iron', 'pickaxe_diamond',
@@ -21,6 +21,7 @@ export interface Bot {
   speed: number;
   baiting?: boolean;
   smartBotAi?: boolean;
+  smartBotSkill?: SmartBotSkill;
   botStartDelaySec?: number;
 }
 export interface DrillBlueprintV1 {

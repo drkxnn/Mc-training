@@ -147,7 +147,7 @@ export class JumpRun extends RoundRun {
     this.record(won, won ? 'Ziel erreicht' : !this.jumpTick ? 'Kein Absprung' : !this.impactTick ? 'Kein Einschlag'
       : timeout ? 'Zeit abgelaufen' : 'Ziel verfehlt', {
       gap: this.gap, height: this.height, distance: this.distance, peakHeight: this.peak,
-      ...(this.tnt && { charges: this.charges, detonations: this.detonated, fuseTicks: 80 }),
+      ...(this.tnt && { charges: this.charges, detonations: this.detonated, fuseTicks: this.sim.tntProfile.fuseTicks }),
       ...(this.pitch !== undefined && { pitch: this.pitch }),
       ...(this.deltaTicks !== undefined && { deltaTicks: this.deltaTicks, deltaMs: this.deltaMs! }),
     }, this.deltaMs);

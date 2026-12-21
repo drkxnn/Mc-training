@@ -4,12 +4,12 @@ import { useAppStore } from '../../core/storage/appStore';
 import { defaults, JumpRun, type JumpConfig } from './engine';
 import { analyzeReplayAnnotations } from '../../core/analytics/replayAnnotator';
 
-test('real TNT jumps cover 12 and 24 block gaps with individual 80-tick fuses', () => {
+test('real TNT jumps cover 12 and 24 block gaps with individual 50-tick fuses', () => {
   for (const count of [1,3]) {
     let tick = 0;
     const r = new JumpRun({ ...defaults, mode: 'tnt-jump', tntGap: count === 1 ? 12 : 24 }, () => ({
       useClicks: tick <= count ? 1 : 0, sprint: true,
-      moveForward: tick > (count === 1 ? 66 : 69) ? 1 : 0, jump: tick === 81,
+      moveForward: tick > (count === 1 ? 35 : 38) ? 1 : 0, jump: tick === 50,
     }));
     while (++tick < 160 && !r.attempts) {
       const p = r.sim.player;
@@ -24,7 +24,7 @@ test('real TNT jumps cover 12 and 24 block gaps with individual 80-tick fuses', 
     const full = r.recorder.captureFullRun()!;
     const explosions = full.frames.flatMap(f => f.events.filter(e => e.kind === 'tntExploded'));
     assert.equal(explosions.length, count);
-    assert.equal(explosions[0].tick, 81);
+    assert.equal(explosions[0].tick, 50);
     assert.equal(r.result('').events![0].meta!.deltaMs, 0);
     assert.ok(analyzeReplayAnnotations({ ...full, moduleId: 'fireball-jump' }).some(m => m.title === 'TNT-Explosion'));
   }
@@ -33,8 +33,8 @@ test('real TNT jumps cover 12 and 24 block gaps with individual 80-tick fuses', 
 test('TNT allows retry after failed placement and measures jump before detonation', () => {
   let tick = 0;
   const r = new JumpRun({ ...defaults, mode: 'tnt-jump', tntHeight: 4 }, () =>
-    ({ useClicks: tick <= 2 ? 1 : 0, jump: tick === 80 }));
-  for (tick=1; tick<=82; tick++) {
+    ({ useClicks: tick <= 2 ? 1 : 0, jump: tick === 49 }));
+  for (tick=1; tick<=51; tick++) {
     r.sim.player.pitch = tick === 1 ? -90 : 28;
     r.advance(50);
   }

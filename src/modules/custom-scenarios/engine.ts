@@ -1,5 +1,5 @@
 import { loadout } from '../../core/ui/hotbar';
-import { AxisAlignedBB, LivingEntityState, TICK_MS, type PhysicsEvent, type ProjectileState, type TickInput, type Vec3 } from '../../core/physics/mc189';
+import { type SmartBotSkill, AxisAlignedBB, LivingEntityState, TICK_MS, type PhysicsEvent, type ProjectileState, type TickInput, type Vec3 } from '../../core/physics/mc189';
 import { RoundRun } from '../../core/render/roundRun';
 import type { RenderTargetBox } from '../../core/render/mc189Renderer';
 import { createArena, spawn } from '../../core/scenarios/arena';
@@ -39,7 +39,8 @@ export class ScenarioRunner extends RoundRun {
   private landed = 0;
   private pearl = false;
 
-  constructor(readonly blueprint: DrillBlueprintV1, read: () => TickInput, readonly smartBotAi = false) {
+  constructor(readonly blueprint: DrillBlueprintV1, read: () => TickInput, readonly smartBotAi = false,
+    readonly smartBotSkill: SmartBotSkill = 'hard') {
     super('custom-scenarios', read);
     if ((blueprint.rules.timerStart ?? 'immediate') === 'immediate') this.startedAtTick = 0;
     this.reset();
@@ -55,7 +56,7 @@ export class ScenarioRunner extends RoundRun {
     this.refill();
     this.airborne = this.pearl = false;
     this.landed = 0;
-    return createArena(this.blueprint, this.ping, true, this.smartBotAi);
+    return createArena(this.blueprint, this.ping, true, this.smartBotAi, this.smartBotSkill);
   }
 
   private refill() {

@@ -1,4 +1,4 @@
-import { BotAi, type BotAiProfile } from './botAi';
+import { BotAi, type BotAiProfile, type SmartBotSkill } from './botAi';
 import type { Vec3 } from './aabb';
 import { BlockBreaking, type BlockBroken, type ToolLoadout, type ToolType } from './breaking';
 import {
@@ -13,7 +13,7 @@ import { LivingEntityState, stepLivingMovement, type MovementInput } from './ent
 import { updateFov } from './interpolation';
 import { applyMouseDelta, clamp } from './math';
 import { applyExplosion } from './explosion';
-import { PrimedTnt, destroyPlacedBlocks, type TntEvent, type TntProfile } from './tnt';
+import { BEDWARS_TNT_FUSE_TICKS, PrimedTnt, destroyPlacedBlocks, type TntEvent, type TntProfile } from './tnt';
 import { checkPlacement, pickupWaterBucket, useWaterBucket, placeBlock, type PlacementResult } from './placement';
 import { bowCharge, ProjectileSystem, type ProjectileEvent, type ProjectileState } from './projectiles';
 import { getMouseOver, type MouseOver } from './raycast';
@@ -79,6 +79,7 @@ export interface SimulationOptions extends ToolLoadout {
   block?: BlockState;
   readInput?: () => TickInput;
   smartBotAi?: boolean | BotAiProfile;
+  smartBotSkill?: SmartBotSkill | ((entity: LivingEntityState) => SmartBotSkill);
   botActive?: (entity: LivingEntityState, tick: number) => boolean;
   botSpeed?: (entity: LivingEntityState) => number;
   entityInput?: (entity: LivingEntityState, tick: number) => MovementInput;
@@ -176,9 +177,11 @@ export class Mc189Simulation {
     const ping = pingDelayTicks(this.profile.simulatedPingMs);
     this.oneWayTicks = ping.oneWayTicks;
     this.rttTicks = ping.rttTicks;
-    this.tntProfile = Object.freeze({ selfDamage: null, breakPlacedBlocks: false, ...options.tntProfile });
-    const { selfDamage, breakPlacedBlocks } = this.tntProfile;
-    if ((selfDamage !== null && (!Number.isFinite(selfDamage) || selfDamage < 0)) || typeof breakPlacedBlocks !== 'boolean') {
+    this.tntProfile = Object.freeze({ selfDamage: null, breakPlacedBlocks: false, ...options.tntProfile,
+      fuseTicks: options.tntProfile?.fuseTicks ?? BEDWARS_TNT_FUSE_TICKS });
+    const { selfDamage, breakPlacedBlocks, fuseTicks } = this.tntProfile;
+    if (!Number.isSafeInteger(fuseTicks) || fuseTicks < 1 ||
+        (selfDamage !== null && (!Number.isFinite(selfDamage) || selfDamage < 0)) || typeof breakPlacedBlocks !== 'boolean') {
       throw new RangeError('Invalid TNT profile');
     }
     this.fireballProfile = Object.freeze({ ...VANILLA_FIREBALL_PROFILE, ...options.fireballProfile });
@@ -197,7 +200,8 @@ export class Mc189Simulation {
     this.entityInput = options.entityInput;
     this.botActive = options.botActive;
     this.botSpeed = options.botSpeed;
-    if (options.smartBotAi) this.botAi = new BotAi(options.smartBotAi === true ? undefined : options.smartBotAi, options.seed);
+    if (options.smartBotAi) this.botAi = new BotAi(options.smartBotAi === true ? undefined : options.smartBotAi,
+      options.seed, options.smartBotSkill);
     this.random = replayRandom(options.seed);
     this.shots = new ProjectileSystem(this, this.random, (event, time) => this.emit(event, time));
     this.player.isPlayer = true;
@@ -312,7 +316,7 @@ export class Mc189Simulation {
       this.emit(result, time);
       return null;
     }
-    const tnt = new PrimedTnt(this.nextEntityId++, result.blockPos, this.random);
+    const tnt = new PrimedTnt(this.nextEntityId++, result.blockPos, this.random, this.tntProfile.fuseTicks);
     this.primedTnt.push(tnt);
     const position = { x: tnt.posX, y: tnt.posY, z: tnt.posZ };
     this.emit({ type: 'tntPrimed', id: tnt.id, position, fuse: tnt.fuse }, time);

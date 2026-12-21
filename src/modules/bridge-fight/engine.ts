@@ -1,7 +1,7 @@
 import { loadout } from '../../core/ui/hotbar';
 import { soundEngine } from '../../core/audio/soundEngine';
 import {
-  attackEntity, clamp, getMouseOver, LivingEntityState, Mc189Simulation, onUpdateWalkingPlayer,
+  type SmartBotSkill, attackEntity, clamp, getMouseOver, LivingEntityState, Mc189Simulation, onUpdateWalkingPlayer,
   TICK_MS, VoxelWorld, wrapAngleTo180, type MovementInput, type PhysicsEvent, type TickInput,
 } from '../../core/physics/mc189';
 import { Average, GOAL, percent, RoundRun, START } from '../../core/render/roundRun';
@@ -9,6 +9,7 @@ import type { NormalizedInputEvent } from '../../core/types';
 
 export interface FightConfig {
   smartBotAi: boolean;
+  smartBotSkill?: SmartBotSkill;
   bot: 'rush' | 'blocker' | 'trade-hold';
   mode: 'first-to-5' | 'first-to-10' | 'timed' | 'endless';
   length: number;
@@ -69,7 +70,7 @@ export class FightRun extends RoundRun {
     this.lastAttack = -Infinity;
     this.lastDistance = undefined;
     return new Mc189Simulation({
-      world, player, entities: [opponent], smartBotAi: this.config.smartBotAi, profile: { simulatedPingMs: this.ping },
+      world, player, entities: [opponent], smartBotAi: this.config.smartBotAi, smartBotSkill: this.config.smartBotSkill, profile: { simulatedPingMs: this.ping },
       entityInput: (entity, tick) => this.steer(entity, tick),
     });
   }

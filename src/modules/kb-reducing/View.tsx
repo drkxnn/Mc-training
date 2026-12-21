@@ -1,3 +1,4 @@
+import { SmartBotSkillSelect } from '../SmartBotSkillSelect';
 import { useMemo, useState } from 'react';
 import { currentStep, playlistConfig } from '../../core/playlists/runtime';
 import { arenaOptions } from '../../core/render/roundRun';
@@ -18,6 +19,8 @@ export function View() {
     <fieldset disabled={controller.active || !!currentStep()} className="flex flex-wrap gap-3 [&_select]:border [&_select]:p-1">
       {!run.stationary && <label><input type="checkbox" checked={config.smartBotAi}
         onChange={e => set({ ...config, smartBotAi: e.target.checked })} /> Smart-Bot-KI</label>}
+      {!run.stationary && config.smartBotAi && <SmartBotSkillSelect value={config.smartBotSkill}
+        onChange={smartBotSkill => set({ ...config, smartBotSkill })} />}
       <label>Modus <select value={config.mode} onChange={e => set({ ...config, mode: e.target.value as ReduceConfig['mode'] })}>
         <option value="cps-reduce">CPS-Reduce</option><option value="jump-reset">Jump Reset</option><option value="hitselect">Hitselect</option>
         <option value="stationary-infinity">Stationärer Bot · Unendlich</option>

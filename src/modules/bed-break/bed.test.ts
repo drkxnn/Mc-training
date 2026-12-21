@@ -27,7 +27,7 @@ function breakBed(config: Partial<BedConfig>) {
 
 test('all defense layers, exact bed timing, tool sets, efficiency and haste', () => {
   assert.equal(breakBed({ defense: 'wool' }).ticks, 16);
-  assert.ok(breakBed({ shears: false }).ticks > 16);
+  assert.equal(breakBed({ shears: false }).ticks, 16);
   assert.equal(breakBed({ defense: 'wood' }).ticks, 31);
   assert.equal(breakBed({ defense: 'endstone' }).ticks, 33);
   const slow = breakBed({ defense: 'butterfly' });
@@ -51,9 +51,9 @@ test('switching in progress loses ticks and jumping incurs a measured air penalt
   assert.equal(air.airLoss, 5);
 });
 
-test('rush interrupts exposed players and stores a fail clip, blocked mining cannot bypass the objective', () => {
+test('rush interrupts exposed players and stores a fail clip', () => {
   const r = new BedRun({ ...defaults, mode: 'block-in-pressure', rushSeconds: 1, goal: 'endless' },
-    () => ({ attackHeld: true }));
+    () => ({}));
   r.advance(500);
   r.advance(500);
   assert.equal(r.sim.entities[0].posZ, -9.5);
@@ -89,4 +89,41 @@ test('build a physical three-sided block-in and roof, then break the bed under p
   for (let i=0; i<30 && !r.attempts; i++) act(0,40,{ attackHeld: true });
   assert.equal(r.wins, 1);
   assert.equal(r.result('').events![0].meta!.blockIn, true);
+});
+
+test('both modes restore disabled legacy tools even with random defenses and retain custom tiers', () => {
+  for (const mode of ['speed-break', 'block-in-pressure'] as const) {
+    const run = new BedRun({ ...defaults, mode, defense: 'random', shears: false, pickaxe: 'none', axe: 'none' }, () => ({}));
+    assert.deepEqual(run.items.slice(0, 5), ['shears', 'pickaxe_diamond', 'axe_iron', 'block', 'sword']);
+    assert.equal(run.hotbar.items.length, 9);
+    run.dispose();
+  }
+  const custom = new BedRun({ ...defaults, pickaxe: 'iron', axe: 'stone' }, () => ({}));
+  assert.deepEqual(custom.items.slice(1, 3), ['pickaxe_iron', 'axe_stone']);
+  custom.dispose();
+});
+
+test('default pressure hotbar mines wool and breaks the bed by hand without a cover prerequisite', () => {
+  const run = new BedRun({ ...defaults, mode: 'block-in-pressure' },
+    () => ({ attackHeld: true, useHeld: true }));
+  assert.deepEqual(run.hotbar.items, ['shears', 'pickaxe', 'axe', 'blocks', 'sword', 'hand', 'hand', 'hand', 'hand']);
+  assert.equal(run.hotbar.active, 4);
+  const sim = run.sim;
+  const broken: string[] = [];
+  let wonAt = 0;
+  sim.subscribe(e => {
+    if (e.type !== 'blockBroken') return;
+    broken.push(e.block.kind + ':' + e.toolType);
+    if (e.isBed) wonAt = e.tick;
+    else run.onInput({ action: 'hotbar9', kind: 'down' });
+  });
+  run.onInput({ action: 'hotbar1', kind: 'down' });
+  run.advance(50);
+  assert.ok(sim.breaking.progress!.curBlockDamageMP > 0);
+  while (run.ticks < 50 && !run.attempts) run.advance(50);
+  assert.deepEqual(broken, ['wool:shears', 'bed_foot:hand']);
+  assert.equal(run.wins, 1);
+  assert.equal(wonAt, run.ticks);
+  assert.equal(run.result('').events![0].meta!.blockIn, false);
+  run.dispose();
 });

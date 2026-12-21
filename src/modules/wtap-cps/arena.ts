@@ -1,5 +1,5 @@
 import {
-  attackEntity, clamp, getMouseOver, LivingEntityState, Mc189Simulation,
+  type SmartBotSkill, attackEntity, clamp, getMouseOver, LivingEntityState, Mc189Simulation,
   onUpdateWalkingPlayer, SOLID_BLOCK, VANILLA_189_PROFILE, VoxelWorld, wrapAngleTo180,
   type MovementInput, type ServerPhysicsProfile, type TickInput,
 } from '../../core/physics/mc189';
@@ -11,6 +11,7 @@ export type Knockback = Pick<ServerPhysicsProfile,
   'knockbackHorizontal' | 'knockbackVertical' | 'knockbackExtraHorizontal' | 'knockbackFriction'>;
 export interface CombatConfig {
   smartBotAi: boolean;
+  smartBotSkill?: SmartBotSkill;
   bot: Bot;
   focus: Focus;
   goal: '20s' | '30s' | '60s' | '20hits' | '40hits' | 'endless';
@@ -63,7 +64,7 @@ export function combatArena(config: CombatConfig, readInput: () => TickInput) {
   }
 
   return new Mc189Simulation({
-    world, player, entities: [dummy], smartBotAi: config.smartBotAi,
+    world, player, entities: [dummy], smartBotAi: config.smartBotAi, smartBotSkill: config.smartBotSkill,
     profile: { simulatedPingMs: useAppStore.getState().settings.simulatedPingMs, ...config.profile },
     entityInput: steer,
     readInput: () => ({ ...readInput(), heldItem: 'sword' }),

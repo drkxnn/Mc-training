@@ -1,3 +1,4 @@
+import { SmartBotSkillSelect } from '../SmartBotSkillSelect';
 import { useState } from 'react';
 import { BEDWARS_FIREBALL_PROFILE, VANILLA_FIREBALL_PROFILE, type Vec3 } from '../../core/physics/mc189';
 import { behaviors, items, scores, timerStarts, type DrillBlueprintV1, type Spawn, type Zone } from '../../core/scenarios/schema';
@@ -58,6 +59,8 @@ function Settings({ bot, set }: { bot: BotOptions; set: (p: Partial<BotOptions>)
       set={botStartDelaySec => set({ botStartDelaySec })}/>
     <label><input type="checkbox" checked={bot.smartBotAi ?? false} disabled={['stationary','fireball_shooter'].includes(bot.type)}
       onChange={e => set({ smartBotAi: e.target.checked })}/> Smart-Bot-KI</label>
+    {bot.smartBotAi && <SmartBotSkillSelect value={bot.smartBotSkill}
+      onChange={smartBotSkill => set({ smartBotSkill })} />}
     <label><input type="checkbox" checked={bot.baiting ?? false}
       onChange={e => set({ baiting: e.target.checked })}/> Antäuschen</label>
   </>;

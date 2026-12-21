@@ -13,7 +13,12 @@ test('TNT interpolates, flashes, swells and releases each material on reset', ()
   assert.ok(mesh instanceof Mesh);
   assert.equal(mesh.position.y, (t.prevPosY + t.posY) / 2 + 0.5);
   assert.equal(mesh.material.emissive.r, 0);
-  t.fuse = 0;
+  t.fuse = 5;
+  meshes.sync([t], 0);
+  assert.equal(mesh.scale.x, 1);
+  meshes.sync([t], .5);
+  assert.ok(mesh.scale.x > 1 && mesh.material.emissive.r > 0);
+  t.fuse = 1;
   meshes.sync([t], 1);
   assert.equal(mesh.scale.x, 1.3);
   assert.equal(mesh.material.emissive.r, 0.8);

@@ -110,7 +110,7 @@ test('compact worlds override primitives, enforce bounds, combined volume, item 
   assert.match(validateBlueprint(b).errors.join(), /16000/);
   const c = newBlueprint();
   c.entities.bots = [{ type: 'stationary', speed: 0, spawn: c.world.playerSpawn }];
-  for (const [key, value] of [['smartBotAi', 'false'], ['botStartDelaySec', -1]] as const) {
+  for (const [key, value] of [['smartBotAi', 'false'], ['smartBotSkill', 'expert'], ['botStartDelaySec', -1]] as const) {
     const bots = [{ ...c.entities.bots[0], [key]: value }];
     assert.ok(validateBlueprint({ ...c, entities: { bots } }).errors.join().includes(key));
   }
@@ -125,7 +125,7 @@ test('smart, ordinary and stationary bots coexist and respect per-bot delays', (
   b.rules.scoreOn = 'entity_hit';
   b.entities.bots = [
     { type: 'stationary', smartBotAi: true, speed: 1, spawn: { ...b.world.playerSpawn, x: -3 } },
-    { type: 'trade', smartBotAi: true, speed: 1, botStartDelaySec: .5, spawn: { ...b.world.playerSpawn, z: 6, yaw: 180 } },
+    { type: 'trade', smartBotAi: true, smartBotSkill: 'sweat', speed: 1, botStartDelaySec: .5, spawn: { ...b.world.playerSpawn, z: 6, yaw: 180 } },
     { type: 'approach', smartBotAi: false, speed: .5, botStartDelaySec: .5, spawn: { ...b.world.playerSpawn, x: 6 } },
   ];
   assert.deepEqual(validateScenarioHeadless(b).errors, []);

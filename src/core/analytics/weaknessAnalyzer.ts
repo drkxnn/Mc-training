@@ -106,7 +106,7 @@ export function analyzeWeaknesses(sessions: readonly SessionResult[],
           'Clutch-Rettungen', 'Setze die Verlängerung früher an der Seitenwand an.', 50);
         break;
       case 'fireball-jump': {
-        success(mode(rows, 'tnt-jump'), 'TNT-Jump', 'Stimme den Anlauf auf die 80 Ticks bis zur Explosion ab.');
+        success(mode(rows, 'tnt-jump'), 'TNT-Jump', 'Stimme den Anlauf auf die 2,5 Sekunden (50 Ticks) bis zur Explosion ab.');
         const samples = rows.flatMap(s => Array.isArray(s.events) ? s.events.map(e => e?.meta?.deltaMs).filter(finite) : []);
         const timing = mean((samples.length ? samples : rows.map(s => s.metrics.avgDeltaMs).filter(finite)).map(Math.abs));
         if (finite(timing)) add(timing / 100 - 1, (samples.length ? 'Ø |Sprung → Einschlag|' : 'Ø |Run-Delta|') + ' · ' + fmt(timing) + ' ms',

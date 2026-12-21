@@ -1,3 +1,6 @@
+import { fuseTime, TntTimer } from '../TntTimer';
+import type { SmartBotSkill } from '../../core/physics/mc189';
+import { SmartBotSkillSelect } from '../SmartBotSkillSelect';
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { TrainingController } from '../../core/render/trainingController';
 import { examples, promptText } from '../../core/scenarios/examples';
@@ -14,9 +17,10 @@ const button = 'border border-neutral-400 px-2.5 py-1 hover:bg-neutral-100 disab
 const json = (b: DrillBlueprintV1) => JSON.stringify(b, null, 2);
 
 function Play({ blueprint, back, testing }: { testing?: boolean; blueprint: DrillBlueprintV1; back?: () => void }) {
+  const [skill, setSkill] = useState<SmartBotSkill>('hard');
   const [smartBotAi, setSmart] = useState(false);
-  const controller = useMemo(() => new TrainingController(read => new ScenarioRunner(blueprint, read, smartBotAi),
-    { showProjectileTrails: true }), [blueprint, smartBotAi]);
+  const controller = useMemo(() => new TrainingController(read => new ScenarioRunner(blueprint, read, smartBotAi, skill),
+    { showProjectileTrails: true }), [blueprint, smartBotAi, skill]);
   const canvas = useTraining(controller);
   useEffect(() => {
     if (!testing) return;
@@ -31,10 +35,13 @@ function Play({ blueprint, back, testing }: { testing?: boolean; blueprint: Dril
     <p>{blueprint.description}</p>
     <label><input type="checkbox" checked={smartBotAi} disabled={controller.active}
       onChange={e => setSmart(e.target.checked)} /> Smart-Bot-KI für Nahkämpfer ohne eigene KI-Einstellung</label>
+    {smartBotAi && <SmartBotSkillSelect value={skill} disabled={controller.active} onChange={setSkill} />}
     <TrainingViewport controller={controller} canvas={canvas}>
       {rules.scoreOn} · {run.wins} Treffer {rules.mode === 'target_count' && ' / ' + rules.targetCount}
       {' · '}{(run.elapsedTicks / 20).toFixed(1)} s {rules.mode === 'timed' ? ' / ' + rules.durationSec + ' s' : rules.mode === 'endless' && ' · Unendlich'}
       {!run.timing && <div>{rules.timerStart === 'first_block_placed' ? 'Setze den ersten Block' : 'Verlasse das Startfeld'}</div>}
+      {blueprint.loadout.items.includes('tnt') && <div>TNT · {fuseTime(run.sim.tntProfile.fuseTicks)}{' '}
+        <TntTimer charges={run.sim.primedTnt} /></div>}
       {run.sim.player.isDrawingBow && run.sim.player.bowChargeTicks + ' Ticks · '}{run.feedback}
     </TrainingViewport>
     {controller.phase === 'finished' && <div className="border border-neutral-300 p-3">

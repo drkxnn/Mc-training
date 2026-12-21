@@ -1,3 +1,4 @@
+import { fuseTime, TntTimer } from '../TntTimer';
 import { useMemo, useState } from 'react';
 import { formatInputCode } from '../../core/input/inputManager';
 import { currentStep, playlistConfig } from '../../core/playlists/runtime';
@@ -42,12 +43,12 @@ export function View() {
         {splitDelta !== undefined && <b className={splitDelta <= 0 ? 'text-green-700' : 'text-red-700'}>
           {' '}{splitDelta > 0 ? '+' : ''}{(splitDelta / 20).toFixed(2)}s</b>}
         {' · '}{run.falls} Stürze · {run.wins} Zieleinläufe</div>
-      {!run.done && <div>{run.segment.hint} {run.achieved && '✓'}</div>}
+      {!run.done && <div>{run.segment.hint} {run.stock.tnt ? fuseTime(run.sim.tntProfile.fuseTicks) : ''} {run.achieved && '✓'}</div>}
       <div className="flex gap-2">{slots.map((item, i) => run.stock[item] !== undefined &&
         <span key={item} className={run.item === item ? 'font-bold underline' : ''}>
           {formatInputCode(hotkeys[i])} {names[item]} ×{item === 'water_bucket' ? Number(run.sim.bucketFull) : run.stock[item]}
         </span>)}
-        {run.sim.primedTnt.map(t => <span key={t.id}>Explosion in {t.fuse + 1} T</span>)}</div>
+        <TntTimer charges={run.sim.primedTnt} /></div>
       <div>{run.feedback}</div>
     </TrainingViewport>
     <p>CP-Bestzeiten {records.splits.map(clock).join(' · ') || '–'} · Letztes Ziel {run.lastTime === undefined ? '–' : clock(run.lastTime)}</p>

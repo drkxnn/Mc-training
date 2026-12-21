@@ -89,12 +89,12 @@ test('wall stock is finite, required and reset along with water and the fail cli
   assert.ok(markers.some(m => m.title === 'Fall am Hindernis'));
 });
 
-test('gauntlet TNT segment crosses the void with an 80-tick fuse, loops and never writes a course PB', () => {
+test('gauntlet TNT segment crosses the void with a 50-tick fuse, loops and never writes a course PB', () => {
   let tick = 0;
   const r = new ParkourRun({ ...defaults, course: 'bedwars-gauntlet', mode: 'endless', practiceSegment: 2 },
-    () => ({ useClicks: ++tick === 1 ? 1 : 0, sprint: true, moveForward: tick > 69 ? 1 : 0, jump: tick === 81 }));
+    () => ({ useClicks: ++tick === 1 ? 1 : 0, sprint: true, moveForward: tick > 38 ? 1 : 0, jump: tick === 50 }));
   r.sim.player.pitch = 46;
-  for (let i=0; i<104; i++) r.advance(50);
+  for (let i=0; i<73; i++) r.advance(50);
   assert.equal(r.wins, 1);
   assert.equal(r.done, false);
   assert.equal(r.records.bestTicks, undefined);

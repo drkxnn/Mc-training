@@ -1,13 +1,14 @@
 import { loadout } from '../../core/ui/hotbar';
 import { soundEngine } from '../../core/audio/soundEngine';
 import {
-  AxisAlignedBB, HITBOX, smartProfile, attackEntity, clamp, getMouseOver, LivingEntityState, Mc189Simulation, onUpdateWalkingPlayer,
+  type SmartBotSkill, AxisAlignedBB, HITBOX, smartProfile, attackEntity, clamp, getMouseOver, LivingEntityState, Mc189Simulation, onUpdateWalkingPlayer,
   TICK_MS, VoxelWorld, type PhysicsEvent, type TickInput,
 } from '../../core/physics/mc189';
 import { Average, percent, RoundRun, START, type AttemptGoal } from '../../core/render/roundRun';
 
 export interface ReduceConfig {
   smartBotAi: boolean;
+  smartBotSkill?: SmartBotSkill;
   mode: 'cps-reduce' | 'jump-reset' | 'hitselect' | 'stationary-infinity';
   threshold: number;
   goal: AttemptGoal;
@@ -137,7 +138,7 @@ export class ReduceRun extends RoundRun {
     bot.knockbackLevel = !sprint && this.config.hit === 'stick' ? 1 : 0;
     return new Mc189Simulation({
       player, entities: [bot],
-      smartBotAi: !this.stationary && this.config.smartBotAi && { ...smartProfile, sprint },
+      smartBotAi: !this.stationary && this.config.smartBotAi && { ...smartProfile, sprint }, smartBotSkill: this.config.smartBotSkill,
       botActive: (_, tick) => tick > this.due - (sprint ? 6 : 8),
       world: this.stationary ? stationaryArena() : new VoxelWorld().fillBox({ x: 0, y: 0, z: -3 }, { x: this.config.width - 1, y: 0, z: 32 }, START),
       profile: { simulatedPingMs: this.ping, maxAttackClicksPerTick: this.config.server === 'capped' ? 1 : 0 },

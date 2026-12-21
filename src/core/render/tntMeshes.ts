@@ -26,10 +26,10 @@ export class TntMeshes {
       }
       const lerp = (a: number, b: number) => a + (b - a) * partial;
       mesh.position.set(lerp(p.prevPosX, p.posX), lerp(p.prevPosY, p.posY) + 0.5, lerp(p.prevPosZ, p.posZ));
-      // TntEntityRenderer.render: five-tick flashes, quartic swelling in the last ten ticks.
-      const remaining = p.fuse - partial + 1;
-      mesh.scale.setScalar(1 + 0.3 * THREE.MathUtils.clamp(1 - remaining / 10, 0, 1) ** 4);
-      mesh.material.emissive.setScalar(Math.floor(p.fuse / 5) % 2 ? 0 : (1 - remaining / 100) * 0.8);
+      // TntEntityRenderer.render: five-tick flashes, quartic swelling in the last five ticks.
+      const remaining = Math.max(0, p.fuse - partial);
+      mesh.scale.setScalar(1 + 0.3 * THREE.MathUtils.clamp(1 - remaining / 5, 0, 1) ** 4);
+      mesh.material.emissive.setScalar(Math.floor(remaining / 5) % 2 ? 0 : 0.8 / (1 + remaining / 50));
     }
   }
 

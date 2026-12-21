@@ -1,3 +1,4 @@
+import { fuseTime, TntTimer } from '../TntTimer';
 import { currentStep, playlistConfig } from '../../core/playlists/runtime';
 import { useMemo, useState } from 'react';
 import { formatInputCode } from '../../core/input/inputManager';
@@ -52,7 +53,7 @@ export function View() {
         </div>
       </details>}
     </fieldset>
-    {run.tnt ? <p>Mit {formatInputCode(keys.useItem)} TNT platzieren. Nach 80 Ticks knapp vor der ersten Explosion mit {formatInputCode(keys.jump)} abspringen.
+    {run.tnt ? <p>Mit {formatInputCode(keys.useItem)} TNT platzieren. Zündzeit {fuseTime(run.sim.tntProfile.fuseTicks)}. Knapp vor der ersten Explosion mit {formatInputCode(keys.jump)} abspringen.
       Für weite Sprünge bis zu drei Ladungen rasch nebeneinander setzen. Lande auf Grün.</p> :
       <p>Mit {formatInputCode(keys.jump)} abspringen und mit {formatInputCode(keys.useItem)} hinter die Füße werfen.
         Lande auf Grün. Pro Versuch hast du einen Feuerball.</p>}
@@ -61,7 +62,7 @@ export function View() {
       <div className="flex gap-2">
         <span className={run.slot === 'sword' ? 'font-bold underline' : ''}>{formatInputCode(keys.hotbar1)} Schwert</span>
         <span className={run.slot !== 'sword' ? 'font-bold underline' : ''}>{formatInputCode(keys.hotbar2)} {run.tnt ? 'TNT ×' + (3-run.charges) : 'Feuerball ×' + (run.pitch === undefined ? 1 : 0)}</span>
-        {run.sim.primedTnt.map(t => <span key={t.id}>Explosion in {t.fuse + 1} T</span>)}
+        <TntTimer charges={run.sim.primedTnt} />
       </div>
       <div>Absprung → {run.tnt ? 'erste Explosion' : 'Einschlag'} {run.deltaTicks ?? '–'} T / {ms(run.deltaMs)} · Pitch {(run.pitch ?? run.sim.player.pitch).toFixed(1)}°</div>
       <div>Weite {run.distance.toFixed(2)} · Höhe {run.peak.toFixed(2)}</div>

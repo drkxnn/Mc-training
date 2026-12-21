@@ -1,6 +1,6 @@
 import { loadout } from '../../core/ui/hotbar';
 import {
-  attackEntity, clamp, wrapAngleTo180, BLAST_GLASS, blockDamagePerTick, ENDSTONE, getMouseOver, HORIZONTAL, LivingEntityState,
+  type SmartBotSkill, attackEntity, clamp, wrapAngleTo180, BLAST_GLASS, blockDamagePerTick, ENDSTONE, getMouseOver, HORIZONTAL, LivingEntityState,
   Mc189Simulation, OBSIDIAN, onUpdateWalkingPlayer, TICK_MS, VoxelWorld, WOOD_PLANKS, WOOL,
   type PhysicsEvent, type TickInput, type ToolType,
 } from '../../core/physics/mc189';
@@ -19,13 +19,17 @@ const layers = {
 };
 const variants = Object.keys(layers) as Defense[];
 
+export const tiers = { wood: 'Holz', stone: 'Stein', iron: 'Eisen', diamond: 'Diamant' };
+type Tier = keyof typeof tiers;
+
 export interface BedConfig {
   smartBotAi: boolean;
+  smartBotSkill?: SmartBotSkill;
   mode: 'speed-break' | 'block-in-pressure';
   defense: keyof typeof defenses;
   shears: boolean;
-  pickaxe: 'wood' | 'stone' | 'iron' | 'diamond' | 'none';
-  axe: 'wood' | 'stone' | 'iron' | 'diamond' | 'none';
+  pickaxe: Tier | 'none';
+  axe: Tier | 'none';
   efficiency: number;
   haste: number;
   botDelaySec: number;
@@ -36,14 +40,23 @@ export interface BedConfig {
   goal: AttemptGoal;
 }
 
+const defaultTools = { shears: true, pickaxe: 'diamond', axe: 'iron' } as const;
+
 export const defaults: BedConfig = {
   smartBotAi: false,
-  mode: 'speed-break', defense: 'wool', shears: true, pickaxe: 'diamond', axe: 'iron',
+  mode: 'speed-break', defense: 'wool', ...defaultTools,
   efficiency: 0, haste: 0, botDelaySec: 3, distance: 14, height: 7, goal: 10,
 };
 
 // Older callers without a spawn mode start at the mining position.
 export const trainingDefaults: BedConfig = { ...defaults, spawnMode: 'distance' };
+
+// Old playlists may omit tools or explicitly disable individual slots.
+export function withBedTools(config: BedConfig) {
+  const tier = (value: BedConfig['pickaxe'], fallback: Tier): Tier =>
+    value !== 'none' && Object.hasOwn(tiers, value) ? value : fallback;
+  return { ...config, shears: true, pickaxe: tier(config.pickaxe, defaultTools.pickaxe), axe: tier(config.axe, defaultTools.axe) };
+}
 
 export function base(defense: Defense) {
   const world = new VoxelWorld().fillBox({ x: -6, y: 0, z: -6 }, { x: 7, y: 0, z: 9 }, START);
@@ -80,8 +93,11 @@ export class BedRun extends RoundRun {
   private previousTarget = '';
   private idealTicks = 0;
 
-  constructor(readonly config: BedConfig, read: () => TickInput) {
+  readonly config: ReturnType<typeof withBedTools>;
+
+  constructor(config: BedConfig, read: () => TickInput) {
     super('bed-break', read);
+    this.config = withBedTools(config);
     this.reset();
   }
 
@@ -102,10 +118,9 @@ export class BedRun extends RoundRun {
     if (!this.config.spawnMode) return tick > this.delay;
     return this.startTick !== undefined && tick - this.startTick >= this.delay;
   }
-  get items(): (ToolType | 'block')[] {
-    const { shears, pickaxe, axe } = this.config;
-    return [shears ? 'shears' : 'hand', pickaxe === 'none' ? 'hand' : 'pickaxe_' + pickaxe as ToolType,
-      axe === 'none' ? 'hand' : 'axe_' + axe as ToolType, 'block'];
+  get items(): (ToolType | 'block' | 'sword')[] {
+    const { pickaxe, axe } = this.config;
+    return ['shears', `pickaxe_${pickaxe}`, `axe_${axe}`, 'block', 'sword', 'hand', 'hand', 'hand', 'hand'];
   }
 
   protected arena() {
@@ -140,7 +155,7 @@ export class BedRun extends RoundRun {
     return new Mc189Simulation({
       player, world, entities: this.pressure ? [bot] : [], block: WOOL,
       profile: { simulatedPingMs: this.ping }, efficiencyLevel: this.config.efficiency, hasteLevel: this.config.haste,
-      smartBotAi: this.config.smartBotAi,
+      smartBotAi: this.config.smartBotAi, smartBotSkill: this.config.smartBotSkill,
       botActive: (_, tick) => this.checkStart(tick, player) && !routeToBridge(),
       entityInput: (_, tick) => {
         if (!this.checkStart(tick, player)) return {};
@@ -157,9 +172,9 @@ export class BedRun extends RoundRun {
   }
 
   onInput(e: Pick<NormalizedInputEvent, 'action' | 'kind'>) {
-    if (e.kind === 'up') return;
-    const i = ['hotbar1','hotbar2','hotbar3','hotbar4'].findIndex(action => action === e.action);
-    if (i >= 0) this.slot = i;
+    if (e.kind === 'up' || !e.action?.startsWith('hotbar')) return;
+    const slot = Number(e.action.slice(6)) - 1;
+    if (this.items[slot]) this.slot = slot;
   }
 
   private covered() {
@@ -179,8 +194,8 @@ export class BedRun extends RoundRun {
     const { sim } = this;
     const { player, entities: [bot] } = sim;
     if (!bot || !this.started || this.rushIn > 0) return false;
-    onUpdateWalkingPlayer(bot);
     if (sim.botAi) return !!sim.botAi.attack(sim, bot);
+    onUpdateWalkingPlayer(bot);
     if (getMouseOver(sim.world, bot, [player], false, sim.profile).type !== 'ENTITY') return false;
     return sim.applyServerVelocity(player, 'set', () =>
       attackEntity(bot, player, sim.world, sim.profile)).type === 'attackHit';
@@ -218,8 +233,11 @@ export class BedRun extends RoundRun {
   protected step(keys: TickInput) {
     const { sim } = this;
     const item = this.items[this.slot];
-    const canMine = this.started && (!this.pressure || this.secured);
-    const clicks = this.started ? keys.useClicks : 0;
+    // Cover is a tactic and a replay metric. Only the start line gates mining.
+    const mining = keys.attackHeld || (typeof keys.attackClicks === 'number' ? keys.attackClicks : keys.attackClicks?.length)
+      || keys.attackClicksThisTick;
+    const canUse = this.started && !mining && (item === 'sword' || (item === 'block' && this.blocks > 0));
+    const clicks = canUse ? keys.useClicks : 0;
     const grounded = sim.player.onGround;
     const lostMiningTicks = this.activeSlot !== this.slot ? this.progressTicks : 0;
     if (lostMiningTicks) {
@@ -227,11 +245,11 @@ export class BedRun extends RoundRun {
       this.clearProgress();
     }
     const before = this.elapsed;
-    if (!this.started) keys = { ...keys, attackClicksThisTick: 0, useHeld: false, useClicks: 0 };
     sim.stepTick({
-      ...keys, heldItem: item, attackHeld: canMine && keys.attackHeld, attackClicks: canMine ? keys.attackClicks : 0,
-      useClicks: typeof clicks === 'number' ? Math.min(this.blocks, clicks) : clicks?.slice(0, this.blocks),
-      useHeld: this.blocks > 0 && keys.useHeld,
+      ...keys, heldItem: item, attackHeld: this.started && keys.attackHeld,
+      attackClicks: this.started ? keys.attackClicks : 0,
+      useClicks: item !== 'block' ? clicks : typeof clicks === 'number' ? Math.min(this.blocks, clicks) : clicks?.slice(0, this.blocks),
+      useHeld: canUse && keys.useHeld, useItem: canUse && keys.useItem,
     });
     this.checkStart(sim.tickCount, sim.player);
     this.activeTicks += this.elapsed - before;
@@ -241,7 +259,7 @@ export class BedRun extends RoundRun {
     const pos = sim.breaking.progress?.blockPos;
     const block = pos && sim.world.getBlock(pos.x,pos.y,pos.z);
     if (block && pos) this.miningTick(pos, grounded,
-      blockDamagePerTick(block, { ...sim.loadout, toolType: item === 'block' ? 'hand' : item }));
+      blockDamagePerTick(block, { ...sim.loadout, toolType: item === 'block' || item === 'sword' ? 'hand' : item }));
     else this.clearProgress();
     if (this.pressure && !this.secured && this.covered()) {
       this.secured = true;

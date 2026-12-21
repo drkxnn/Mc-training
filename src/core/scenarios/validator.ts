@@ -1,4 +1,4 @@
-import { BEDWARS_FIREBALL_PROFILE, VANILLA_189_PROFILE, type Vec3 } from '../physics/mc189';
+import { smartBotSkills, BEDWARS_FIREBALL_PROFILE, VANILLA_189_PROFILE, type Vec3 } from '../physics/mc189';
 import { createArena } from './arena';
 import { behaviors, blocks, items, scores, shapes, timerStarts, type DrillBlueprintV1, type Zone } from './schema';
 
@@ -80,7 +80,7 @@ const structure = object({
   }),
   entities: object({
     bots: list(object({ type: oneOf(behaviors), spawn, speed: range(0, 1), baiting: optional(bool),
-      smartBotAi: optional(bool), botStartDelaySec: optional(range(0, 3600)) }), 0, 12),
+      smartBotAi: optional(bool), smartBotSkill: optional(oneOf(smartBotSkills)), botStartDelaySec: optional(range(0, 3600)) }), 0, 12),
     gridTargets: optional(object({ zone, size: range(0.1, 8), count: range(1, 32, true) })),
   }),
   rules: object({

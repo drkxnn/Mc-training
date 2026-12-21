@@ -6,7 +6,12 @@ import type { BlockState, VoxelWorld } from './world';
 
 const f = Math.fround;
 
+export const BEDWARS_TNT_FUSE_TICKS = 50;
+export const VANILLA_TNT_FUSE_TICKS = T.defaultFuseTicks; // 80 ticks at 20 TPS
+
+
 export interface TntProfile {
+  fuseTicks: number;
   /** Optional owner damage cap, in health points. */
   selfDamage: number | null;
   breakPlacedBlocks: boolean;
@@ -18,7 +23,7 @@ export type TntEvent =
     & ReturnType<typeof applyExplosion>);
 
 export class PrimedTnt {
-  fuse = T.defaultFuseTicks;
+  fuse: number;
   posX: number;
   posY: number;
   posZ: number;
@@ -30,7 +35,8 @@ export class PrimedTnt {
   motionZ: number;
   onGround = false;
 
-  constructor(readonly id: number, pos: Vec3, random: () => number) {
+  constructor(readonly id: number, pos: Vec3, random: () => number, fuseTicks = BEDWARS_TNT_FUSE_TICKS) {
+    this.fuse = fuseTicks;
     this.prevPosX = this.posX = f(pos.x + T.spawnCenterXZOffset);
     this.prevPosY = this.posY = pos.y;
     this.prevPosZ = this.posZ = f(pos.z + T.spawnCenterXZOffset);
@@ -43,7 +49,7 @@ export class PrimedTnt {
     return AxisAlignedBB.fromEntityPos(this.posX, this.posY, this.posZ, T.hitboxWidth, T.hitboxHeight);
   }
 
-  /** Return the explosion center only on the post-decrement tick (extended spec 2.1). */
+  /** The placement tick counts as tick one. Detonate as the counter reaches zero. */
   tick(world: VoxelWorld): Vec3 | undefined {
     this.prevPosX = this.posX;
     this.prevPosY = this.posY;
@@ -63,7 +69,7 @@ export class PrimedTnt {
       this.motionZ *= T.groundHorizontalFriction;
       this.motionY *= T.groundVerticalBounceMultiplier;
     }
-    if (this.fuse-- <= 0) {
+    if (--this.fuse === 0) {
       return { x: this.posX, y: this.posY + f(T.hitboxHeight / T.explosionYOffsetDivisor), z: this.posZ };
     }
   }

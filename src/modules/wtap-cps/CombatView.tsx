@@ -1,3 +1,4 @@
+import { SmartBotSkillSelect } from '../SmartBotSkillSelect';
 import { currentStep, playlistConfig } from '../../core/playlists/runtime';
 import { useMemo, useState } from 'react';
 import { formatInputCode } from '../../core/input/inputManager';
@@ -35,6 +36,8 @@ export function CombatView() {
     <fieldset disabled={controller.active || !!currentStep()} className="flex flex-wrap items-center gap-3 [&_select]:border [&_select]:p-1">
       <label><input type="checkbox" checked={config.smartBotAi}
         onChange={e => setConfig({ ...config, smartBotAi: e.target.checked })} /> Smart-Bot-KI</label>
+      {config.smartBotAi && <SmartBotSkillSelect value={config.smartBotSkill}
+        onChange={smartBotSkill => setConfig({ ...config, smartBotSkill })} />}
       <label>Bot <select value={config.bot} onChange={e => setConfig({ ...config, bot: e.target.value as CombatConfig['bot'] })}>
         <option value="approach">Direkter Anlauf</option><option value="strafe">Strafe</option><option value="trade">Trade</option>
       </select></label>
