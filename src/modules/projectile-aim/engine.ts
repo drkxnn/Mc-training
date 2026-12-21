@@ -228,6 +228,7 @@ export class ProjectileAimRun {
       world = arena.world;
       const enemy = new LivingEntityState(arena.enemyPos.x, arena.enemyPos.y, arena.enemyPos.z, true);
       enemy.isPlayer = true;
+      enemy.heldItem = 'fireball';
       const enemyAim = aimAngles(eyePosition(enemy), eyePosition(player));
       enemy.yaw = enemy.prevYaw = enemyAim.yaw;
       enemy.pitch = enemy.prevPitch = enemyAim.pitch;

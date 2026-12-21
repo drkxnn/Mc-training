@@ -29,6 +29,7 @@ export function createAimSimulation(config: AimTrackingConfig, readInput: () => 
   player.pitch = player.prevPitch = 8;
   const dummy = new LivingEntityState(0.5, 1, 0.5, true);
   dummy.yaw = dummy.prevYaw = 180;
+  dummy.heldItem = 'hand';
   const profile = profiles[config.strafeProfile];
   const interval = () => Math.ceil((profile.min + random() * profile.range) * 1000 / TICK_MS);
   let direction = random() < 0.5 ? -1 : 1;

@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { ThemeToggle } from './ThemeToggle';
 import { getAllModules } from '../core/registry/moduleRegistry';
 import type { AppPageId, NavigationTarget } from '../core/types';
 
@@ -28,11 +29,12 @@ export function Shell({ activeTarget, onNavigate, children }: ShellProps) {
   const modules = getAllModules();
 
   return (
-    <div className="flex min-h-screen bg-white text-neutral-900">
+    <div className="flex min-h-screen bg-[var(--page)] text-neutral-900">
       <aside className="w-64 shrink-0 border-r border-neutral-300 bg-neutral-50 p-4">
         <div className="border-b border-neutral-300 pb-3">
           <h1 className="text-base font-bold">MC 1.8.9 Trainer</h1>
           <p className="text-xs text-neutral-600">Phase 1 · Core &amp; Fundament</p>
+          <div className="mt-2"><ThemeToggle /></div>
         </div>
 
         <nav className="mt-4 space-y-5 text-sm" aria-label="Hauptnavigation">

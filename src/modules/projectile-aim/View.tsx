@@ -743,7 +743,7 @@ export function ProjectileAimView({ module }: ModuleViewProps) {
                   ? 'bg-emerald-500'
                   : snapshot.incomingActive
                     ? 'bg-amber-500'
-                    : 'bg-neutral-900'
+                    : 'crosshair-bar bg-neutral-900'
               }`}
             />
             <div
@@ -752,7 +752,7 @@ export function ProjectileAimView({ module }: ModuleViewProps) {
                   ? 'bg-emerald-500'
                   : snapshot.incomingActive
                     ? 'bg-amber-500'
-                    : 'bg-neutral-900'
+                    : 'crosshair-bar bg-neutral-900'
               }`}
             />
           </div>
@@ -804,7 +804,7 @@ export function ProjectileAimView({ module }: ModuleViewProps) {
                         style={{ width: `${bowChargePct}%` }}
                       />
                       <div
-                        className="absolute inset-y-0 w-0.5 bg-white"
+                        className="absolute inset-y-0 w-0.5 bg-[#fff]"
                         style={{ left: `${bowMinPct}%` }}
                         title="Mindestladung"
                       />

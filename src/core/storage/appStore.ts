@@ -65,6 +65,7 @@ export const DEFAULT_KEYBINDS: KeybindConfig = KEYBIND_DEFINITIONS.reduce(
 );
 
 export const DEFAULT_APP_SETTINGS: AppSettings = {
+  theme: 'light',
   audio: {
     enabled: true,
     masterVolume: 0.6,
@@ -116,6 +117,7 @@ function sanitizeSettings(raw: unknown): AppSettings {
     };
   }
   return {
+    theme: raw.theme === 'dark' ? 'dark' : DEFAULT_APP_SETTINGS.theme,
     audio: sanitizeAudioSettings(raw.audio),
     preventContextMenuDuringTraining:
       typeof raw.preventContextMenuDuringTraining === 'boolean'

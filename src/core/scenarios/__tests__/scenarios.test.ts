@@ -138,7 +138,8 @@ test('smart, ordinary and stationary bots coexist and respect per-bot delays', (
   assert.ok(sim.entities[1].posZ < 6);
   assert.ok(sim.entities[2].posX < 6);
   assert.equal(sim.entities[0].posX, -3);
-  assert.equal(sim.entities[0].yaw, 0);
+  assert.equal(sim.entities[0].posZ, b.world.playerSpawn.z);
+  assert.ok(Math.abs(sim.entities[0].yaw + 90) < 1, 'stationary bot turns toward the player');
 });
 
 test('all items validate, ninth slot mines a real bed and applies the loadout', () => {

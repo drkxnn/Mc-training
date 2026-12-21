@@ -28,7 +28,7 @@ function Player({ replay, back }: { replay: SavedReplay; back: () => void }) {
         Tick #{tick} {frame && <>· {frame.player.onGround ? 'Boden' : 'Luft'} {frame.player.isSneaking && '· Sneak'} {frame.player.isSprinting && '· Sprint'}
         <div>{frame.events.map(e => e.label).join(' · ')}</div></>}
       </div>
-      <span className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 text-xl font-bold">+</span>
+      <span className="crosshair pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 text-xl font-bold">+</span>
     </div>
     {player.error && <p role="alert">{player.error}</p>}
     <div className="flex flex-wrap items-center gap-2">

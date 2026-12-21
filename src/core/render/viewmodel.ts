@@ -5,6 +5,7 @@ import type { Item } from '../ui/hotbar';
 const wood = 0xb3743d, steel = 0xa6c5d8, gold = 0xf2bd4b;
 export class Viewmodel {
   private scene = new THREE.Scene();
+  private ambient = new THREE.AmbientLight(0xffffff, 1.95);
   private camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.01, 10);
   private grip = new THREE.Group();
   private cube = new THREE.BoxGeometry();
@@ -21,9 +22,14 @@ export class Viewmodel {
     this.camera.add(this.grip);
     const sun = new THREE.DirectionalLight(0xffffff, 1.65);
     sun.position.set(-2, 5, 3);
-    this.scene.add(new THREE.AmbientLight(0xffffff, 1.95), sun);
+    this.scene.add(this.ambient, sun);
     const arm = this.part(this.grip, 0xd9965b, .12, -.3, .11, .26, .82, .27);
     arm.rotation.set(-.42, 0, .35);
+  }
+
+  setDark(dark: boolean) {
+    this.ambient.color.setHex(dark ? 0xd4e3fa : 0xffffff);
+    this.ink.color.setHex(dark ? 0x161b22 : 0x2b2e33);
   }
 
   private part(parent: THREE.Group, color: number, x: number, y: number, z: number,

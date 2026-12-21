@@ -54,6 +54,7 @@ export function combatArena(config: CombatConfig, readInput: () => TickInput) {
   player.pitch = player.prevPitch = 8;
   const dummy = new LivingEntityState(0.5, 1, 1, true);
   dummy.yaw = dummy.prevYaw = 180;
+  dummy.heldItem = 'sword';
 
   function steer(bot: LivingEntityState, tick: number): MovementInput {
     const distance = face(bot, player);

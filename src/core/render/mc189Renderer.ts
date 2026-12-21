@@ -1,4 +1,5 @@
 import { Viewmodel } from './viewmodel';
+import { useAppStore } from '../storage/appStore';
 import type { Item } from '../ui/hotbar';
 import * as THREE from 'three';
 import {
@@ -90,7 +91,7 @@ function createModel(cube: THREE.BoxGeometry, edges: THREE.EdgesGeometry) {
   root.add(body);
   // BiPedModel uses pixels, positive Y down and forward along -Z. Convert
   // both axes to Three's world space, keeping the right arm on local -X.
-  const pixel = .9375 / 16;
+  const pixel = HITBOX.playerHeight / 32;
   body.scale.setScalar(pixel);
   const paint = { head: new THREE.MeshLambertMaterial(), torso: new THREE.MeshLambertMaterial(),
     legs: new THREE.MeshLambertMaterial() };
@@ -128,6 +129,11 @@ function createModel(cube: THREE.BoxGeometry, edges: THREE.EdgesGeometry) {
   const wood = new THREE.MeshLambertMaterial({ color: 0x975e36 });
   const steel = new THREE.MeshLambertMaterial({ color: 0xc3e6ee });
   const guard = new THREE.MeshLambertMaterial({ color: 0x465668 });
+  const fireball = joint(grip, 0, 0, 3);
+  const flame = new THREE.MeshLambertMaterial({ color: 0xff8127, emissive: 0x802400, flatShading: true });
+  const ball = new THREE.DodecahedronGeometry(3);
+  const facets = new THREE.EdgesGeometry(ball);
+  fireball.add(new THREE.Mesh(ball, flame), new THREE.LineSegments(facets, ink));
   block(stick, wood, 0, 0, 4, 1.2, 1.2, 13);
   block(sword, wood, 0, 0, 0, 1.3, 1.3, 6);
   block(sword, guard, 0, 0, 2.8, 1.5, 6, 1.2);
@@ -151,17 +157,20 @@ function createModel(cube: THREE.BoxGeometry, edges: THREE.EdgesGeometry) {
   const expanded = outline(COMBAT.entityHitboxExpansion, 0xe99312);
   return {
     root,
-    update(entity: LivingEntityState, t: number, eye: Vec3, showBox: boolean, showExpanded: boolean) {
+    update(entity: LivingEntityState, t: number, eye: Vec3, showBox: boolean, showExpanded: boolean, dark: boolean) {
       const pose = getInterpolatedEntity(entity, t);
       root.position.set(pose.x, pose.y, pose.z);
       const lerp = THREE.MathUtils.lerp, rad = Math.PI / 180;
       const previous = entity.prevBodyYaw ?? entity.prevYaw;
       const yaw = previous + wrapAngleTo180((entity.bodyYaw ?? entity.yaw) - previous) * t;
-      const headYaw = wrapAngleTo180(pose.yaw - yaw) * rad, pitch = pose.pitch * rad;
+      const lastHead = entity.prevHeadYaw ?? entity.prevYaw;
+      const look = lastHead + wrapAngleTo180((entity.headYaw ?? entity.yaw) - lastHead) * t;
+      const headYaw = THREE.MathUtils.clamp(wrapAngleTo180(look - yaw), -75, 75) * rad;
+      const pitch = lerp(entity.prevHeadPitch ?? entity.prevPitch, entity.headPitch ?? entity.pitch, t) * rad;
       const sneak = lerp(entity.prevSneakAmount ?? 0, entity.sneakAmount ?? Number(entity.isSneaking), t);
       const hurt = entity.hurtTime > 0;
       const recoil = hurt ? Math.sin(Math.PI * (entity.hurtTime - t) / COMBAT.hurtAnimationTicks) * .1 : 0;
-      body.position.y = .9375 * (1.5078125 - sneak * .2);
+      body.position.y = pixel * (24 - sneak * 3);
       body.rotation.y = -yaw * rad;
       head.position.y = -sneak;
       head.rotation.set(pitch, -headYaw, 0, 'YXZ');
@@ -181,6 +190,7 @@ function createModel(cube: THREE.BoxGeometry, edges: THREE.EdgesGeometry) {
       sword.visible = item === 'sword';
       stick.visible = item === 'kb_stick';
       bow.visible = item === 'bow';
+      fireball.visible = item === 'fireball';
       if (bow.visible) {
         const draw = entity.isDrawingBow ? 5 : 0;
         strings.forEach((string, i) => {
@@ -216,12 +226,15 @@ function createModel(cube: THREE.BoxGeometry, edges: THREE.EdgesGeometry) {
       for (const zone of zoneNames)
         paint[zone].color.setHex(hurt ? 0xf33232 : zone === nearest ? 0x43c66e : 0x7ca4bf);
       box.visible = showBox;
+      box.material.color.setHex(dark ? 0x9db6d2 : 0x111827);
       expanded.visible = showExpanded;
     },
     dispose() {
       root.removeFromParent();
       ink.dispose();
-      for (const material of [wood, steel, guard]) material.dispose();
+      ball.dispose();
+      facets.dispose();
+      for (const material of [wood, steel, guard, flame]) material.dispose();
       for (const mat of Object.values(paint)) mat.dispose();
       box.material.dispose();
       expanded.material.dispose();
@@ -287,6 +300,10 @@ export class Mc189Renderer {
   private readonly canvas: HTMLCanvasElement;
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
+  private readonly sun = new THREE.DirectionalLight();
+  private readonly sky = new THREE.HemisphereLight();
+  private readonly unsubscribeTheme: () => void;
+  private dark = false;
   private readonly grid?: THREE.GridHelper;
   private readonly camera = new THREE.PerspectiveCamera(CAMERA.defaultFov, 1, 0.03, 160);
   private readonly blocks: VoxelMeshes;
@@ -343,20 +360,26 @@ export class Mc189Renderer {
     this.showExpanded = options.showExpanded ?? false;
     this.showProjectileTrails = options.showProjectileTrails ?? false;
     this.blocks = new VoxelMeshes(options.blockColor);
-    this.scene.background = new THREE.Color(0xeef3f7);
     if (options.editorGrid) {
       this.grid = new THREE.GridHelper(80, 80, 0x7d93a7, 0xb5c4d2);
       this.grid.material.transparent = true;
       this.grid.material.opacity = .55;
       this.scene.add(this.grid);
     }
-    const sun = new THREE.DirectionalLight(0xffffff, 1.6);
-    sun.position.set(6, 12, 4);
+    this.sun.position.set(6, 12, 4);
     this.cracks.visible = this.cracks.matrixAutoUpdate = false;
     this.scene.add(this.cracks);
     this.selection.matrixAutoUpdate = false;
-    this.scene.add(new THREE.HemisphereLight(0xffffff, 0xc3cedc, 1.9), sun, this.blocks.group, this.selection);
+    this.scene.add(this.sky, this.sun, this.blocks.group, this.selection);
     this.scene.add(this.tnt.group, this.shots.group, this.targetBoxes.group, this.trajectories.group, this.ghost.group);
+    this.applyTheme(useAppStore.getState().settings.theme === 'dark');
+    this.unsubscribeTheme = useAppStore.subscribe(({ settings }, previous) => {
+      if (settings.theme === previous.settings.theme) return;
+      this.applyTheme(settings.theme === 'dark');
+      // Paused training and paused replays may have no animation loop.
+      if (this.replayState) this.renderReplayFrame();
+      else if (this.lastSim) this.render(this.lastSim, this.lastFov);
+    });
     const resize = () => {
       if (this.disposed) return;
       const width = Math.max(1, canvas.clientWidth), height = Math.max(1, canvas.clientHeight);
@@ -369,6 +392,23 @@ export class Mc189Renderer {
     this.observer = new ResizeObserver(resize);
     this.observer.observe(canvas);
     resize();
+  }
+
+  private applyTheme(dark: boolean) {
+    this.dark = dark;
+    this.scene.background = new THREE.Color(dark ? 0x0d131c : 0xeef3f7);
+    this.scene.fog = dark ? new THREE.Fog(0x101722, 48, 150) : null;
+    this.sky.color.setHex(dark ? 0xe0ebff : 0xffffff);
+    this.sky.groundColor.setHex(dark ? 0xb4c3db : 0xc3cedc);
+    this.sky.intensity = dark ? 1.7 : 1.9;
+    this.sun.intensity = dark ? 1.35 : 1.6;
+    this.selection.material.color.setHex(dark ? 0xffda86 : 0x080a0c);
+    if (this.grid) {
+      this.grid.material.color.setHex(dark ? 0xa2c2e8 : 0xffffff);
+      this.grid.material.opacity = dark ? .8 : .55;
+    }
+    this.targetBoxes.setDark(dark);
+    this.viewmodel.setDark(dark);
   }
 
   get isReplaying(): boolean {
@@ -600,21 +640,7 @@ export class Mc189Renderer {
     this.tnt.sync(frame.primedTnt ?? [], partial);
     this.shots.sync(activeShots, partial, this.showProjectileTrails);
 
-    for (const [entity, model] of this.models) {
-      if (!activeEntities.includes(entity)) {
-        model.dispose();
-        this.models.delete(entity);
-      }
-    }
-    for (const entity of activeEntities) {
-      let model = this.models.get(entity);
-      if (!model) {
-        model = createModel(this.cube, this.edges);
-        this.models.set(entity, model);
-        this.scene.add(model.root);
-      }
-      model.update(entity, partial, this.camera.position, this.showHitboxes, this.showExpanded);
-    }
+    this.syncModels(activeEntities, partial);
     this.renderer.render(this.scene, this.camera);
 
     if (!r.controlled && (forceEmit || frame.tick !== r.lastEmittedTick || r.playing !== r.lastEmittedPlaying)) {
@@ -689,13 +715,21 @@ export class Mc189Renderer {
       this.selection.matrix.copy(blockTransform(p, sim.world.getBlock(p.x, p.y, p.z)!, 0.004));
       this.selection.matrixWorldNeedsUpdate = true;
     }
+    this.syncModels(sim.entities, t);
+    this.renderer.render(this.scene, this.camera);
+    this.viewmodel.update(sim, this.camera.aspect, item);
+    this.viewmodel.render(this.renderer);
+    return target;
+  }
+
+  private syncModels(entities: readonly LivingEntityState[], t: number) {
     for (const [entity, model] of this.models) {
-      if (!sim.entities.includes(entity)) {
+      if (!entities.includes(entity)) {
         model.dispose();
         this.models.delete(entity);
       }
     }
-    for (const entity of sim.entities) {
+    for (const entity of entities) {
       let model = this.models.get(entity);
       if (!model) {
         model = createModel(this.cube, this.edges);
@@ -703,17 +737,14 @@ export class Mc189Renderer {
         this.scene.add(model.root);
       }
       model.update(entity, t, this.camera.position,
-        this.showHitboxes, this.showExpanded);
+        this.showHitboxes, this.showExpanded, this.dark);
     }
-    this.renderer.render(this.scene, this.camera);
-    this.viewmodel.update(sim, this.camera.aspect, item);
-    this.viewmodel.render(this.renderer);
-    return target;
   }
 
   dispose() {
     if (this.disposed) return;
     this.disposed = true;
+    this.unsubscribeTheme();
     this.teardownReplay(false);
     this.observer.disconnect();
     this.grid?.dispose();

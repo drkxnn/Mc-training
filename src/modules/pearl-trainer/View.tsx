@@ -809,7 +809,7 @@ export function PearlTrainerView({ module }: ModuleViewProps) {
                   ? 'bg-amber-400'
                   : snapshot.switchRequiredPending
                     ? 'bg-red-500'
-                    : 'bg-neutral-900'
+                    : 'crosshair-bar bg-neutral-900'
               }`}
             />
             <div
@@ -818,7 +818,7 @@ export function PearlTrainerView({ module }: ModuleViewProps) {
                   ? 'bg-amber-400'
                   : snapshot.switchRequiredPending
                     ? 'bg-red-500'
-                    : 'bg-neutral-900'
+                    : 'crosshair-bar bg-neutral-900'
               }`}
             />
           </div>

@@ -41,13 +41,20 @@ export function spawn({ x, y, z, yaw, pitch }: Spawn) {
   return e;
 }
 
+export function spawnBot(bot: Bot) {
+  const e = spawn(bot.spawn);
+  e.heldItem = bot.type === 'fireball_shooter' ? 'fireball'
+    : bot.type === 'stationary' || bot.type === 'bridge_runner' ? 'hand' : 'sword';
+  return e;
+}
+
 function steer(e: LivingEntityState, bot: Bot, sim: Mc189Simulation, tick: number): MovementInput {
   if (bot.type === 'stationary' || tick <= 0) return {};
   const { player } = sim;
   const dx = player.posX - e.posX, dz = player.posZ - e.posZ;
   const distance = Math.hypot(dx, dz);
   const speed = bot.baiting && tick % 50 >= 40 ? -bot.speed : bot.speed;
-  if (bot.type === 'bridge_runner') return { moveForward: speed, sprint: speed >= 0.9 };
+  if (bot.type === 'bridge_runner') return { yaw: bot.spawn.yaw, moveForward: speed, sprint: speed >= 0.9 };
   e.yaw = Math.atan2(-dx, dz) * 180 / Math.PI;
   e.pitch = Math.atan2(e.posY - player.posY + 0.35, distance) * 180 / Math.PI;
   const strafe = (tick % 32 < 16 ? 1 : -1) * speed;
@@ -80,7 +87,7 @@ export function createArena(b: DrillBlueprintV1, ping = 0, impulse = true, smart
     player.motionZ = kb.z;
     player.onGround = false;
   }
-  const entities = b.entities.bots.map(bot => spawn(bot.spawn));
+  const entities = b.entities.bots.map(spawnBot);
   const config = (e: LivingEntityState) => b.entities.bots[entities.indexOf(e)];
   const smart = (bot: Bot) => bot.type !== 'stationary' && bot.type !== 'fireball_shooter'
     && (bot.smartBotAi ?? smartBotAi);

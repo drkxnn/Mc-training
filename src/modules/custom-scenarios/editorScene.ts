@@ -2,7 +2,7 @@ import {
   AxisAlignedBB, eyePosition, getRotationVector, Mc189Simulation, rayTraceBlocks, type Vec3,
 } from '../../core/physics/mc189';
 import { Mc189Renderer, type RenderTargetBox } from '../../core/render/mc189Renderer';
-import { buildWorld, spawn } from '../../core/scenarios/arena';
+import { buildWorld, spawn, spawnBot } from '../../core/scenarios/arena';
 import { gridDimensions } from '../../core/scenarios/validator';
 import { gridBox } from './engine';
 import type { Zone } from '../../core/scenarios/schema';
@@ -53,7 +53,7 @@ export function bindEditor(canvas: HTMLCanvasElement, model: BlueprintEditor, st
       });
     }
     const { bots, gridTargets: grid } = next.entities;
-    sim.entities.splice(0, sim.entities.length, ...bots.map(bot => spawn(bot.spawn)));
+    sim.entities.splice(0, sim.entities.length, ...bots.map(spawnBot));
     const s = world.playerSpawn;
     planeY = Math.floor(s.y) - 1;
     renderer.setEditorGrid({ x: Math.floor(s.x), y: planeY, z: Math.floor(s.z) });

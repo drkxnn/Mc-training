@@ -141,11 +141,7 @@ export function attackEntity(
       a.leftClickCounter = C.missPenaltyTicks;
     } else hitDistance = hit.distance;
 
-    // LivingEntity.swingHand accepts a restart only after half a swing.
-    if (!a.swingProgress || a.swingProgress >= .5) {
-      a.prevSwingProgress = 0;
-      a.swingProgress = 1 / 6;
-    }
+    sim.swingBotArm(a);
     if (hitDistance === undefined) return { type: 'attackMiss', reason: 'MISS' };
   }
   const snapshot = snapshotAttack(a, profile, world);

@@ -65,6 +65,7 @@ export class FightRun extends RoundRun {
     const opponent = new LivingEntityState(0.5, 1, holding ? middle + 2 : length - 0.5, true);
     opponent.isPlayer = true;
     opponent.yaw = opponent.prevYaw = 180;
+    opponent.heldItem = 'sword';
     this.placed = this.blockedTicks = 0;
     this.slot = 'sword';
     this.lastAttack = -Infinity;

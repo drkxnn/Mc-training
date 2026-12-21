@@ -328,12 +328,12 @@ export function AimTrackingView({ module }: ModuleViewProps) {
           <div className="relative h-5 w-5">
             <div
               className={`absolute left-1/2 top-0 h-full w-0.5 -translate-x-1/2 ${
-                snapshot.onTarget ? 'bg-green-500' : 'bg-neutral-900'
+                snapshot.onTarget ? 'bg-green-500' : 'crosshair-bar bg-neutral-900'
               }`}
             />
             <div
               className={`absolute top-1/2 left-0 h-0.5 w-full -translate-y-1/2 ${
-                snapshot.onTarget ? 'bg-green-500' : 'bg-neutral-900'
+                snapshot.onTarget ? 'bg-green-500' : 'crosshair-bar bg-neutral-900'
               }`}
             />
           </div>

@@ -1,1 +1,65 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root { --page: #fff; }
+
+/* Keep white HUD text and primary buttons independent of surface colors. */
+:root.dark {
+  --page: #0e1117;
+  --panel: #161b22;
+  --raised: #1e2530;
+  --ink: #e6edf3;
+  --color-neutral-50: var(--panel);
+  --color-neutral-100: var(--raised);
+  --color-neutral-200: #303e50;
+  --color-neutral-500: #9ba7b4;
+  --color-neutral-600: #b2bfce;
+  --color-neutral-700: #cad5e1;
+  --color-slate-50: var(--panel);
+  --color-slate-100: var(--raised);
+  --color-slate-200: #35465b;
+  --color-slate-800: #91b5df;
+  --color-amber-50: #302719;
+  --color-amber-100: #493416;
+  --color-emerald-50: #112d27;
+  --color-emerald-100: #164036;
+  --color-red-50: #321d25;
+  --color-red-100: #49232c;
+  color: var(--ink);
+  accent-color: #83baff;
+}
+
+@layer base {
+  .dark :where(select, option, textarea, input:not([type=checkbox],[type=radio],[type=range])) {
+    background-color: var(--raised);
+    color: var(--ink);
+  }
+  .dark :focus-visible { outline: 2px solid #8cc4ff; outline-offset: 2px; }
+  .dark svg :is([fill="#525252"], [fill="#171717"], [fill="#404040"]) { fill: var(--ink); }
+  .dark svg :is([stroke="#525252"], [stroke="#171717"]) { stroke: #b6c8de; }
+  .dark svg [fill="#fef3c7"] { fill: var(--color-amber-100); }
+}
+
+@layer utilities {
+  :where(.dark) .bg-white { background-color: var(--panel); }
+  .dark .bg-white\/90 { background-color: rgb(14 17 23 / 92%); }
+  .dark .bg-neutral-900 { background-color: #305985; }
+  .dark :is(.hover\:bg-neutral-700, .hover\:bg-neutral-800):hover { background-color: #406f9e; }
+  .dark :is(.border-neutral-200, .border-neutral-300) { border-color: #2d3644; }
+  .dark .border-neutral-400 { border-color: #536175; }
+  .dark :is(.border-neutral-700, .border-neutral-800, .border-neutral-900, .border-neutral-950),
+  .dark .aria-pressed\:border-neutral-800[aria-pressed=true] { border-color: #7ea1c7; }
+  .dark :is(.text-neutral-800, .text-neutral-900, .text-neutral-950) { color: var(--ink); }
+  .dark :is(.text-amber-700, .text-amber-900, .text-amber-950) { color: #ffda84; }
+  .dark :is(.text-green-700, .text-emerald-700, .text-emerald-900, .text-emerald-950) { color: #75e7b6; }
+  .dark :is(.text-red-700, .text-red-800, .text-red-900, .text-red-950) { color: #ff9a9f; }
+}
+
+.dark .crosshair {
+  color: white;
+  text-shadow: 0 0 2px black, 0 0 4px black;
+}
+.dark .crosshair-bar {
+  background-color: white;
+  box-shadow: 0 0 2px 1px #000b;
+}

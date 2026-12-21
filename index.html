@@ -2,6 +2,15 @@
 <html lang="de">
   <head>
     <meta charset="UTF-8" />
+    <script>
+      // Apply the persisted palette before the module and its stylesheet load.
+      try {
+        if (JSON.parse(localStorage.getItem('mc-trainer:v1'))?.state?.settings?.theme === 'dark') {
+          document.documentElement.classList.add('dark');
+        }
+      } catch { /* Storage can be unavailable or malformed. */ }
+    </script>
+    <style>html.dark { background: #0e1117; color-scheme: dark }</style>
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>MC 1.8.9 & BedWars Timing Trainer</title>
   </head>

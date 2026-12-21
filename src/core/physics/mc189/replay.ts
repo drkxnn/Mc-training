@@ -307,10 +307,10 @@ function snapshotEntity(e: LivingEntityState, bot = false): RecordedEntityPose {
     prevX: e.prevPosX,
     prevY: e.prevPosY,
     prevZ: e.prevPosZ,
-    yaw: e.yaw,
-    pitch: e.pitch,
-    prevYaw: e.prevYaw,
-    prevPitch: e.prevPitch,
+    yaw: e.headYaw ?? e.yaw,
+    pitch: e.headPitch ?? e.pitch,
+    prevYaw: e.prevHeadYaw ?? e.prevYaw,
+    prevPitch: e.prevHeadPitch ?? e.prevPitch,
     isSneaking: e.isSneaking,
     hurtTime: e.hurtTime,
     isDrawingBow: e.isDrawingBow,
@@ -362,6 +362,7 @@ export function snapshotGhost(e: LivingEntityState): GhostFrame {
 function describePhysicsEvent(e: PhysicsEvent): RecordedTickEvent | null {
   switch (e.type) {
     case 'tick':
+    case 'botSwing':
       return null;
     case 'sneakEdgeClamp':
       return { tick: e.tick, kind: 'sneakEdgeClamp', label: 'Kante (Sneak-Clamp)' };
@@ -423,6 +424,7 @@ export class TickRecorder {
   private readonly full?: RunBuffer;
   private readonly boxes?: TickRecorderOptions['targetBoxes'];
   private lastTick = -1;
+  private lastEntities?: readonly RecordedEntityPose[];
   private metrics: ReplayMetrics = {};
   private readonly rollingEnabled: boolean;
   private readonly maxRollingTicks: number;
@@ -458,6 +460,7 @@ export class TickRecorder {
     const pending = this.pendingDeltas;
     this.knownBlocks = new Map();
     this.lastTick = -1;
+    this.lastEntities = undefined;
     this.metrics = {};
     this.pendingDeltas = [];
     this.pendingEvents = [];
@@ -504,6 +507,20 @@ export class TickRecorder {
     const sim = this.sim;
     if (!sim) return;
 
+    // Counterattacks can run after the recorder's tick listener. Both buffers
+    // share this tick's pose, so retain the first arm frame even on a final hit.
+    if (event.type === 'botSwing') {
+      if (event.tick === this.lastTick) {
+        const bot = event.entity;
+        const pose = this.lastEntities?.find(e => e.id === bot.id)?.animation;
+        if (pose) {
+          pose.prevSwingProgress = bot.prevSwingProgress;
+          pose.swingProgress = bot.swingProgress;
+          if (bot.heldItem) pose.heldItem = bot.heldItem;
+        }
+      }
+      return;
+    }
     if (event.type !== 'tick') {
       if (this.rollingEnabled || this.full) {
         const described = describePhysicsEvent(event);
@@ -551,6 +568,7 @@ export class TickRecorder {
       this.pendingEvents = [];
       this.metrics = {};
       this.lastTick = event.tick;
+      this.lastEntities = frame.entities;
       this.full?.push(frame);
       if (this.rollingEnabled) this.rollingFrames.push(frame);
       if (this.rollingFrames.length > this.maxRollingTicks) {

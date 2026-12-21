@@ -90,8 +90,11 @@ export class VoxelMeshes {
     const placed = this.world?.getSurface(pos.x, pos.y, pos.z) === 'player_placed';
     const color = placed ? colors.player_placed : block.goal ? 0x3fa85b :
       block.surface ? colors[block.surface] : this.color(pos, block);
-    this.faces.setColorAt(i, new THREE.Color(color));
-    const ink = new THREE.Color(placed ? 0x3a3530 : 0x2b2e33);
+    const face = new THREE.Color(color);
+    this.faces.setColorAt(i, face);
+    // Contrast against the actual face color, including custom arena palettes.
+    const luminance = .2126 * face.r + .7152 * face.g + .0722 * face.b;
+    const ink = new THREE.Color(luminance < .075 ? 0x8495ad : placed ? 0x3a3530 : 0x2b2e33);
     const edge = this.edges.attributes.position;
     const point = new THREE.Vector3();
     for (let j = 0; j < edge.count; j++) {

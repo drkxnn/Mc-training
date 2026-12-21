@@ -25,7 +25,7 @@ export function TrainingViewport<R extends TrainingRun>({ controller, canvas, ch
       <div className="pointer-events-none absolute inset-0 text-xs tabular-nums">
         {!replay?.active && <>
           <McHotbar {...run.hotbar} />
-          <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 text-xl font-bold text-black [text-shadow:0_0_2px_white]">+</div>
+          <div className="crosshair absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 text-xl font-bold text-black [text-shadow:0_0_2px_white]">+</div>
           <div className="absolute left-2 top-2 max-w-[95%] bg-white/90 p-2 leading-5">{children}</div>
           {phase === 'paused' && (
             <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/55 text-white">

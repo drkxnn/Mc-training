@@ -151,6 +151,7 @@ export class BedRun extends RoundRun {
     const bot = spawnMode ? new LivingEntityState(6.5, 1, -2.5, true) : new LivingEntityState(.5, 1, -9.5, true);
     if (spawnMode) bot.prevYaw = bot.yaw = 90;
     bot.isPlayer = true;
+    bot.heldItem = 'sword';
     const routeToBridge = () => player.posZ < -6 && Math.abs(bot.posX - .5) > .7;
     return new Mc189Simulation({
       player, world, entities: this.pressure ? [bot] : [], block: WOOL,

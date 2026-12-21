@@ -47,6 +47,7 @@ export type LandingEvent =
 
 type Action =
   | { type: 'tick'; target: MouseOver }
+  | { type: 'botSwing'; entity: LivingEntityState }
   | ({ type: 'sneakEdgeClamp'; entity: LivingEntityState } & EdgeClamp)
   | LandingEvent | TntEvent | BlockBroken | PlacementResult | AttackEvent | ProjectileEvent
   | { type: 'sprintPacket'; packet: SprintPacket }
@@ -86,6 +87,8 @@ export interface SimulationOptions extends ToolLoadout {
   seed?: number;
 }
 
+const BOT_SWING_TICKS = 6;
+
 export interface BotPose {
   ageTicks?: number;
   bodyYaw?: number;
@@ -97,31 +100,56 @@ export interface BotPose {
   prevSwingProgress?: number;
   sneakAmount?: number;
   prevSneakAmount?: number;
-  heldItem?: 'hand' | 'sword' | 'kb_stick' | 'bow';
+  heldItem?: 'hand' | 'sword' | 'kb_stick' | 'bow' | 'fireball';
 }
 
 declare module './entities' {
   interface LivingEntityState extends BotPose {
+    // Scripted movement and ray casts can require an exact angle between frames.
+    headYaw?: number;
+    headPitch?: number;
+    prevHeadYaw?: number;
+    prevHeadPitch?: number;
     leftClickCounter?: number;
     hurtTimeAtTickStart?: number;
   }
 }
 
-function updateBotPose(e: LivingEntityState) {
+function updateBotPose(e: LivingEntityState, player: LivingEntityState, look: 'smart' | 'scripted' | 'free') {
   e.ageTicks = (e.ageTicks ?? 0) + 1;
   const dx = e.posX - e.prevPosX, dz = e.posZ - e.prevPosZ;
   const speed = Math.hypot(dx, dz);
+  const heading = Math.atan2(-dx, dz) * 180 / Math.PI;
+  const prevYaw = e.prevHeadYaw ?? e.prevYaw, prevPitch = e.prevHeadPitch ?? e.prevPitch;
+  if (look === 'smart') {
+    // Smart steering already limits angular speed and accounts for skill.
+    e.headYaw = e.yaw;
+    e.headPitch = e.pitch;
+  } else {
+    const x = player.posX - e.posX, z = player.posZ - e.posZ;
+    const distance = Math.hypot(x, z);
+    const fleeing = speed > .05 && distance > 3 && dx * x + dz * z < -.9 * speed * distance;
+    const yaw = fleeing ? heading : distance < .001 ? prevYaw : Math.atan2(-x, z) * 180 / Math.PI;
+    const height = e.posY + e.eyeHeight - (player.posY + player.eyeHeight * .8);
+    const pitch = fleeing ? 0 : Math.atan2(height, distance) * 180 / Math.PI;
+    e.headYaw = prevYaw + clamp(wrapAngleTo180(yaw - prevYaw) * .45, -30, 30);
+    e.headPitch = prevPitch + clamp((pitch - prevPitch) * .45, -20, 20);
+    if (look === 'free') {
+      e.yaw = e.headYaw;
+      e.pitch = e.headPitch;
+    }
+  }
   e.prevLimbSwingAmount = e.limbSwingAmount ?? 0;
   e.limbSwingAmount = e.prevLimbSwingAmount + (Math.min(1, speed * 4) - e.prevLimbSwingAmount) * .4;
+  if (e.limbSwingAmount < .001) e.limbSwingAmount = 0;
   e.limbSwing = (e.limbSwing ?? 0) + e.limbSwingAmount;
   e.prevSneakAmount = e.sneakAmount ?? 0;
   e.sneakAmount = Number(e.isSneaking);
 
-  e.prevBodyYaw = e.bodyYaw ?? e.prevYaw;
-  const direction = speed > .05 && !e.swingProgress ? Math.atan2(-dx, dz) * 180 / Math.PI : e.yaw;
+  e.prevBodyYaw = e.bodyYaw ?? prevYaw;
+  const direction = speed > .05 ? heading : e.headYaw;
   const body = e.prevBodyYaw + wrapAngleTo180(direction - e.prevBodyYaw) * .3;
-  const twist = clamp(wrapAngleTo180(e.yaw - body), -75, 75);
-  e.bodyYaw = e.yaw - twist + (twist * twist > 2500 ? twist * .2 : 0);
+  e.bodyYaw = e.headYaw - clamp(wrapAngleTo180(e.headYaw - body), -75, 75);
 }
 
 function consume(clicks: TickInput['attackClicks'], run: (time?: number, index?: number) => void, max = 0) {
@@ -324,8 +352,21 @@ export class Mc189Simulation {
     return this.shots.shoot('ender_pearl', owner, 0, time, this.spawnDelay(owner));
   }
 
+  swingBotArm(bot: LivingEntityState) {
+    // LivingEntity.swingHand accepts a restart after half of the previous swing.
+    if (bot.swingProgress && bot.swingProgress < .5) return;
+    bot.prevSwingProgress = 0;
+    bot.swingProgress = 1 / BOT_SWING_TICKS;
+    this.emit({ type: 'botSwing', entity: bot });
+  }
+
   launchFireball(owner = this.player, time?: number) {
-    return this.shots.launch(owner, time, this.spawnDelay(owner));
+    const shot = this.shots.launch(owner, time, this.spawnDelay(owner));
+    if (shot && owner !== this.player) {
+      owner.heldItem = 'fireball';
+      this.swingBotArm(owner);
+    }
+    return shot;
   }
 
   useWaterBucket(time?: number) {
@@ -687,7 +728,8 @@ export class Mc189Simulation {
       e.hurtTimeAtTickStart = e.hurtTime;
       if (e.leftClickCounter) e.leftClickCounter--;
       e.prevSwingProgress = e.swingProgress ?? 0;
-      if (e.prevSwingProgress) e.swingProgress = (Math.round(e.prevSwingProgress * 6) + 1) % 6 / 6;
+      if (e.prevSwingProgress)
+        e.swingProgress = (Math.round(e.prevSwingProgress * BOT_SWING_TICKS) + 1) % BOT_SWING_TICKS / BOT_SWING_TICKS;
     }
     this.attackClicksThisTick = 0;
     this.shotsDone = false;
@@ -716,14 +758,22 @@ export class Mc189Simulation {
     }
     for (const e of this.entities) {
       if (!e.id) e.id = this.nextEntityId++;
+      e.prevHeadYaw = e.headYaw ?? e.yaw;
+      e.prevHeadPitch = e.headPitch ?? e.pitch;
       if (this.botAi && (this.botActive?.(e, this.tickCount) ?? true)) {
         const steering = this.botAi.input(this, e);
         const speed = this.botSpeed?.(e) ?? 1;
         this.move(e, { ...steering, moveForward: (steering.moveForward ?? 0) * speed,
           moveStrafe: (steering.moveStrafe ?? 0) * speed });
         onUpdateWalkingPlayer(e);
-      } else this.move(e, this.entityInput?.(e, this.tickCount) ?? {});
-      updateBotPose(e);
+        updateBotPose(e, p, 'smart');
+      } else {
+        const { yaw, pitch } = e;
+        const input = this.entityInput?.(e, this.tickCount) ?? {};
+        const scripted = input.yaw !== undefined || input.pitch !== undefined || e.yaw !== yaw || e.pitch !== pitch;
+        this.move(e, input);
+        updateBotPose(e, p, scripted ? 'scripted' : 'free');
+      }
     }
     this.shots.tick();
     this.tickTnt();

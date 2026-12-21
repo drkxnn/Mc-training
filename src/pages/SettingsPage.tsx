@@ -13,6 +13,7 @@ import {
   useAppStore,
 } from '../core/storage/appStore';
 import type { KeybindAction, KeybindGroup } from '../core/types';
+import { ThemeToggle } from '../ui/ThemeToggle';
 
 const KEYBIND_GROUPS: readonly { group: KeybindGroup; title: string }[] = [
   { group: 'movement', title: 'Bewegung' },
@@ -151,7 +152,10 @@ export function SettingsPage() {
   return (
     <section className="space-y-6">
       <header className="border-b border-neutral-300 pb-3">
-        <h2 className="text-lg font-semibold">Einstellungen</h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-lg font-semibold">Einstellungen</h2>
+          <ThemeToggle />
+        </div>
         <p className="text-sm text-neutral-600">
           Keybind-Rebinding, Audio-/Timing-Konfiguration sowie JSON-Backup &amp; Reset.
         </p>

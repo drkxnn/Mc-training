@@ -8,6 +8,7 @@ import { useAppStore } from './core/storage/appStore';
 
 function syncCoreWithStore(): void {
   const { settings, keybinds } = useAppStore.getState();
+  document.documentElement.classList.toggle('dark', settings.theme === 'dark');
   inputManager.setKeybinds(keybinds);
   inputManager.setOptions({
     ignoreKeyRepeat: settings.ignoreKeyRepeat,

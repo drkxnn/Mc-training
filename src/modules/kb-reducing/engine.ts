@@ -136,6 +136,7 @@ export class ReduceRun extends RoundRun {
     player.pitch = player.prevPitch = 9;
     const sprint = this.config.hit === 'sprint' || (!this.stationary && this.config.mode !== 'cps-reduce');
     bot.knockbackLevel = !sprint && this.config.hit === 'stick' ? 1 : 0;
+    bot.heldItem = bot.knockbackLevel ? 'kb_stick' : 'sword';
     return new Mc189Simulation({
       player, entities: [bot],
       smartBotAi: !this.stationary && this.config.smartBotAi && { ...smartProfile, sprint }, smartBotSkill: this.config.smartBotSkill,

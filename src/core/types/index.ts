@@ -152,6 +152,7 @@ export interface AudioSettings {
 }
 
 export interface AppSettings {
+  theme: 'light' | 'dark';
   audio: AudioSettings;
   preventContextMenuDuringTraining: boolean;
   ignoreKeyRepeat: boolean;
