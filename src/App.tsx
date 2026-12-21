@@ -9,6 +9,7 @@ import { useAppStore } from './core/storage/appStore';
 import { SettingsPage } from './pages/SettingsPage';
 import { DiagnosticsView } from './ui/DiagnosticsView';
 import { Shell } from './ui/Shell';
+import { ModuleViewport } from './ui/ModuleViewport';
 
 export function App() {
   const [activeTarget, setActiveTarget] = useState<NavigationTarget>({
@@ -49,7 +50,7 @@ export function App() {
     }
 
     const ModuleComponent = activeModule.Component;
-    return <ModuleComponent module={activeModule} />;
+    return <ModuleViewport key={activeModule.id}><ModuleComponent module={activeModule} /></ModuleViewport>;
   };
 
   return (

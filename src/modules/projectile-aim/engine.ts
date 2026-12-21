@@ -359,7 +359,6 @@ export class ProjectileAimRun {
         id: target.id,
         box: target.box,
         color: 0xe85d24,
-        edgeColor: 0x111827,
         opacity: 0.95,
       }));
     }
@@ -1225,6 +1224,7 @@ export class ProjectileAimEngine {
     this.bridge = createInputBridge(inputManager, useAppStore.getState, canvas);
     this.renderer = new Mc189Renderer(canvas, {
       blockColor: blockColorForProjectileArena,
+      rangeGuides: true,
       showHitboxes: this.runConfig.showHitboxes,
       showProjectileTrails: this.runConfig.showProjectileTrails,
       onLockChange: this.lockChanged,

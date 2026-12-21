@@ -2,6 +2,7 @@ import { McHotbar } from '../core/ui/McHotbar';
 import { useEffect, useReducer, useRef, type ReactNode } from 'react';
 import { formatInputCode } from '../core/input/inputManager';
 import { ReplaySave } from './ReplaySave';
+import { FullscreenButton, useScenePhase } from './ModuleViewport';
 import type { TrainingController, TrainingRun } from '../core/render/trainingController';
 
 export function useTraining<R extends TrainingRun>(controller: TrainingController<R>) {
@@ -17,10 +18,11 @@ export function TrainingViewport<R extends TrainingRun>({ controller, canvas, ch
   children: ReactNode;
 }) {
   const { phase, active, error, replay, run } = controller;
+  const scene = useScenePhase(phase, replay?.active);
   const hasReplay = !!run.lastFailClip;
   const replayKeyLabel = formatInputCode(controller.replayShortcut);
   return <>
-    <div className="relative border border-neutral-400">
+    <div {...scene} className="relative border border-neutral-400">
       <canvas ref={canvas} tabIndex={0} aria-label="3D-Training" className="block h-[55vh] min-h-72 w-full" />
       <div className="pointer-events-none absolute inset-0 text-xs tabular-nums">
         {!replay?.active && <>
@@ -32,8 +34,9 @@ export function TrainingViewport<R extends TrainingRun>({ controller, canvas, ch
               <div className="text-sm font-semibold uppercase tracking-wide">Pausiert</div>
               <div className="pointer-events-auto flex flex-wrap justify-center gap-2">
                 <button type="button" className="border border-white bg-white px-3 py-1 text-xs font-semibold text-neutral-900 hover:bg-neutral-200" onClick={controller.start}>
-                  Weiter
+                  Fortsetzen
                 </button>
+                <FullscreenButton />
                 <button type="button" className="border border-white px-3 py-1 text-xs hover:bg-white/10" onClick={controller.finish}>
                   Beenden &amp; Auswerten
                 </button>
@@ -71,8 +74,8 @@ export function TrainingViewport<R extends TrainingRun>({ controller, canvas, ch
           </div>
         </div>}
       </div>
+      {error && <p role="alert" className="absolute inset-x-0 bottom-2 bg-white p-2 text-center text-xs text-red-700">{error}</p>}
     </div>
-    {error && <p role="alert">{error}</p>}
     {phase === 'finished' && <ReplaySave moduleId={controller.resultModuleId} recorder={run.recorder} />}
     <div className="flex flex-wrap items-center gap-3">
       {phase !== 'running' && !replay?.active && <button className="border px-3 py-1" onClick={controller.start}>

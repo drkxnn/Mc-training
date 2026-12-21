@@ -5,6 +5,7 @@ import { useProgress } from '../core/playlists/runtime';
 import { useAppStore } from '../core/storage/appStore';
 import { transitionDraft } from '../core/storage/replayDraft';
 import { ReplaySave } from '../ui/ReplaySave';
+import { ModuleViewport } from '../ui/ModuleViewport';
 import type { KnownModuleId } from '../core/types';
 
 const button = 'border border-neutral-400 px-2.5 py-1 hover:bg-neutral-100 disabled:opacity-40';
@@ -57,7 +58,7 @@ function Run({ run }: { run: PlaylistRun }) {
         <p>{playlist.steps[index-1].label} · {results[index-1] ? 'Score ' + results[index-1]?.score : 'Übersprungen'}</p>
         <h3 className="font-semibold">Nächster Schritt · {item.label}</h3>
         <button className={button} onClick={nextStep}>Starten</button>
-      </div> : mod && <mod.Component key={item.id} module={mod} />}
+      </div> : mod && <ModuleViewport key={item.id}><mod.Component module={mod} /></ModuleViewport>}
     </>}
   </section>;
 }

@@ -1,5 +1,6 @@
 import { projectileBar } from '../../core/ui/hotbar';
 import { McHotbar } from '../../core/ui/McHotbar';
+import { FullscreenButton, useScenePhase } from '../../ui/ModuleViewport';
 import { playlistConfig } from '../../core/playlists/runtime';
 import { ReplaySave } from '../../ui/ReplaySave';
 import { useEffect, useRef, useState } from 'react';
@@ -165,6 +166,7 @@ export function ProjectileAimView({ module }: ModuleViewProps) {
 
   const engine = engineRef.current;
   const { phase, summary } = snapshot;
+  const scene = useScenePhase(phase);
   const isActive = phase === 'running' || phase === 'paused';
 
   const moduleSessions = sessions.filter((s) => s.moduleId === module.id);
@@ -725,6 +727,7 @@ export function ProjectileAimView({ module }: ModuleViewProps) {
 
       {/* 3D Viewport */}
       <div
+        {...scene}
         className="relative w-full overflow-hidden border border-neutral-900 bg-neutral-100"
         style={{ aspectRatio: '16 / 9', maxHeight: '72vh' }}
       >
@@ -933,14 +936,15 @@ export function ProjectileAimView({ module }: ModuleViewProps) {
                   : `Zeit ${formatSec(snapshot.elapsedMs)} · Fortschritt ${snapshot.progressCount}`}{' '}
               · Treffer {snapshot.hits} · Acc {pct(snapshot.accuracyPercent)}
             </div>
-            <div className="pointer-events-auto flex flex-wrap gap-2">
+            <div className="pointer-events-auto flex flex-wrap justify-center gap-2">
               <button
                 type="button"
                 onClick={() => engine.resume()}
                 className="border border-white bg-white px-3 py-1 text-xs font-semibold text-neutral-900 hover:bg-neutral-200"
               >
-                Weiter
+                Fortsetzen
               </button>
+              <FullscreenButton />
               <button
                 type="button"
                 onClick={() => engine.finishEarly()}
@@ -956,6 +960,7 @@ export function ProjectileAimView({ module }: ModuleViewProps) {
                 Abbrechen (nicht speichern)
               </button>
             </div>
+            {snapshot.pointerLockError && <p role="alert" className="text-xs text-red-300">{snapshot.pointerLockError}</p>}
           </div>
         )}
       </div>

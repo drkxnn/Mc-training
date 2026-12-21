@@ -15,10 +15,16 @@ export class CanvasPointerLock {
     this.doc = canvas.ownerDocument;
     canvas.addEventListener('click', this.request);
     this.doc.addEventListener('pointerlockchange', this.changed);
+    this.doc.addEventListener('fullscreenchange', this.fullscreenChanged);
     this.doc.addEventListener('pointerlockerror', this.failed);
     this.doc.addEventListener('keydown', this.keyDown);
     this.doc.defaultView?.addEventListener('blur', this.release);
   }
+
+  private fullscreenChanged = () => {
+    // Browsers may consume Escape without dispatching a keydown.
+    if (!this.doc.fullscreenElement) this.release();
+  };
 
   private keyDown = (event: KeyboardEvent) => {
     if (event.code === 'Escape' || event.key === 'Escape') this.release();
@@ -78,6 +84,7 @@ export class CanvasPointerLock {
     this.disposed = true;
     this.canvas.removeEventListener('click', this.request);
     this.doc.removeEventListener('pointerlockchange', this.changed);
+    this.doc.removeEventListener('fullscreenchange', this.fullscreenChanged);
     this.doc.removeEventListener('pointerlockerror', this.failed);
     this.doc.removeEventListener('keydown', this.keyDown);
     this.doc.defaultView?.removeEventListener('blur', this.release);

@@ -153,6 +153,8 @@ export interface AudioSettings {
 
 export interface AppSettings {
   theme: 'light' | 'dark';
+  spatialDepth: 'flat' | 'balanced' | 'strong';
+  showRangeGuides: boolean;
   audio: AudioSettings;
   preventContextMenuDuringTraining: boolean;
   ignoreKeyRepeat: boolean;

@@ -296,6 +296,27 @@ export function SettingsPage() {
             />
           </div>
 
+          <div className="space-y-1 text-sm">
+            <label htmlFor="spatial-depth" className="block">Räumliche Tiefe</label>
+            <select id="spatial-depth" className="w-full border border-neutral-400 p-1"
+              value={settings.spatialDepth} onChange={e => updateSettings({
+                spatialDepth: e.target.value as typeof settings.spatialDepth,
+              })}>
+              <option value="flat">Flach · glatte Blöcke</option>
+              <option value="balanced">Ausgewogen · empfohlen</option>
+              <option value="strong">Stark · maximale Raumtiefe</option>
+            </select>
+            <p className="text-xs text-neutral-600">Schattierung, Blockstruktur und Nebel helfen, Tiefe im 3D-Raum einzuschätzen.</p>
+          </div>
+          <div className="space-y-1 text-sm">
+            <label className="flex items-center gap-2">
+              <input type="checkbox" checked={settings.showRangeGuides}
+                onChange={e => updateSettings({ showRangeGuides: e.target.checked })} />
+              Distanzmarkierungen im Projektiltraining
+            </label>
+            <p className="text-xs text-neutral-600">Linien alle 10 Blöcke helfen, Entfernung und Pfeilflug einzuschätzen.</p>
+          </div>
+
           {(() => {
             const pingTicks = pingDelayTicks(settings.simulatedPingMs);
             return (

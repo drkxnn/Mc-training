@@ -66,6 +66,8 @@ export const DEFAULT_KEYBINDS: KeybindConfig = KEYBIND_DEFINITIONS.reduce(
 
 export const DEFAULT_APP_SETTINGS: AppSettings = {
   theme: 'light',
+  spatialDepth: 'balanced',
+  showRangeGuides: true,
   audio: {
     enabled: true,
     masterVolume: 0.6,
@@ -118,6 +120,10 @@ function sanitizeSettings(raw: unknown): AppSettings {
   }
   return {
     theme: raw.theme === 'dark' ? 'dark' : DEFAULT_APP_SETTINGS.theme,
+    spatialDepth: raw.spatialDepth === 'flat' || raw.spatialDepth === 'strong'
+      ? raw.spatialDepth : DEFAULT_APP_SETTINGS.spatialDepth,
+    showRangeGuides: typeof raw.showRangeGuides === 'boolean'
+      ? raw.showRangeGuides : DEFAULT_APP_SETTINGS.showRangeGuides,
     audio: sanitizeAudioSettings(raw.audio),
     preventContextMenuDuringTraining:
       typeof raw.preventContextMenuDuringTraining === 'boolean'

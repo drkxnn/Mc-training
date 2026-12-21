@@ -1,5 +1,8 @@
 import { Viewmodel } from './viewmodel';
 import { useAppStore } from '../storage/appStore';
+import type { AppSettings } from '../types';
+import { ContactShadows, Horizon } from './spatialDepth';
+import { RangeGuides } from './rangeGuides';
 import type { Item } from '../ui/hotbar';
 import * as THREE from 'three';
 import {
@@ -43,6 +46,7 @@ export interface ReplayStartOptions {
 
 export interface Mc189RendererOptions {
   editorGrid?: boolean;
+  rangeGuides?: boolean;
   blockColor?: BlockColor;
   showHitboxes?: boolean;
   showExpanded?: boolean;
@@ -302,7 +306,11 @@ export class Mc189Renderer {
   private readonly scene = new THREE.Scene();
   private readonly sun = new THREE.DirectionalLight();
   private readonly sky = new THREE.HemisphereLight();
-  private readonly unsubscribeTheme: () => void;
+  private readonly unsubscribeDisplay: () => void;
+  private readonly horizon = new Horizon();
+  private readonly shadows = new ContactShadows();
+  private readonly guides?: RangeGuides;
+  private depth: AppSettings['spatialDepth'] = 'flat';
   private dark = false;
   private readonly grid?: THREE.GridHelper;
   private readonly camera = new THREE.PerspectiveCamera(CAMERA.defaultFov, 1, 0.03, 160);
@@ -318,6 +326,7 @@ export class Mc189Renderer {
   private readonly selection = new THREE.LineSegments(this.edges, new THREE.LineBasicMaterial({ color: 0x080a0c }));
   private readonly models = new Map<LivingEntityState, ReturnType<typeof createModel>>();
   private readonly observer: ResizeObserver;
+  private viewportHeight = 1;
   private world?: VoxelWorld;
   private lastSim?: Mc189Simulation;
   private readonly viewmodel = new Viewmodel();
@@ -354,12 +363,16 @@ export class Mc189Renderer {
   constructor(canvas: HTMLCanvasElement, options: Mc189RendererOptions = {}) {
     this.canvas = canvas;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.pointerLock = new CanvasPointerLock(canvas, options);
     this.showHitboxes = options.showHitboxes ?? true;
     this.showExpanded = options.showExpanded ?? false;
     this.showProjectileTrails = options.showProjectileTrails ?? false;
     this.blocks = new VoxelMeshes(options.blockColor);
+    this.scene.add(this.horizon.mesh, this.shadows.group);
+    if (options.rangeGuides) {
+      this.guides = new RangeGuides();
+      this.scene.add(this.guides.group);
+    }
     if (options.editorGrid) {
       this.grid = new THREE.GridHelper(80, 80, 0x7d93a7, 0xb5c4d2);
       this.grid.material.transparent = true;
@@ -372,32 +385,46 @@ export class Mc189Renderer {
     this.selection.matrixAutoUpdate = false;
     this.scene.add(this.sky, this.sun, this.blocks.group, this.selection);
     this.scene.add(this.tnt.group, this.shots.group, this.targetBoxes.group, this.trajectories.group, this.ghost.group);
-    this.applyTheme(useAppStore.getState().settings.theme === 'dark');
-    this.unsubscribeTheme = useAppStore.subscribe(({ settings }, previous) => {
-      if (settings.theme === previous.settings.theme) return;
-      this.applyTheme(settings.theme === 'dark');
-      // Paused training and paused replays may have no animation loop.
-      if (this.replayState) this.renderReplayFrame();
-      else if (this.lastSim) this.render(this.lastSim, this.lastFov);
+    this.applyDisplay(useAppStore.getState().settings);
+    this.unsubscribeDisplay = useAppStore.subscribe(({ settings }, previous) => {
+      const before = previous.settings;
+      if (settings.theme === before.theme && settings.spatialDepth === before.spatialDepth &&
+          settings.showRangeGuides === before.showRangeGuides) return;
+      this.applyDisplay(settings);
+      this.redraw();
     });
-    const resize = () => {
-      if (this.disposed) return;
-      const width = Math.max(1, canvas.clientWidth), height = Math.max(1, canvas.clientHeight);
-      this.renderer.setSize(width, height, false);
-      this.camera.aspect = width / height;
-      this.camera.updateProjectionMatrix();
-      if (this.replayState) this.renderReplayFrame();
-      else if (this.lastSim) this.render(this.lastSim, this.lastFov);
-    };
-    this.observer = new ResizeObserver(resize);
-    this.observer.observe(canvas);
-    resize();
+    this.observer = new ResizeObserver(this.resize);
+    this.observer.observe(canvas.parentElement ?? canvas);
+    canvas.ownerDocument.addEventListener('fullscreenchange', this.resize);
+    window.addEventListener('resize', this.resize);
+    this.resize();
   }
 
-  private applyTheme(dark: boolean) {
+  private resize = () => {
+    if (this.disposed) return;
+    const width = Math.max(1, this.canvas.clientWidth), height = Math.max(1, this.canvas.clientHeight);
+    const ratio = Math.min(window.devicePixelRatio || 1, 2);
+    if (ratio !== this.renderer.getPixelRatio()) this.renderer.setPixelRatio(ratio);
+    this.renderer.setSize(width, height, false);
+    this.viewportHeight = height;
+    this.camera.aspect = width / height;
+    this.camera.updateProjectionMatrix();
+    this.redraw();
+  };
+
+  private redraw() {
+    // Paused training and paused replays may have no animation loop.
+    if (this.replayState) this.renderReplayFrame();
+    else if (this.lastSim) this.render(this.lastSim, this.lastFov);
+  }
+
+  private applyDisplay({ theme, spatialDepth, showRangeGuides }: AppSettings) {
+    const dark = theme === 'dark';
     this.dark = dark;
-    this.scene.background = new THREE.Color(dark ? 0x0d131c : 0xeef3f7);
-    this.scene.fog = dark ? new THREE.Fog(0x101722, 48, 150) : null;
+    this.depth = spatialDepth;
+    this.blocks.setDepth(spatialDepth);
+    this.horizon.apply(this.scene, spatialDepth, dark);
+    this.guides?.apply(showRangeGuides, dark);
     this.sky.color.setHex(dark ? 0xe0ebff : 0xffffff);
     this.sky.groundColor.setHex(dark ? 0xb4c3db : 0xc3cedc);
     this.sky.intensity = dark ? 1.7 : 1.9;
@@ -640,7 +667,7 @@ export class Mc189Renderer {
     this.tnt.sync(frame.primedTnt ?? [], partial);
     this.shots.sync(activeShots, partial, this.showProjectileTrails);
 
-    this.syncModels(activeEntities, partial);
+    this.syncModels(r.world, activeEntities, partial);
     this.renderer.render(this.scene, this.camera);
 
     if (!r.controlled && (forceEmit || frame.tick !== r.lastEmittedTick || r.playing !== r.lastEmittedPlaying)) {
@@ -715,14 +742,17 @@ export class Mc189Renderer {
       this.selection.matrix.copy(blockTransform(p, sim.world.getBlock(p.x, p.y, p.z)!, 0.004));
       this.selection.matrixWorldNeedsUpdate = true;
     }
-    this.syncModels(sim.entities, t);
+    this.syncModels(sim.world, sim.entities, t);
     this.renderer.render(this.scene, this.camera);
     this.viewmodel.update(sim, this.camera.aspect, item);
     this.viewmodel.render(this.renderer);
     return target;
   }
 
-  private syncModels(entities: readonly LivingEntityState[], t: number) {
+  private syncModels(world: VoxelWorld, entities: readonly LivingEntityState[], t: number) {
+    this.horizon.mesh.position.copy(this.camera.position);
+    this.guides?.resizeLabels(this.viewportHeight, this.camera.fov);
+    this.shadows.begin(this.depth);
     for (const [entity, model] of this.models) {
       if (!entities.includes(entity)) {
         model.dispose();
@@ -738,15 +768,28 @@ export class Mc189Renderer {
       }
       model.update(entity, t, this.camera.position,
         this.showHitboxes, this.showExpanded, this.dark);
+      const { x, y, z } = model.root.position;
+      this.shadows.add(world, x, y, z, 1.15);
+    }
+    for (const { box, wireframeOnly } of this.targetBoxes.visibleBoxes) {
+      if (wireframeOnly) continue;
+      const x = (box.minX + box.maxX) / 2, z = (box.minZ + box.maxZ) / 2;
+      const width = Math.max(.8, box.maxX - box.minX) * 1.3;
+      this.shadows.add(world, x, box.minY, z, width, this.guides?.surfaceAt(x, z));
     }
   }
 
   dispose() {
     if (this.disposed) return;
     this.disposed = true;
-    this.unsubscribeTheme();
+    this.unsubscribeDisplay();
     this.teardownReplay(false);
     this.observer.disconnect();
+    this.canvas.ownerDocument.removeEventListener('fullscreenchange', this.resize);
+    window.removeEventListener('resize', this.resize);
+    this.horizon.dispose();
+    this.shadows.dispose();
+    this.guides?.dispose();
     this.grid?.dispose();
     this.pointerLock.dispose();
     this.viewmodel.dispose();

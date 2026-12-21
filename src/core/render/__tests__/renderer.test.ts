@@ -3,10 +3,11 @@ import test from 'node:test';
 import { InstancedMesh, Line, LineSegments, Matrix4, Mesh, PerspectiveCamera, Vector3 } from 'three';
 import {
   createFlatArena, getInterpolatedEntity, getRotationVector, HITBOX, ICE, LivingEntityState,
-  Mc189Simulation, moveFlying, VoxelWorld,
+  BED_FOOT, Mc189Simulation, moveFlying, VoxelWorld, WATER,
 } from '../../physics/mc189';
 import { updateCamera } from '../mc189Renderer';
 import { VoxelMeshes } from '../voxelMeshes';
+import { shadowGround } from '../spatialDepth';
 import { ProjectileMeshes } from '../projectileMeshes';
 import { CanvasPointerLock } from '../pointerLock';
 import { GhostPlayerMesh } from '../ghostMesh';
@@ -102,7 +103,20 @@ test('world edits update the two batches including swaps, growth and world repla
   assert.equal(meshes.group.children.length, 0);
 });
 
-test('lock acquisition, Escape, fallback, blur and disposal release only the owned canvas', async () => {
+test('contact shadows use the nearest solid top, ignore water and fade over void', () => {
+  const world = new VoxelWorld();
+  world.setBlock(-1, -2, 0);
+  world.setBlock(-1, 0, 0, BED_FOOT);
+  world.setBlock(-1, 1, 0, WATER);
+  assert.equal(shadowGround(world, -.5, 2, .5), BED_FOOT.bounds.maxY);
+  assert.equal(shadowGround(world, -.5, BED_FOOT.bounds.maxY, .5), BED_FOOT.bounds.maxY);
+  world.removeBlock(-1, 0, 0);
+  assert.equal(shadowGround(world, -.5, 2, .5), -1);
+  assert.equal(shadowGround(world, -.5, 12, .5), undefined);
+  assert.equal(shadowGround(world, .5, 2, .5), undefined);
+});
+
+test('lock acquisition, Escape, fullscreen exit, fallback, blur and disposal release only the owned canvas', async () => {
   const events: boolean[] = [];
   const doc = Object.assign(new EventTarget(), {
     defaultView: new EventTarget(), pointerLockElement: null as EventTarget | null,
@@ -125,6 +139,14 @@ test('lock acquisition, Escape, fallback, blur and disposal release only the own
   await lock.request();
   doc.defaultView.dispatchEvent(new Event('blur'));
   assert.deepEqual(events, [true, false, true, false]);
+  await lock.request();
+  doc.dispatchEvent(new Event('fullscreenchange'));
+  doc.dispatchEvent(new Event('pointerlockchange'));
+  assert.equal(doc.pointerLockElement, null);
+  await lock.request();
+  assert.equal(doc.pointerLockElement, canvas);
+  assert.deepEqual(events.slice(4), [true, false, true]);
+  lock.release();
   const other = new EventTarget();
   doc.pointerLockElement = other;
   lock.dispose();

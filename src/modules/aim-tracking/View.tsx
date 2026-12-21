@@ -1,4 +1,5 @@
 import { McHotbar } from '../../core/ui/McHotbar';
+import { FullscreenButton, useScenePhase } from '../../ui/ModuleViewport';
 import { playlistConfig } from '../../core/playlists/runtime';
 import { ReplaySave } from '../../ui/ReplaySave';
 import { useEffect, useRef, useState } from 'react';
@@ -126,6 +127,7 @@ export function AimTrackingView({ module }: ModuleViewProps) {
 
   const engine = engineRef.current;
   const { phase, summary } = snapshot;
+  const scene = useScenePhase(phase);
   const isActive = phase === 'running' || phase === 'paused';
   const degPerPx = computeMinecraftDegPerPixel(settings.mcSensitivity);
   const pxPer360 = degPerPx > 0 ? 360 / degPerPx : Infinity;
@@ -314,6 +316,7 @@ export function AimTrackingView({ module }: ModuleViewProps) {
 
       {/* 3D Viewport */}
       <div
+        {...scene}
         className="relative w-full overflow-hidden border border-neutral-900 bg-neutral-100"
         style={{ aspectRatio: '16 / 9', maxHeight: '70vh' }}
       >
@@ -398,14 +401,15 @@ export function AimTrackingView({ module }: ModuleViewProps) {
               · Aim{' '}
               {pct(snapshot.liveTimeOnTargetPercent)} · Spacing {pct(snapshot.liveSpacingPercent)}
             </div>
-            <div className="pointer-events-auto flex gap-2">
+            <div className="pointer-events-auto flex flex-wrap justify-center gap-2">
               <button
                 type="button"
                 onClick={() => engine.resume()}
                 className="border border-white bg-white px-3 py-1 text-xs font-semibold text-neutral-900 hover:bg-neutral-200"
               >
-                Weiter
+                Fortsetzen
               </button>
+              <FullscreenButton />
               <button
                 type="button"
                 onClick={() => engine.finishEarly()}

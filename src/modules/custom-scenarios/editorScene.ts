@@ -23,12 +23,14 @@ export function pick(sim: Mc189Simulation, planeY: number): Selection | undefine
   return { pos: { x: Math.floor(origin.x + look.x*t), y: planeY, z: Math.floor(origin.z + look.z*t) } };
 }
 
-export function bindEditor(canvas: HTMLCanvasElement, model: BlueprintEditor, status: (s: string) => void) {
+export function bindEditor(canvas: HTMLCanvasElement, model: BlueprintEditor, status: (s: string) => void,
+  setLocked: (locked: boolean) => void) {
   const doc = canvas.ownerDocument;
   const keys = new Set<string>();
   const renderer = new Mc189Renderer(canvas, {
     editorGrid: true, showHitboxes: false,
-    onLockChange: () => keys.clear(), onLockError: message => model.refresh(message),
+    onLockChange: locked => { keys.clear(); setLocked(locked); },
+    onLockError: message => model.refresh(message),
   });
   const locked = () => doc.pointerLockElement === canvas;
   let { world } = model.draft;

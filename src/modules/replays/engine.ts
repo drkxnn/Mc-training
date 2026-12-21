@@ -36,8 +36,13 @@ export class ReplayPlayer {
       notify();
     }
     const doc = canvas.ownerDocument;
+    const pauseOnExit = () => {
+      if (!doc.fullscreenElement && this.playing) this.toggle();
+    };
+    doc.addEventListener('fullscreenchange', pauseOnExit);
     doc.addEventListener('keydown', this.key);
     return () => {
+      doc.removeEventListener('fullscreenchange', pauseOnExit);
       doc.removeEventListener('keydown', this.key);
       cancelAnimationFrame(this.frameId);
       this.playing = false;

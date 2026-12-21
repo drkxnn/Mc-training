@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { AppSettings } from '../types';
 import { ICE, PACKED_ICE, SLIME, SOURCE_HEIGHT, type BlockState, type Vec3, type VoxelWorld } from '../physics/mc189';
 
 export type BlockColor = (pos: Vec3, block: BlockState) => number;
@@ -34,6 +35,27 @@ export function blockTransform(p: Vec3, block: BlockState, padding = 0) {
   );
 }
 
+function grainTexture(strong: boolean) {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 16;
+  const ctx = canvas.getContext('2d')!;
+  let seed = 189;
+  for (let y = 0; y < 16; y++) {
+    for (let x = 0; x < 16; x++) {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      const border = x === 0 || y === 0 || x === 15 || y === 15;
+      const value = 255 - Math.round((strong ? 36 : 18) * (.8 * seed / 2 ** 32 + (border ? .2 : 0)));
+      ctx.fillStyle = `rgb(${value},${value},${value})`;
+      ctx.fillRect(x, y, 1, 1);
+    }
+  }
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.magFilter = THREE.NearestFilter;
+  map.minFilter = THREE.NearestMipmapLinearFilter;
+  return map;
+}
+
 // Dense slots keep faces and edges in two draw calls. Removing a cell moves only the last slot.
 export class VoxelMeshes {
   readonly group = new THREE.Group();
@@ -42,6 +64,11 @@ export class VoxelMeshes {
   private readonly faceMaterial = new THREE.MeshLambertMaterial({
     polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1,
   });
+  private readonly shaded = new THREE.MeshBasicMaterial({
+    vertexColors: true, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1,
+  });
+  private readonly grain = new Map<AppSettings['spatialDepth'], THREE.CanvasTexture>();
+  private depth: AppSettings['spatialDepth'] = 'flat';
   private readonly edgeMaterial = new THREE.LineBasicMaterial({ vertexColors: true });
   private readonly special = new Map<string, THREE.Object3D>();
   private readonly wood = new THREE.MeshLambertMaterial({ color: 0xb27032 });
@@ -63,10 +90,37 @@ export class VoxelMeshes {
     this.allocate(64);
   }
 
+  setDepth(depth: AppSettings['spatialDepth']) {
+    if (depth === this.depth) return;
+    this.depth = depth;
+    this.faces.material = depth === 'flat' ? this.faceMaterial : this.shaded;
+    this.edgeMaterial.transparent = depth === 'balanced';
+    this.edgeMaterial.opacity = depth === 'balanced' ? .68 : 1;
+    this.edgeMaterial.needsUpdate = true;
+    if (depth === 'flat') return;
+
+    const strong = depth === 'strong';
+    if (!this.grain.has(depth)) this.grain.set(depth, grainTexture(strong));
+    this.shaded.map = this.grain.get(depth)!;
+    // Box vertices are not shared across faces. Instance colors retain the
+    // original surface palette and multiply these directional light levels.
+    const normals = this.cube.attributes.normal;
+    const shades = this.cube.getAttribute('color') ??
+      new THREE.Float32BufferAttribute(new Float32Array(normals.count * 3), 3);
+    for (let i = 0; i < normals.count; i++) {
+      const y = normals.getY(i);
+      const light = y > 0 ? 1 : y < 0 ? (strong ? .42 : .52)
+        : normals.getZ(i) ? (strong ? .76 : .82) : (strong ? .58 : .68);
+      shades.setXYZ(i, light, light, light);
+    }
+    this.cube.setAttribute('color', shades);
+    shades.needsUpdate = true;
+  }
+
   private allocate(capacity: number) {
     this.releaseBuffers();
     this.capacity = capacity;
-    this.faces = new THREE.InstancedMesh(this.cube, this.faceMaterial, capacity);
+    this.faces = new THREE.InstancedMesh(this.cube, this.depth === 'flat' ? this.faceMaterial : this.shaded, capacity);
     this.faces.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     const geometry = new THREE.BufferGeometry();
     this.positions = new THREE.BufferAttribute(
@@ -215,6 +269,9 @@ export class VoxelMeshes {
     this.cube.dispose();
     this.edges.dispose();
     this.faceMaterial.dispose();
+    this.shaded.dispose();
+    for (const texture of this.grain.values()) texture.dispose();
+    this.grain.clear();
     this.edgeMaterial.dispose();
     this.cells.length = 0;
     this.slots.clear();

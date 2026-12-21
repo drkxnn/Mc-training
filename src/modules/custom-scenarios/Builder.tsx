@@ -18,8 +18,9 @@ const button = 'border border-neutral-400 bg-white px-2 py-1 hover:bg-neutral-10
 export function Builder({ model }: { model: BlueprintEditor }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const [status, setStatus] = useState('');
+  const [locked, setLocked] = useState(false);
   useEffect(() => {
-    try { return bindEditor(ref.current!, model, setStatus); }
+    try { return bindEditor(ref.current!, model, setStatus, setLocked); }
     catch (e) { setStatus('3D-Editor konnte nicht starten. WebGL 2 prüfen. ' + String(e)); }
   }, [model]);
   return <div className="grid gap-3 xl:grid-cols-[minmax(0,1fr)_21rem]">
@@ -30,7 +31,7 @@ export function Builder({ model }: { model: BlueprintEditor }) {
         <button className={button} disabled={!model.canUndo} onClick={model.undo}>↶ Strg+Z</button>
         <button className={button} disabled={!model.canRedo} onClick={model.redo}>↷ Strg+Y</button>
       </div>
-      <div className="relative border border-neutral-400">
+      <div data-scene={locked ? 'running' : undefined} className="builder-scene relative border border-neutral-400">
         <canvas aria-label="3D-Builder" tabIndex={0} ref={ref} className="block h-[47vh] min-h-72 w-full"/>
         <div className="pointer-events-none absolute inset-0">
           <div className="absolute left-2 top-2 bg-white/90 p-2">

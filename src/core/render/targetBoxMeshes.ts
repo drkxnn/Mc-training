@@ -29,6 +29,10 @@ export class TargetBoxMeshes {
   private defaultEdge = DEFAULT_EDGE_COLOR;
   private boxes: readonly RenderTargetBox[] = [];
 
+  get visibleBoxes() {
+    return this.group.visible ? this.boxes : [];
+  }
+
   setDark(dark: boolean) {
     this.defaultEdge = dark ? 0xb8d5ef : DEFAULT_EDGE_COLOR;
     this.sync(this.boxes);

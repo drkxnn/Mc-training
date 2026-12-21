@@ -1,5 +1,6 @@
 import { pearlBar } from '../../core/ui/hotbar';
 import { McHotbar } from '../../core/ui/McHotbar';
+import { FullscreenButton, useScenePhase } from '../../ui/ModuleViewport';
 import { playlistConfig } from '../../core/playlists/runtime';
 import { ReplaySave } from '../../ui/ReplaySave';
 import { useEffect, useRef, useState } from 'react';
@@ -255,6 +256,7 @@ export function PearlTrainerView({ module }: ModuleViewProps) {
 
   const engine = engineRef.current;
   const { phase, summary } = snapshot;
+  const scene = useScenePhase(phase, snapshot.replay?.active);
   const isActive = phase === 'running' || phase === 'paused';
   const elevationLabel = snapshot.config.mode === 'void-clutch'
     ? `ΔY Brücke − Insel ${signedBlocks(snapshot.config.voidClutch.bridgeHeightOffset)}`
@@ -791,6 +793,7 @@ export function PearlTrainerView({ module }: ModuleViewProps) {
 
       {/* 3D Viewport */}
       <div
+        {...scene}
         className="relative w-full overflow-hidden border border-neutral-900 bg-neutral-100"
         style={{ aspectRatio: '16 / 9', maxHeight: '72vh' }}
       >
@@ -998,14 +1001,15 @@ export function PearlTrainerView({ module }: ModuleViewProps) {
                 : `Versuche ${snapshot.totalAttempts}`}{' '}
               · Zeit {formatSec(snapshot.elapsedMs)} · Erfolgsquote {pct(snapshot.successRatePercent)} · Streak {snapshot.streak}
             </div>
-            <div className="pointer-events-auto flex flex-wrap gap-2">
+            <div className="pointer-events-auto flex flex-wrap justify-center gap-2">
               <button
                 type="button"
                 onClick={() => engine.resume()}
                 className="border border-white bg-white px-3 py-1 text-xs font-semibold text-neutral-900 hover:bg-neutral-200"
               >
-                Weiter
+                Fortsetzen
               </button>
+              <FullscreenButton />
               <button
                 type="button"
                 onClick={() => engine.manualReset()}
@@ -1037,6 +1041,7 @@ export function PearlTrainerView({ module }: ModuleViewProps) {
                 Abbrechen (nicht speichern)
               </button>
             </div>
+            {snapshot.pointerLockError && <p role="alert" className="text-xs text-red-300">{snapshot.pointerLockError}</p>}
           </div>
         )}
       </div>
