@@ -2,7 +2,7 @@ import { BotAi, type BotAiProfile, type SmartBotSkill } from './botAi';
 import type { Vec3 } from './aabb';
 import { BlockBreaking, type BlockBroken, type ToolLoadout, type ToolType } from './breaking';
 import {
-  applyDamage, applyAttackerHitSlowdown, onUpdateWalkingPlayer, replayRandom, resolveAttack, snapshotAttack,
+  applyDamage, applyAttackerHitSlowdown, onUpdateWalkingPlayer, registerCombatArena, replayRandom, resolveAttack, snapshotAttack,
   type AttackResult, type AttackSnapshot, type SprintPacket,
 } from './combat';
 import {
@@ -11,7 +11,7 @@ import {
 } from './constants';
 import { LivingEntityState, stepLivingMovement, type MovementInput } from './entities';
 import { updateFov } from './interpolation';
-import { applyMouseDelta, clamp } from './math';
+import { applyMouseDelta, clamp, wrapAngleTo180 } from './math';
 import { applyExplosion } from './explosion';
 import { BEDWARS_TNT_FUSE_TICKS, PrimedTnt, destroyPlacedBlocks, type TntEvent, type TntProfile } from './tnt';
 import { checkPlacement, pickupWaterBucket, useWaterBucket, placeBlock, type PlacementResult } from './placement';
@@ -84,6 +84,44 @@ export interface SimulationOptions extends ToolLoadout {
   botSpeed?: (entity: LivingEntityState) => number;
   entityInput?: (entity: LivingEntityState, tick: number) => MovementInput;
   seed?: number;
+}
+
+export interface BotPose {
+  ageTicks?: number;
+  bodyYaw?: number;
+  prevBodyYaw?: number;
+  limbSwing?: number;
+  limbSwingAmount?: number;
+  prevLimbSwingAmount?: number;
+  swingProgress?: number;
+  prevSwingProgress?: number;
+  sneakAmount?: number;
+  prevSneakAmount?: number;
+  heldItem?: 'hand' | 'sword' | 'kb_stick' | 'bow';
+}
+
+declare module './entities' {
+  interface LivingEntityState extends BotPose {
+    leftClickCounter?: number;
+    hurtTimeAtTickStart?: number;
+  }
+}
+
+function updateBotPose(e: LivingEntityState) {
+  e.ageTicks = (e.ageTicks ?? 0) + 1;
+  const dx = e.posX - e.prevPosX, dz = e.posZ - e.prevPosZ;
+  const speed = Math.hypot(dx, dz);
+  e.prevLimbSwingAmount = e.limbSwingAmount ?? 0;
+  e.limbSwingAmount = e.prevLimbSwingAmount + (Math.min(1, speed * 4) - e.prevLimbSwingAmount) * .4;
+  e.limbSwing = (e.limbSwing ?? 0) + e.limbSwingAmount;
+  e.prevSneakAmount = e.sneakAmount ?? 0;
+  e.sneakAmount = Number(e.isSneaking);
+
+  e.prevBodyYaw = e.bodyYaw ?? e.prevYaw;
+  const direction = speed > .05 && !e.swingProgress ? Math.atan2(-dx, dz) * 180 / Math.PI : e.yaw;
+  const body = e.prevBodyYaw + wrapAngleTo180(direction - e.prevBodyYaw) * .3;
+  const twist = clamp(wrapAngleTo180(e.yaw - body), -75, 75);
+  e.bodyYaw = e.yaw - twist + (twist * twist > 2500 ? twist * .2 : 0);
 }
 
 function consume(clicks: TickInput['attackClicks'], run: (time?: number, index?: number) => void, max = 0) {
@@ -205,6 +243,7 @@ export class Mc189Simulation {
     this.random = replayRandom(options.seed);
     this.shots = new ProjectileSystem(this, this.random, (event, time) => this.emit(event, time));
     this.player.isPlayer = true;
+    registerCombatArena(this);
     for (const e of [this.player, ...this.entities]) {
       e.id = this.nextEntityId++;
       e.maxHurtResistantTime = this.profile.maxHurtResistantTime;
@@ -595,9 +634,14 @@ export class Mc189Simulation {
     updateFov(entity);
     const grounded = entity.onGround, climbing = entity.isClimbing;
     const distance = entity.fallDistance;
+    // Player clicks precede bot movement. Do not lose the first visible tick
+    // when stepLivingMovement decrements a newly started damage animation.
+    const freshlyHurt = entity !== this.player && entity.hurtTime === COMBAT.hurtAnimationTicks &&
+      entity.hurtTimeAtTickStart !== entity.hurtTime;
     const edge = stepLivingMovement(entity, input, this.world, this.profile, snapshot => {
       this.emit({ type: 'jumpResetTriggered', entity, ...snapshot });
     });
+    if (freshlyHurt) entity.hurtTime = COMBAT.hurtAnimationTicks;
     const landed = !grounded && entity.onGround;
     let fallDamage = 0;
     if (landed && !entity.inWater && !entity.isClimbing && !(entity === this.player && this.creative)) {
@@ -639,6 +683,12 @@ export class Mc189Simulation {
 
   stepTick(input?: TickInput) {
     this.tickCount++;
+    for (const e of this.entities) {
+      e.hurtTimeAtTickStart = e.hurtTime;
+      if (e.leftClickCounter) e.leftClickCounter--;
+      e.prevSwingProgress = e.swingProgress ?? 0;
+      if (e.prevSwingProgress) e.swingProgress = (Math.round(e.prevSwingProgress * 6) + 1) % 6 / 6;
+    }
     this.attackClicksThisTick = 0;
     this.shotsDone = false;
     if (this.rightClickDelayTimer > 0) this.rightClickDelayTimer--;
@@ -673,6 +723,7 @@ export class Mc189Simulation {
           moveStrafe: (steering.moveStrafe ?? 0) * speed });
         onUpdateWalkingPlayer(e);
       } else this.move(e, this.entityInput?.(e, this.tickCount) ?? {});
+      updateBotPose(e);
     }
     this.shots.tick();
     this.tickTnt();

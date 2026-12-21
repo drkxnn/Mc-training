@@ -7,7 +7,7 @@ import type { RenderTargetBox } from '../../render/targetBoxMeshes';
 import type { LivingEntityState } from './entities';
 import { clamp, wrapAngleTo180 } from './math';
 import type { ProjectileState, ProjectileType } from './projectiles';
-import type { LandingEvent, Mc189Simulation, PhysicsEvent } from './simulation';
+import type { BotPose, LandingEvent, Mc189Simulation, PhysicsEvent } from './simulation';
 import { VoxelWorld, type BlockState } from './world';
 
 export const DEFAULT_ROLLING_TICKS = 60; // 3 seconds at 20 TPS
@@ -79,6 +79,9 @@ export interface RecordedEntityPose {
   readonly isSneaking: boolean;
   readonly isSprinting: boolean;
   readonly isBlocking: boolean;
+  readonly animation?: BotPose;
+  readonly hurtTime?: number;
+  readonly isDrawingBow?: boolean;
   readonly hurtResistantTime: number;
   readonly maxHurtResistantTime: number;
 }
@@ -293,7 +296,7 @@ function posKey(pos: Vec3): string {
   return pos.x + ',' + pos.y + ',' + pos.z;
 }
 
-function snapshotEntity(e: LivingEntityState): RecordedEntityPose {
+function snapshotEntity(e: LivingEntityState, bot = false): RecordedEntityPose {
   return {
     inWater: e.inWater, isClimbing: e.isClimbing, fallDistance: e.fallDistance,
     onGround: e.onGround, fovModifier: e.fovModifier, prevFovModifier: e.prevFovModifier,
@@ -309,6 +312,16 @@ function snapshotEntity(e: LivingEntityState): RecordedEntityPose {
     prevYaw: e.prevYaw,
     prevPitch: e.prevPitch,
     isSneaking: e.isSneaking,
+    hurtTime: e.hurtTime,
+    isDrawingBow: e.isDrawingBow,
+    animation: bot ? {
+      ageTicks: e.ageTicks,
+      bodyYaw: e.bodyYaw, prevBodyYaw: e.prevBodyYaw,
+      limbSwing: e.limbSwing, limbSwingAmount: e.limbSwingAmount, prevLimbSwingAmount: e.prevLimbSwingAmount,
+      swingProgress: e.swingProgress, prevSwingProgress: e.prevSwingProgress,
+      sneakAmount: e.sneakAmount, prevSneakAmount: e.prevSneakAmount,
+      heldItem: e.heldItem ?? (e.knockbackLevel ? 'kb_stick' : e.attackDamage > 1 || e.isBlocking ? 'sword' : 'hand'),
+    } : undefined,
     isSprinting: e.isSprinting,
     isBlocking: e.isBlocking,
     hurtResistantTime: e.hurtResistantTime,
@@ -527,7 +540,7 @@ export class TickRecorder {
         tick: event.tick,
         timeMs: event.timeMs,
         player: snapshotEntity(player),
-        entities: sim.entities.map(snapshotEntity),
+        entities: sim.entities.map(e => snapshotEntity(e, true)),
         projectiles: sim.projectiles.map(snapshotProjectile),
         primedTnt: sim.primedTnt.length ? sim.primedTnt.map(t => ({ ...t })) : undefined,
         breaking: sim.breaking.progress,

@@ -3,7 +3,8 @@ import { COMBAT as C, VANILLA_189_PROFILE, W_TAP, type ServerPhysicsProfile } fr
 import type { LivingEntityState } from './entities';
 import { cos, heading, sin } from './math';
 import { isOnLadder, waterCheckBox } from './movement';
-import { eyePosition, traceSegment } from './raycast';
+import { eyePosition, getMouseOver, traceSegment } from './raycast';
+import type { Mc189Simulation } from './simulation';
 import type { VoxelWorld } from './world';
 
 const f = Math.fround;
@@ -116,10 +117,37 @@ export function applyAttackerHitSlowdown(
   return { knockbackLevel: level, factor: profile.attackerHitSlowdown, motionX: a.motionX, motionZ: a.motionZ };
 }
 
+// Scripted opponents also call attackEntity directly. Keep their targeting context
+// tied to the player, including entities added after the simulation was created.
+const arenas = new WeakMap<LivingEntityState, Mc189Simulation>();
+export function registerCombatArena(sim: Mc189Simulation) {
+  arenas.set(sim.player, sim);
+}
+
 export function attackEntity(
   a: LivingEntityState, target: LivingEntityState, world: VoxelWorld,
   profile: ServerPhysicsProfile = VANILLA_189_PROFILE, random = replayRandom(),
-): AttackResult {
+): AttackResult & { hitDistance?: number } {
+  let hitDistance: number | undefined;
+  const sim = arenas.get(target);
+  if (sim && a !== target) {
+    if (!a.alive || !target.alive || a.isDrawingBow || (a.leftClickCounter ?? 0) > 0)
+      return { type: 'attackMiss', reason: 'COOLDOWN' };
+    const hit = getMouseOver(world, a, [target, ...sim.entities], false, profile, 1, sim.projectiles);
+    if (hit.type !== 'ENTITY' || hit.entity !== target || hit.distance > C.entityReachSurvival) {
+      // Do not click through cover, another entity, or outside survival reach.
+      if (hit.type !== 'MISS' || Math.hypot(a.posX - target.posX, a.posZ - target.posZ) > C.entityReachSurvival)
+        return { type: 'attackMiss', reason: hit.type === 'BLOCK' ? 'BLOCK' : 'SERVER_REACH' };
+      a.leftClickCounter = C.missPenaltyTicks;
+    } else hitDistance = hit.distance;
+
+    // LivingEntity.swingHand accepts a restart only after half a swing.
+    if (!a.swingProgress || a.swingProgress >= .5) {
+      a.prevSwingProgress = 0;
+      a.swingProgress = 1 / 6;
+    }
+    if (hitDistance === undefined) return { type: 'attackMiss', reason: 'MISS' };
+  }
   const snapshot = snapshotAttack(a, profile, world);
   if (!snapshot.hasDamage) return { type: 'attackMiss', reason: 'INVULNERABLE' };
   if (profile.clientSideAttackSlowdownDuringHurtTime) applyAttackerHitSlowdown(a, profile);
@@ -127,7 +155,7 @@ export function attackEntity(
   if (!profile.clientSideAttackSlowdownDuringHurtTime && result.type === 'attackHit') {
     applyAttackerHitSlowdown(a, profile);
   }
-  return result;
+  return hitDistance === undefined ? result : { ...result, hitDistance };
 }
 
 /** Server-side part of an attack: reach check, damage, i-frames and knockback. */

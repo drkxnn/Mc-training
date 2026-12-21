@@ -88,25 +88,57 @@ function createModel(cube: THREE.BoxGeometry, edges: THREE.EdgesGeometry) {
   const root = new THREE.Group();
   const body = new THREE.Group();
   root.add(body);
+  // BiPedModel uses pixels, positive Y down and forward along -Z. Convert
+  // both axes to Three's world space, keeping the right arm on local -X.
+  const pixel = .9375 / 16;
+  body.scale.setScalar(pixel);
   const paint = { head: new THREE.MeshLambertMaterial(), torso: new THREE.MeshLambertMaterial(),
     legs: new THREE.MeshLambertMaterial() };
   const ink = new THREE.LineBasicMaterial({ color: 0x2b2e33 });
-  function part(zone: keyof typeof paint, x: number, w: number, d: number) {
-    const [low, high] = zones[zone];
-    const mesh = new THREE.Mesh(cube, paint[zone]);
-    mesh.scale.set(w, high - low, d);
-    mesh.position.set(x, (high + low)/2, 0);
+  function joint(parent: THREE.Group, x: number, y: number, z = 0) {
+    const group = new THREE.Group();
+    group.position.set(x, y, z);
+    group.rotation.order = 'ZYX';
+    parent.add(group);
+    return group;
+  }
+  function block(parent: THREE.Group, material: THREE.Material, x: number, y: number, z: number,
+    w: number, h: number, d: number) {
+    const mesh = new THREE.Mesh(cube, material);
+    mesh.scale.set(w, h, d);
+    mesh.position.set(x, y, z);
     mesh.add(new THREE.LineSegments(edges, ink));
-    body.add(mesh);
+    parent.add(mesh);
+    return mesh;
   }
-  const height = HITBOX.playerHeight, width = HITBOX.playerWidth;
-  part('head', 0, .45, .45);
-  part('torso', 0, .33, .24);
-  for (const sign of [-1, 1]) {
-    part('torso', sign * .235, .13, .22);
-    part('legs', sign * .09, .17, .23);
+  const head = joint(body, 0, 0), torso = joint(body, 0, 0);
+  block(head, paint.head, 0, 4, 0, 8, 8, 8);
+  block(torso, paint.torso, 0, -6, 0, 8, 12, 4);
+  function limbs(side: number) {
+    const arm = joint(body, side * 5, -2);
+    const leg = joint(body, side * 1.9, -12);
+    block(arm, paint.torso, side, -4, 0, 4, 12, 4);
+    block(leg, paint.legs, 0, -6, 0, 4, 12, 4);
+    return { arm, leg };
   }
+  const right = limbs(-1), left = limbs(1);
 
+  const grip = joint(right.arm, -1, -8);
+  const sword = joint(grip, 0, 0), stick = joint(grip, 0, 0), bow = joint(grip, 0, 0);
+  const wood = new THREE.MeshLambertMaterial({ color: 0x975e36 });
+  const steel = new THREE.MeshLambertMaterial({ color: 0xc3e6ee });
+  const guard = new THREE.MeshLambertMaterial({ color: 0x465668 });
+  block(stick, wood, 0, 0, 4, 1.2, 1.2, 13);
+  block(sword, wood, 0, 0, 0, 1.3, 1.3, 6);
+  block(sword, guard, 0, 0, 2.8, 1.5, 6, 1.2);
+  block(sword, steel, 0, 0, 8, 1, 2, 10);
+  block(sword, steel, 0, 0, 13.5, 1, 1, 1);
+  block(bow, wood, 0, 0, 0, 1, 1, 7);
+  const strings = [-1, 1].map(side => {
+    block(bow, wood, 0, -1.5, side * 5.5, 1, 1, 5).rotation.x = side * Math.PI / 5;
+    return block(bow, steel, 0, 0, 0, .14, .14, 1);
+  });
+  const height = HITBOX.playerHeight, width = HITBOX.playerWidth;
   // The axis-aligned wireframes never inherit the body's rotation.
   function outline(margin: number, color: number) {
     const wire = new THREE.LineSegments(edges, new THREE.LineBasicMaterial({ color }));
@@ -122,8 +154,64 @@ function createModel(cube: THREE.BoxGeometry, edges: THREE.EdgesGeometry) {
     update(entity: LivingEntityState, t: number, eye: Vec3, showBox: boolean, showExpanded: boolean) {
       const pose = getInterpolatedEntity(entity, t);
       root.position.set(pose.x, pose.y, pose.z);
-      body.rotation.y = -pose.yaw * Math.PI / 180;
-      const hurt = entity.hurtTime > 0 || entity.hurtResistantTime > entity.maxHurtResistantTime / COMBAT.invulnerabilityThresholdDivisor;
+      const lerp = THREE.MathUtils.lerp, rad = Math.PI / 180;
+      const previous = entity.prevBodyYaw ?? entity.prevYaw;
+      const yaw = previous + wrapAngleTo180((entity.bodyYaw ?? entity.yaw) - previous) * t;
+      const headYaw = wrapAngleTo180(pose.yaw - yaw) * rad, pitch = pose.pitch * rad;
+      const sneak = lerp(entity.prevSneakAmount ?? 0, entity.sneakAmount ?? Number(entity.isSneaking), t);
+      const hurt = entity.hurtTime > 0;
+      const recoil = hurt ? Math.sin(Math.PI * (entity.hurtTime - t) / COMBAT.hurtAnimationTicks) * .1 : 0;
+      body.position.y = .9375 * (1.5078125 - sneak * .2);
+      body.rotation.y = -yaw * rad;
+      head.position.y = -sneak;
+      head.rotation.set(pitch, -headYaw, 0, 'YXZ');
+
+      const amount = entity.limbSwingAmount ?? 0;
+      const stride = (entity.limbSwing ?? 0) - amount * (1 - t);
+      const walk = Math.cos(stride * .6662) * lerp(entity.prevLimbSwingAmount ?? 0, amount, t);
+      for (const { leg } of [right, left]) {
+        leg.position.y = -12 + 3 * sneak;
+        leg.position.z = -.1 - 3.9 * sneak;
+      }
+      right.leg.rotation.x = walk * 1.4;
+      left.leg.rotation.x = -walk * 1.4;
+
+      const item = entity.isDrawingBow ? 'bow' : entity.heldItem ??
+        (entity.knockbackLevel ? 'kb_stick' : entity.attackDamage > 1 || entity.isBlocking ? 'sword' : 'hand');
+      sword.visible = item === 'sword';
+      stick.visible = item === 'kb_stick';
+      bow.visible = item === 'bow';
+      if (bow.visible) {
+        const draw = entity.isDrawingBow ? 5 : 0;
+        strings.forEach((string, i) => {
+          string.position.set(0, -3 - draw / 2, i ? 3.75 : -3.75);
+          string.scale.z = Math.hypot(7.5, draw);
+          string.rotation.x = (i ? -1 : 1) * Math.atan2(draw, 7.5);
+        });
+      }
+      const last = entity.prevSwingProgress ?? 0, now = entity.swingProgress ?? 0;
+      const swing = lerp(last, now < last ? now + 1 : now, t);
+      const twist = Math.sin(Math.sqrt(swing) * Math.PI * 2) * .2;
+      const arc = Math.sin((1 - (1 - swing) ** 4) * Math.PI) * 1.2;
+      const lift = Math.sin(swing * Math.PI);
+      torso.rotation.set(.5 * sneak - recoil, -twist, 0);
+      right.arm.position.set(-5 * Math.cos(twist), -2, -5 * Math.sin(twist));
+      left.arm.position.set(-right.arm.position.x, -2, -right.arm.position.z);
+      const poseWeight = entity.isBlocking ? 3 : item === 'hand' ? 0 : 1;
+      const base = poseWeight ? -walk * .5 - Math.PI / 10 * poseWeight : -walk;
+      right.arm.rotation.set(base - arc - lift * (.7 - pitch) * .75 + .4 * sneak,
+        (entity.isBlocking ? Math.PI / 6 : 0) - twist * 3, lift * .4);
+      left.arm.rotation.set(walk + twist + .4 * sneak, -twist, 0);
+      if (entity.isDrawingBow) {
+        right.arm.rotation.set(pitch - Math.PI / 2, .1 - headYaw, 0);
+        left.arm.rotation.set(pitch - Math.PI / 2, -.5 - headYaw, 0);
+      }
+      const age = (entity.ageTicks ?? 0) + t;
+      const sway = Math.cos(age * .09) * .05 + .05, breathe = Math.sin(age * .067) * .05;
+      right.arm.rotation.z -= sway;
+      left.arm.rotation.z += sway;
+      right.arm.rotation.x += breathe;
+      left.arm.rotation.x -= breathe;
       const nearest = closestZone(eye, pose);
       for (const zone of zoneNames)
         paint[zone].color.setHex(hurt ? 0xf33232 : zone === nearest ? 0x43c66e : 0x7ca4bf);
@@ -133,6 +221,7 @@ function createModel(cube: THREE.BoxGeometry, edges: THREE.EdgesGeometry) {
     dispose() {
       root.removeFromParent();
       ink.dispose();
+      for (const material of [wood, steel, guard]) material.dispose();
       for (const mat of Object.values(paint)) mat.dispose();
       box.material.dispose();
       expanded.material.dispose();
@@ -161,6 +250,20 @@ function applyEntityPose(target: LivingEntityState, pose: RecordedEntityPose) {
   target.isSneaking = pose.isSneaking;
   target.isSprinting = pose.isSprinting;
   target.isBlocking = pose.isBlocking;
+  target.hurtTime = pose.hurtTime ?? Math.max(0, pose.hurtResistantTime - pose.maxHurtResistantTime / 2);
+  target.isDrawingBow = pose.isDrawingBow ?? false;
+  const animation = pose.animation;
+  target.ageTicks = animation?.ageTicks ?? 0;
+  target.bodyYaw = animation?.bodyYaw ?? pose.yaw;
+  target.prevBodyYaw = animation?.prevBodyYaw ?? pose.prevYaw;
+  target.limbSwing = animation?.limbSwing ?? 0;
+  target.limbSwingAmount = animation?.limbSwingAmount ?? 0;
+  target.prevLimbSwingAmount = animation?.prevLimbSwingAmount ?? 0;
+  target.swingProgress = animation?.swingProgress ?? 0;
+  target.prevSwingProgress = animation?.prevSwingProgress ?? 0;
+  target.sneakAmount = animation?.sneakAmount ?? Number(pose.isSneaking);
+  target.prevSneakAmount = animation?.prevSneakAmount ?? target.sneakAmount;
+  target.heldItem = animation?.heldItem;
   target.hurtResistantTime = pose.hurtResistantTime;
   target.maxHurtResistantTime = pose.maxHurtResistantTime;
 }
