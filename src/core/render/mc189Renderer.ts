@@ -41,6 +41,7 @@ export interface ReplayStartOptions {
 }
 
 export interface Mc189RendererOptions {
+  editorGrid?: boolean;
   blockColor?: BlockColor;
   showHitboxes?: boolean;
   showExpanded?: boolean;
@@ -183,6 +184,7 @@ export class Mc189Renderer {
   private readonly canvas: HTMLCanvasElement;
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
+  private readonly grid?: THREE.GridHelper;
   private readonly camera = new THREE.PerspectiveCamera(CAMERA.defaultFov, 1, 0.03, 160);
   private readonly blocks: VoxelMeshes;
   private readonly tnt = new TntMeshes();
@@ -239,6 +241,12 @@ export class Mc189Renderer {
     this.showProjectileTrails = options.showProjectileTrails ?? false;
     this.blocks = new VoxelMeshes(options.blockColor);
     this.scene.background = new THREE.Color(0xeef3f7);
+    if (options.editorGrid) {
+      this.grid = new THREE.GridHelper(80, 80, 0x7d93a7, 0xb5c4d2);
+      this.grid.material.transparent = true;
+      this.grid.material.opacity = .55;
+      this.scene.add(this.grid);
+    }
     const sun = new THREE.DirectionalLight(0xffffff, 1.6);
     sun.position.set(6, 12, 4);
     this.cracks.visible = this.cracks.matrixAutoUpdate = false;
@@ -266,6 +274,10 @@ export class Mc189Renderer {
 
   setGhostPose(pose: GhostFrame | null) {
     this.ghost.update(pose);
+  }
+
+  setEditorGrid(origin: Vec3) {
+    this.grid?.position.set(origin.x, origin.y - .005, origin.z);
   }
 
   startReplay(clip: ReplayClip, options: ReplayStartOptions = {}) {
@@ -568,7 +580,7 @@ export class Mc189Renderer {
     this.tnt.sync(sim.primedTnt, t);
     this.shots.sync(sim.projectiles, t, this.showProjectileTrails);
     const target = getMouseOver(sim.world, sim.player, sim.entities, sim.creative, sim.profile, t, sim.projectiles);
-    this.selection.visible = target.type === 'BLOCK';
+    this.selection.visible = !this.grid && target.type === 'BLOCK';
     if (target.type === 'BLOCK') {
       const p = target.blockPos;
       this.selection.matrix.copy(blockTransform(p, sim.world.getBlock(p.x, p.y, p.z)!, 0.004));
@@ -601,6 +613,7 @@ export class Mc189Renderer {
     this.disposed = true;
     this.teardownReplay(false);
     this.observer.disconnect();
+    this.grid?.dispose();
     this.pointerLock.dispose();
     this.viewmodel.dispose();
     this.blocks.dispose();

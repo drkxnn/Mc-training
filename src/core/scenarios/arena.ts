@@ -1,11 +1,37 @@
 import {
   attackEntity, BEDWARS_FIREBALL_PROFILE, getMouseOver, ICE, LivingEntityState,
   Mc189Simulation, onUpdateWalkingPlayer, PACKED_ICE, SLIME, SOLID_BLOCK, VoxelWorld, WATER,
-  type MovementInput,
+  BED_FOOT, BED_HEAD, BLAST_GLASS, ENDSTONE, OBSIDIAN, WOOD_PLANKS, WOOL, ladderBlock, terrain,
+  type BlockState, type MovementInput,
 } from '../physics/mc189';
-import type { Bot, DrillBlueprintV1, Spawn } from './schema';
+import type { Bot, Cell, DrillBlueprintV1, Material, Spawn } from './schema';
 
-const materials = { solid: SOLID_BLOCK, ice: ICE, packed_ice: PACKED_ICE, slime: SLIME, water: WATER };
+const materials: Record<Material, BlockState> = {
+  solid: SOLID_BLOCK, ice: ICE, packed_ice: PACKED_ICE, slime: SLIME, water: WATER, ladder: ladderBlock('north'),
+  wool: WOOL, wood_planks: WOOD_PLANKS, endstone: ENDSTONE, obsidian: OBSIDIAN, blast_glass: BLAST_GLASS,
+  bed_head: BED_HEAD, bed_foot: BED_FOOT, goal: { ...terrain('buildable_all'), goal: true },
+  no_place: terrain('no_place'), buildable_all: terrain('buildable_all'), ladder_only: terrain('ladder_only'),
+  water_only: terrain('water_only'), player_placed: terrain('player_placed'),
+};
+
+// Ordered overlays are shared by the runner and the editor, including overlapping primitives.
+export function* cells(world: DrillBlueprintV1['world']): Generator<Cell> {
+  for (const { min, max, block } of world.primitives) {
+    for (let x = min.x; x <= max.x; x++) for (let y = min.y; y <= max.y; y++)
+      for (let z = min.z; z <= max.z; z++) yield { x, y, z, block };
+  }
+  yield* world.blocks ?? [];
+}
+
+export function buildWorld(source: DrillBlueprintV1['world']) {
+  const world = new VoxelWorld();
+  for (const { x, y, z, block, facing } of cells(source)) {
+    const state = facing && block === 'ladder' ? ladderBlock(facing)
+      : facing && (block === 'bed_head' || block === 'bed_foot') ? { ...materials[block], facing } : materials[block];
+    world.setBlock(x, y, z, state, block === 'player_placed');
+  }
+  return world;
+}
 
 export function spawn({ x, y, z, yaw, pitch }: Spawn) {
   const e = new LivingEntityState(x, y, z, true);
@@ -16,6 +42,7 @@ export function spawn({ x, y, z, yaw, pitch }: Spawn) {
 }
 
 function steer(e: LivingEntityState, bot: Bot, sim: Mc189Simulation, tick: number): MovementInput {
+  if (bot.type === 'stationary' || tick <= 0) return {};
   const { player } = sim;
   const dx = player.posX - e.posX, dz = player.posZ - e.posZ;
   const distance = Math.hypot(dx, dz);
@@ -43,8 +70,7 @@ function steer(e: LivingEntityState, bot: Bot, sim: Mc189Simulation, tick: numbe
 }
 
 export function createArena(b: DrillBlueprintV1, ping = 0, impulse = true, smartBotAi = false) {
-  const world = new VoxelWorld();
-  for (const p of b.world.primitives) world.fillBox(p.min, p.max, materials[p.block]);
+  const world = buildWorld(b.world);
   const player = spawn(b.world.playerSpawn);
   const kb = b.rules.startKnockback;
   if (impulse && kb) {
@@ -54,18 +80,27 @@ export function createArena(b: DrillBlueprintV1, ping = 0, impulse = true, smart
     player.onGround = false;
   }
   const entities = b.entities.bots.map(bot => spawn(bot.spawn));
+  const config = (e: LivingEntityState) => b.entities.bots[entities.indexOf(e)];
+  const smart = (bot: Bot) => bot.type !== 'stationary' && bot.type !== 'fireball_shooter'
+    && (bot.smartBotAi ?? smartBotAi);
+  const starts = new WeakMap<LivingEntityState, number>();
+  const elapsed = (e: LivingEntityState, tick: number) => {
+    if (!starts.has(e)) starts.set(e, tick - 1 + Math.ceil((config(e).botStartDelaySec ?? 0) * 20));
+    return tick - starts.get(e)!;
+  };
+  const active = (e: LivingEntityState, tick: number) => smart(config(e)) && elapsed(e, tick) > 0;
   const fireballProfile = { ...BEDWARS_FIREBALL_PROFILE, ...b.physics?.fireballProfile };
   const sim: Mc189Simulation = new Mc189Simulation({
     world, player, entities, disableRandomSpread: true,
     profile: { ...b.physics?.profile, simulatedPingMs: b.physics?.simulatedPingMs ?? ping },
     fireballProfile: { ...fireballProfile, cooldownTicks: b.loadout.fireballCooldown ?? fireballProfile.cooldownTicks },
-    smartBotAi,
-    botActive: e => b.entities.bots[entities.indexOf(e)].type !== 'fireball_shooter',
-    entityInput: (e, tick): MovementInput => steer(e, b.entities.bots[entities.indexOf(e)], sim, tick),
+    hasteLevel: b.loadout.hasteLevel, efficiencyLevel: b.loadout.efficiencyLevel,
+    smartBotAi: b.entities.bots.some(smart), botActive: active, botSpeed: e => config(e).speed,
+    entityInput: (e, tick): MovementInput => steer(e, config(e), sim, elapsed(e, tick)),
   });
   if (sim.botAi) sim.subscribe(event => {
-    if (event.type === 'tick') entities.forEach((bot, i) => {
-      if (b.entities.bots[i].type !== 'fireball_shooter') sim.botAi?.attack(sim, bot);
+    if (event.type === 'tick') entities.forEach(bot => {
+      if (active(bot, event.tick)) sim.botAi?.attack(sim, bot);
     });
   });
   return sim;

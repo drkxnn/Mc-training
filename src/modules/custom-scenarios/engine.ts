@@ -11,8 +11,23 @@ function bounds({ min, max }: Zone) {
   return new AxisAlignedBB(min.x, min.y, min.z, max.x, max.y, max.z);
 }
 
+export function gridBox(grid: NonNullable<DrillBlueprintV1['entities']['gridTargets']>, i: number) {
+  const { size, zone: { min } } = grid;
+  const [nx, ny] = gridDimensions(grid);
+  const x = min.x + i % nx * size, y = min.y + Math.floor(i / nx) % ny * size;
+  const z = min.z + Math.floor(i / nx / ny) * size;
+  return new AxisAlignedBB(x, y, z, x + size, y + size, z + size);
+}
+
 export class ScenarioRunner extends RoundRun {
-  get hotbar() { return loadout(this.blueprint.loadout.items, this.slot); }
+  get hotbar() {
+    return loadout(this.blueprint.loadout.items.map(i => i === 'water_bucket' && !this.sim.bucketFull ? 'empty_bucket' : i), this.slot);
+  }
+  private startedAtTick?: number;
+  private brokenBed = false;
+  get timing() { return this.startedAtTick !== undefined; }
+  get elapsedTicks() { return this.ticks - (this.startedAtTick ?? this.ticks); }
+  override get progress() { return { elapsedMs: this.elapsedTicks * TICK_MS, hits: this.wins }; }
   slot = 1;
   private targets = new Map<number, RenderTargetBox>();
   private cursor = 0;
@@ -26,14 +41,16 @@ export class ScenarioRunner extends RoundRun {
 
   constructor(readonly blueprint: DrillBlueprintV1, read: () => TickInput, readonly smartBotAi = false) {
     super('custom-scenarios', read);
+    if ((blueprint.rules.timerStart ?? 'immediate') === 'immediate') this.startedAtTick = 0;
     this.reset();
   }
 
-  get hasValidAttempt() { return this.ticks > 0; }
+  get hasValidAttempt() { return this.elapsedTicks > 0; }
 
   protected arena() {
     this.slot = this.blueprint.loadout.startSlot;
     this.hits.clear();
+    this.brokenBed = false;
     this.targets.clear();
     this.refill();
     this.airborne = this.pearl = false;
@@ -44,14 +61,10 @@ export class ScenarioRunner extends RoundRun {
   private refill() {
     const grid = this.blueprint.entities.gridTargets;
     if (!grid) return;
-    const { size, zone: { min } } = grid;
-    const [nx, ny] = gridDimensions(grid);
     while (this.targets.size < grid.count) {
       const i = this.cursor++ % gridCapacity(grid);
       if (this.targets.has(i)) continue;
-      const x = min.x + i % nx * size, y = min.y + Math.floor(i / nx) % ny * size;
-      const z = min.z + Math.floor(i / nx / ny) * size;
-      this.targets.set(i, { id: String(i), box: new AxisAlignedBB(x, y, z, x + size, y + size, z + size) });
+      this.targets.set(i, { id: String(i), box: gridBox(grid, i) });
     }
   }
 
@@ -74,6 +87,9 @@ export class ScenarioRunner extends RoundRun {
   protected event(e: PhysicsEvent) {
     const { player } = this.sim;
     const score = this.blueprint.rules.scoreOn;
+    if (e.type === 'blockPlaced' && this.blueprint.rules.timerStart === 'first_block_placed')
+      this.startedAtTick ??= this.ticks;
+    if (e.type === 'blockBroken' && e.isBed && score === 'bed_break') this.brokenBed = true;
     if (e.type === 'attackHit') {
       this.hits.set(e.target, e.tick);
       if (score === 'entity_hit') this.successes++;
@@ -130,6 +146,9 @@ export class ScenarioRunner extends RoundRun {
       : keys;
     this.impacts.clear();
     sim.stepTick({ ...input, heldItem: item === 'blocks' ? 'block' : item });
+    const spawnPos = world.playerSpawn;
+    if (rules.timerStart === 'leave_spawn_zone' && (Math.floor(p.posX) !== Math.floor(spawnPos.x)
+      || Math.floor(p.posZ) !== Math.floor(spawnPos.z))) this.startedAtTick ??= this.ticks;
     for (const shot of new Set([...sim.projectiles, ...this.impacts.keys()])) {
       const end = this.impacts.get(shot);
       const expired = shot.ticksExisted >= 240 || shot.posY < world.voidY;
@@ -153,7 +172,12 @@ export class ScenarioRunner extends RoundRun {
       this.airborne ||= !p.onGround;
       this.landed = p.onGround ? this.landed + 1 : 0;
       const inZone = !rules.goalZone || bounds(rules.goalZone).expand(1e-6).contains({ x: p.posX, y: p.posY, z: p.posZ });
-      if ((this.pearl && p.onGround) || (rules.scoreOn === 'clutch_survive' && this.airborne && this.landed >= 4)) {
+      const onGoal = p.onGround && (rules.goalZone ? inZone :
+        sim.world.getBlock(Math.floor(p.posX), Math.floor(p.posY) - 1, Math.floor(p.posZ))?.goal);
+      if (this.brokenBed || (rules.scoreOn === 'goal_reached' && onGoal)) {
+        this.record(true, this.brokenBed ? 'Bett abgebaut' : 'Ziel erreicht', {});
+        reset = true;
+      } else if ((this.pearl && p.onGround) || (rules.scoreOn === 'clutch_survive' && this.airborne && this.landed >= 4)) {
         this.record(inZone, inZone ? 'Sicher gelandet' : 'Zielzone verfehlt', {});
         reset = true;
       }
@@ -162,13 +186,20 @@ export class ScenarioRunner extends RoundRun {
     for (let i = 0; i < this.successes && this.wins < goal; i++) this.record(true, 'Treffer', {});
     for (let i = 0; i < this.mistakes; i++) this.record(false, 'Verfehlt', {});
     this.successes = this.mistakes = 0;
-    this.done = this.wins >= goal || (rules.mode === 'timed' && this.ticks * TICK_MS >= rules.durationSec! * 1000);
+    this.done = this.wins >= goal || (rules.mode === 'timed' && this.elapsedTicks * TICK_MS >= rules.durationSec! * 1000);
     if (!this.done && reset) this.reset();
   }
 
   result(startedAt: string) {
     const { rules, id } = this.blueprint;
-    return this.summary(startedAt, { scenarioId: id, smartBotAi: this.smartBotAi, scoreOn: rules.scoreOn, endless: rules.mode === 'endless',
+    const result = this.summary(startedAt, { scenarioId: id, smartBotAi: !!this.sim.botAi, scoreOn: rules.scoreOn,
+      timerStart: rules.timerStart ?? 'immediate', endless: rules.mode === 'endless',
       simulatedPingMs: this.sim.profile.simulatedPingMs }, null);
+    result.durationMs = this.progress.elapsedMs;
+    if (this.startedAtTick) {
+      const offset = this.startedAtTick * TICK_MS;
+      result.events = result.events?.map(e => ({ ...e, timestamp: Math.max(0, e.timestamp - offset) }));
+    }
+    return result;
   }
 }

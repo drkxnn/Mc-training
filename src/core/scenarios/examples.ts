@@ -38,11 +38,13 @@ export function promptText() {
   return [
     'Erstelle genau ein DrillBlueprintV1-JSON ohne Markdown oder Code. Nutze nur diese Felder (? optional).',
     'schemaVersion=1, id (1–80 A-Z a-z 0-9 _ -), name, description, tags:string[]. +Y oben, Block 1×1×1. V={x,y,z} ±256, Z={min:V,max:V}, Spawn={x,y,z,yaw,pitch} in Grad (0 nach +Z, Pitch ±90 positiv abwärts).',
-    'world={voidY,playerSpawn:Spawn,primitives:[{type:' + shapes.join('|') + ',block:' + blocks.join('|') + ',min:V,max:V}]}. Ganzzahlig inklusiv, max. 16000 Blöcke. platform/bridge flach, wall 1 dick, block min=max. Spawn frei auf Boden.',
+    'world={voidY,playerSpawn:Spawn,primitives:[{type:' + shapes.join('|') + ',block,min:V,max:V}],blocks?:[{x,y,z,block,facing?:north|south|east|west}]}. 0–128 Primitive, dann Einzelblöcke. Ganzzahlig inklusiv, zusammen 1–16000. platform/bridge flach, wall 1 dick, block min=max. Spawn frei auf Boden.',
+    'block = ' + blocks.join('|') + '. Bettfuß und Kopf zusammen setzen (Standard +Z). facing bestimmt Bett- und Leiterrichtung.',
+    'Blau buildable_all erlaubt alles. Grau no_place verhindert Platzieren für Anti-Cheese-Parkours. Gelb ladder_only nur Leitern seitlich, Cyan water_only nur Wasser. Grün goal markiert das Ziel, Sandbeige player_placed gesetzte Blöcke.',
     'physics? alle Werte einzeln optional, Ping 0–150 ms: ' + JSON.stringify({ profile, simulatedPingMs, fireballProfile: BEDWARS_FIREBALL_PROFILE }),
-    'loadout={items:[' + items.join('|') + '],startSlot (ab 1),allowMovement?:boolean,fireballCooldown?:Ticks,bowDrawRule?:free|half|full}',
-    'entities={bots:[{type:' + behaviors.join('|') + ',spawn:Spawn,speed:0..1,baiting?:boolean}],gridTargets?:{zone:Z,size:0.1..8,count:1..32}}. Boxen müssen in die Zone passen.',
-    'rules={mode:timed|target_count|endless,durationSec? (bei timed),targetCount? (bei target_count),startKnockback?:V,onPlayerFall:reset|fail_attempt,scoreOn:' + scores.join('|') + ',goalZone?:Z}. Wähle passende Items, Bots und Ziele (Perle braucht goalZone).',
+    'loadout={items:[' + items.join('|') + '],startSlot (1–9),allowMovement?:boolean,fireballCooldown?:Ticks,bowDrawRule?:free|half|full,hasteLevel?:0..2,efficiencyLevel?:0..5}. 1–9 Slots, hand für leer.',
+    'entities={bots:[{type:' + behaviors.join('|') + ',spawn:Spawn,speed:0..1,baiting?:boolean,smartBotAi?:boolean,botStartDelaySec?:0..3600}],gridTargets?:{zone:Z,size:0.1..8,count:1..32}}. Bis 12 Bots. smartBotAi aktiviert Nahkampf-KI außer bei stationary und fireball_shooter. Boxen müssen in die Zone passen.',
+    'rules={mode:timed|target_count|endless,durationSec? (bei timed),targetCount? (bei target_count),timerStart?:immediate|first_block_placed|leave_spawn_zone,startKnockback?:V,onPlayerFall:reset|fail_attempt,scoreOn:' + scores.join('|') + ',goalZone?:Z}. Timer sofort, ab erstem Block/Leiter oder nach Verlassen des Spawn-Blocks (X/Z). Für Parkour goal_reached mit goal oder goalZone, für Bett bed_break, für Perle goalZone.',
     ...examples.slice(0, 2).map(b => JSON.stringify(b)),
   ].join('\n');
 }

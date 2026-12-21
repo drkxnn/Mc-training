@@ -80,6 +80,7 @@ export interface SimulationOptions extends ToolLoadout {
   readInput?: () => TickInput;
   smartBotAi?: boolean | BotAiProfile;
   botActive?: (entity: LivingEntityState, tick: number) => boolean;
+  botSpeed?: (entity: LivingEntityState) => number;
   entityInput?: (entity: LivingEntityState, tick: number) => MovementInput;
   seed?: number;
 }
@@ -143,6 +144,7 @@ export class Mc189Simulation {
   private readonly readInput?: SimulationOptions['readInput'];
   readonly botAi?: BotAi;
   private readonly botActive?: SimulationOptions['botActive'];
+  private readonly botSpeed?: SimulationOptions['botSpeed'];
   private readonly entityInput?: SimulationOptions['entityInput'];
   /** Server -> client delay in ticks, see pingDelayTicks. 0 without simulated ping. */
   readonly oneWayTicks: number;
@@ -194,6 +196,7 @@ export class Mc189Simulation {
     this.readInput = options.readInput;
     this.entityInput = options.entityInput;
     this.botActive = options.botActive;
+    this.botSpeed = options.botSpeed;
     if (options.smartBotAi) this.botAi = new BotAi(options.smartBotAi === true ? undefined : options.smartBotAi, options.seed);
     this.random = replayRandom(options.seed);
     this.shots = new ProjectileSystem(this, this.random, (event, time) => this.emit(event, time));
@@ -660,7 +663,10 @@ export class Mc189Simulation {
     for (const e of this.entities) {
       if (!e.id) e.id = this.nextEntityId++;
       if (this.botAi && (this.botActive?.(e, this.tickCount) ?? true)) {
-        this.move(e, this.botAi.input(this, e));
+        const steering = this.botAi.input(this, e);
+        const speed = this.botSpeed?.(e) ?? 1;
+        this.move(e, { ...steering, moveForward: (steering.moveForward ?? 0) * speed,
+          moveStrafe: (steering.moveStrafe ?? 0) * speed });
         onUpdateWalkingPlayer(e);
       } else this.move(e, this.entityInput?.(e, this.tickCount) ?? {});
     }

@@ -1,6 +1,9 @@
 import { BEDWARS_FIREBALL_PROFILE, VANILLA_189_PROFILE, type Vec3 } from '../physics/mc189';
 import { createArena } from './arena';
-import { behaviors, blocks, items, scores, shapes, type DrillBlueprintV1, type Zone } from './schema';
+import { behaviors, blocks, items, scores, shapes, timerStarts, type DrillBlueprintV1, type Zone } from './schema';
+
+export const MAX_BLOCKS = 16000;
+export const MAX_JSON_LENGTH = 3_000_000;
 
 type Check = (v: unknown, path: string, errors: string[]) => void;
 export type Validation = { ok: true; value: DrillBlueprintV1; errors: [] } | { ok: false; errors: string[] };
@@ -61,7 +64,9 @@ const structure = object({
   name: label, description: check(v => typeof v === 'string' && v.length <= 1000, 'muss Text bis 1000 Zeichen sein'),
   tags: list(label, 0, 20),
   world: object({
-    primitives: list(object({ type: oneOf(shapes), block: oneOf(blocks), min: cell, max: cell }), 1, 128),
+    primitives: list(object({ type: oneOf(shapes), block: oneOf(blocks), min: cell, max: cell }), 0, 128),
+    blocks: optional(list(object({ ...coords(range(-256, 256, true)), block: oneOf(blocks),
+      facing: optional(oneOf(['north', 'south', 'west', 'east'])) }), 0, MAX_BLOCKS)),
     voidY: range(-256, 255), playerSpawn: spawn,
   }),
   physics: optional(object({
@@ -69,15 +74,18 @@ const structure = object({
     simulatedPingMs: optional(range(0, 150)),
   })),
   loadout: object({
-    items: list(oneOf(items), 1, 6), startSlot: range(1, 6, true), allowMovement: optional(bool),
+    items: list(oneOf(items), 1, 9), startSlot: range(1, 9, true), allowMovement: optional(bool),
+    hasteLevel: optional(range(0, 2, true)), efficiencyLevel: optional(range(0, 5, true)),
     fireballCooldown: optional(ticks), bowDrawRule: optional(oneOf(['free', 'half', 'full'])),
   }),
   entities: object({
-    bots: list(object({ type: oneOf(behaviors), spawn, speed: range(0, 1), baiting: optional(bool) }), 0, 12),
+    bots: list(object({ type: oneOf(behaviors), spawn, speed: range(0, 1), baiting: optional(bool),
+      smartBotAi: optional(bool), botStartDelaySec: optional(range(0, 3600)) }), 0, 12),
     gridTargets: optional(object({ zone, size: range(0.1, 8), count: range(1, 32, true) })),
   }),
   rules: object({
-    mode: oneOf(['timed', 'target_count', 'endless']), durationSec: optional(range(1, 3600, true)),
+    mode: oneOf(['timed', 'target_count', 'endless']), timerStart: optional(oneOf(timerStarts)),
+    durationSec: optional(range(1, 3600, true)),
     targetCount: optional(range(1, 10000, true)), startKnockback: optional(object(coords(range(-4, 4)))),
     onPlayerFall: oneOf(['reset', 'fail_attempt']), scoreOn: oneOf(scores), goalZone: optional(zone),
   }),
@@ -90,14 +98,15 @@ export function validateBlueprint(raw: unknown): Validation {
   const b = raw as DrillBlueprintV1;
   const { rules, loadout, entities } = b;
   if (loadout.startSlot > loadout.items.length) errors.push('loadout.startSlot verweist auf einen leeren Slot');
-  if (new Set(loadout.items).size !== loadout.items.length) errors.push('loadout.items enthält doppelte Items');
+  if (rules.timerStart === 'first_block_placed' && !loadout.items.some(i => i === 'blocks' || i === 'ladder'))
+    errors.push('loadout.items benötigt blocks oder ladder für first_block_placed');
   if (rules.mode === 'timed' && !rules.durationSec) errors.push('rules.durationSec fehlt für timed');
   if (rules.mode === 'target_count' && !rules.targetCount) errors.push('rules.targetCount fehlt für target_count');
   const axes: (keyof Vec3)[] = ['x', 'y', 'z'];
   function ordered({ min, max }: Zone, path: string) {
     for (const axis of axes) if (max[axis] < min[axis]) errors.push(path + '.max.' + axis + ' liegt unter min.' + axis);
   }
-  let volume = 0;
+  let volume = b.world.blocks?.length ?? 0;
   b.world.primitives.forEach((p, i) => {
     const path = 'world.primitives[' + i + ']';
     ordered(p, path);
@@ -107,7 +116,10 @@ export function validateBlueprint(raw: unknown): Validation {
         (['bridge', 'platform'].includes(p.type) && y !== 1) ||
         (p.type === 'wall' && x !== 1 && z !== 1)) errors.push(path + ' hat ungeeignete Maße für ' + p.type);
   });
-  if (volume > 16000) errors.push('world.primitives darf höchstens 16000 Blöcke erzeugen');
+  if (volume < 1 || volume > MAX_BLOCKS) errors.push('world.primitives und world.blocks müssen zusammen 1–16000 Blöcke erzeugen');
+  const has = (block: string) => b.world.primitives.some(p => p.block === block) || b.world.blocks?.some(c => c.block === block);
+  if (rules.scoreOn === 'goal_reached' && !rules.goalZone && !has('goal')) errors.push('goal_reached benötigt goal oder rules.goalZone');
+  if (rules.scoreOn === 'bed_break' && !has('bed_head') && !has('bed_foot')) errors.push('bed_break benötigt ein Bett');
   if (rules.goalZone) ordered(rules.goalZone, 'rules.goalZone');
   const grid = entities.gridTargets;
   if (grid) {
@@ -167,7 +179,7 @@ export function validateScenarioHeadless(raw: unknown): Validation {
 }
 
 export function parseScenario(text: string): Validation {
-  if (text.length > 100000) return { ok: false, errors: ['$ überschreitet 100000 Zeichen'] };
+  if (text.length > MAX_JSON_LENGTH) return { ok: false, errors: ['$ überschreitet ' + MAX_JSON_LENGTH + ' Zeichen'] };
   try { return validateScenarioHeadless(JSON.parse(text)); }
   catch (e) { return { ok: false, errors: ['$ ungültiges JSON – ' + String(e)] }; }
 }
