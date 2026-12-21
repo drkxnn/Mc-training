@@ -12,6 +12,7 @@ import { wtapCpsModule } from '../../modules/wtap-cps';
 import { kbReducingModule } from '../../modules/kb-reducing';
 import { parkourTrainerModule } from '../../modules/parkour-trainer';
 import { bedBreakModule } from '../../modules/bed-break';
+import { blockExtensionsModule } from '../../modules/block-extensions';
 import type { ModuleContract, ModuleId, ModulePhase, ModuleStatus } from '../types';
 
 const REGISTERED_MODULES: readonly ModuleContract[] = [
@@ -29,6 +30,7 @@ const REGISTERED_MODULES: readonly ModuleContract[] = [
   kbReducingModule,
   parkourTrainerModule,
   bedBreakModule,
+  blockExtensionsModule,
 ];
 
 const MODULE_MAP = new Map<ModuleId, ModuleContract>(

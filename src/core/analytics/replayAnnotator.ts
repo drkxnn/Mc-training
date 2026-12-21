@@ -92,6 +92,11 @@ export function analyzeReplayAnnotations(replay: Pick<FullRun, 'frames'> & { mod
       }
       if (e.kind === 'fireballDeflected' && e.own) mark('highlight', 'Fireball-Deflect', 'Feuerball zurückgeschlagen');
     }
+    if (moduleId === 'block-extensions' && m?.extension) {
+      const { saved, gap, blocks, peakCps, reason } = m.extension;
+      mark(saved ? 'highlight' : 'mistake', saved ? 'Clean Block-Extension' : reason,
+        gap + 'b · ' + blocks + ' gesetzt · ' + peakCps + ' Peak-Placement-CPS', 1);
+    }
     if (moduleId === 'kb-reducing' && m) {
       if (m.jumpResetDelta === 0) mark('highlight', 'Perfect Jump Reset', 'Absprung im Impuls-Tick');
       if (m.jumpResetDelta !== undefined && m.jumpResetDelta !== 0) {

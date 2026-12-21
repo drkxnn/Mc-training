@@ -9,6 +9,7 @@ export type KnownModuleId =
   | 'projectile-aim'
   | 'pearl-trainer'
   | 'clutch-trainer'
+  | 'block-extensions'
   | 'fireball-jump'
   | 'bridge-fight'
   | 'kb-reducing'

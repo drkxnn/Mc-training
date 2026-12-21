@@ -28,6 +28,7 @@ export const modes: Record<Exclude<KnownModuleId, 'custom-scenarios'>, string[]>
   'kb-reducing': ['cps-reduce', 'jump-reset', 'hitselect', 'stationary-infinity'],
   'parkour-trainer': ['classic-speed', 'neo-precision', 'wall-block-parkour', 'ladder-water-parkour', 'bedwars-gauntlet'],
   'bed-break': ['speed-break', 'block-in-pressure'],
+  'block-extensions': ['5b', '7b', '9b', 'progressive'],
   'bridge-fight': ['rush', 'blocker', 'trade-hold'],
 };
 

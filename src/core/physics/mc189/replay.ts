@@ -132,6 +132,7 @@ export interface ReplayClip {
 }
 
 export interface ReplayMetrics {
+  extension?: { saved: boolean; gap: number; blocks: number; peakCps: number; reason: string };
   blockIn?: boolean;
   bedBreakTicks?: number;
   rushHit?: boolean;

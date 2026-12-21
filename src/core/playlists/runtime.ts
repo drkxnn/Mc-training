@@ -48,6 +48,8 @@ export function playlistConfig<T extends object>(moduleId: KnownModuleId, config
     case 'kb-reducing': return { ...config, mode, goal: 'endless' };
     case 'parkour-trainer': return { ...config, course: mode, mode: 'endless' };
     case 'bed-break': return { ...config, mode, goal: 'endless' };
+    case 'block-extensions': return { ...config, goal: 'endless', progressive: mode === 'progressive',
+      gapBlocks: mode === 'progressive' ? 5 : Number.parseInt(mode, 10) };
     case 'clutch-trainer':
       return { ...config, mode, goal: 'endless', ...(['water-mlg','ladder-clutch'].includes(mode) && { height: 25 }) };
     case 'fireball-jump': return { ...config, mode, goal: 'endless' };

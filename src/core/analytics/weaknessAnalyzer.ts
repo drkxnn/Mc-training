@@ -95,6 +95,9 @@ export function analyzeWeaknesses(sessions: readonly SessionResult[],
         success(rows, 'Perlen-Landungen', 'Übe den flacheren Zielanflug auf große Plattformen.');
         break;
       }
+      case 'block-extensions':
+        success(rows, 'Block-Extensions', 'Springe erst an der Kante ab und ziele im Flug auf die blaue Seitenwand.');
+        break;
       case 'clutch-trainer':
         success(mode(rows, 'water-mlg'), 'Water-MLG', 'Ziele senkrecht nach unten und setze das Wasser kurz vor der Landung.');
         success(mode(rows, 'ladder-clutch'), 'Ladder-Clutch', 'Ziele beim Fallen auf die Wand auf Fußhöhe.');

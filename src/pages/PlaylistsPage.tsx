@@ -11,6 +11,7 @@ const button = 'border border-neutral-400 px-2.5 py-1 hover:bg-neutral-100 disab
 const field = 'border border-neutral-400 p-1';
 const targets: Partial<Record<KnownModuleId, string>> = {
   'bed-break': 'Betten',
+  'block-extensions': 'Saves',
   'parkour-trainer': 'Zieleinläufe',
   'kb-reducing': 'Erfolge',
   'bridge-rhythm': 'Blöcke', 'quickbuy-drill': 'Items', 'pearl-trainer': 'Landungen',
