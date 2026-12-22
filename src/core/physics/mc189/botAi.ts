@@ -295,12 +295,18 @@ export class BotAi {
     };
   }
 
+  readyToAttack(bot: LivingEntityState, tick: number) {
+    const state = this.state(bot);
+    return tick >= state.nextClick && (!this.profile.hitSelect || tick >= state.pauseUntil);
+  }
+
   /** Modules choose the attack window. Combat validates the live ray after movement. */
   attack(sim: Mc189Simulation, bot: LivingEntityState, player = sim.player) {
     const { tickCount: tick, world, profile } = sim;
     const state = this.state(bot);
+    const frame = sim.playerFrame(bot);
     if (!bot.alive || !player.alive || bot.isDrawingBow || bot.isBlocking || bot.isUsingItem || bot.leftClickCounter ||
-        tick < state.nextClick || (this.profile.hitSelect && tick < state.pauseUntil)) return;
+        (frame?.tick === tick && !frame.attack) || !this.readyToAttack(bot, tick)) return;
     const x = player.posX - bot.posX, z = player.posZ - bot.posZ;
     const distance = Math.hypot(x, z);
     if (distance >= 3.8 ||

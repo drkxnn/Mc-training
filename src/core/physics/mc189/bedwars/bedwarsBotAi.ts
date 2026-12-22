@@ -1,3 +1,4 @@
+import type { PlayerInputFrame, ShopAction } from '../../../multiplayer/types';
 import type { Vec3 } from '../aabb';
 import { smartBotSkills, type SmartBotSkill } from '../botAi';
 import { BlockBreaking } from '../breaking';
@@ -9,8 +10,8 @@ import { center, inBase, opponent, type Team } from './bedwarsMap';
 import type { BedwarsMatch } from './bedwarsMatch';
 import { BedwarsNavigator, botRay, facePoint, placementAim, placeFromInventory } from './bedwarsNavigation';
 import { distanceXZ, footCell, standingCell, walkable } from './bedwarsPath';
-import { buy, inReach } from './bedwarsShop';
-import { ticksUntilDrop, type Fighter, type Generator } from './bedwarsState';
+import { inReach } from './bedwarsShop';
+import { assignSlot, ticksUntilDrop, type Equipment, type Fighter, type Generator } from './bedwarsState';
 import { approachCell, bedCenter, bestTool, gemTrip, missingCover, nextPurchase, onBridge, pearlAim, styles, visibleDefense } from './bedwarsStrategy';
 
 export type BedwarsBotState =
@@ -58,6 +59,9 @@ export class BedwarsBotAi {
   smart = false;
   movement: MovementInput = {};
   private action?: Action;
+  private shopAction?: ShopAction;
+  private selected: Equipment | null = 'sword';
+  private frame?: PlayerInputFrame;
   private nextBuy = 0;
   private nextBuild = 0;
   private nextTrip = 0;
@@ -101,7 +105,8 @@ export class BedwarsBotAi {
 
   plan(match: BedwarsMatch) {
     this.smart = false;
-    this.action = undefined;
+    this.action = this.shopAction = this.frame = undefined;
+    this.selected = 'sword';
     const side = match.sides[this.team];
     if (!side.actor.alive) {
       this.movement = {};
@@ -116,6 +121,19 @@ export class BedwarsBotAi {
       this.movement.sprint = false;
     }
     if (!this.smart) this.movement.useItem ??= false;
+  }
+
+  /** Navigation and melee have different timing, but submit the same buttons, slot and purchase. */
+  selectFrame(side: Fighter, frame: PlayerInputFrame) {
+    const action = this.action;
+    if (action?.kind === 'mine') frame.attack = true;
+    else if (action) frame.use = true;
+    if (this.shopAction) frame.shopAction = this.shopAction;
+    if (this.selected && !side.slots.includes(this.selected)) assignSlot(side, this.selected);
+    const index = side.slots.indexOf(this.selected);
+    frame.selectedSlot = index >= 0 ? index + 1 : 1;
+    this.frame = frame;
+    return frame;
   }
 
   private decide(match: BedwarsMatch, side: Fighter): MovementInput {
@@ -141,7 +159,7 @@ export class BedwarsBotAi {
       (distance > 3 && !!traceSegment(match.world, eyePosition(actor), eyePosition(player)));
     if (!safeToEat) side.eatTicks = 0;
     if (safeToEat && (side.eatTicks || (side.hp <= 11 && !side.regenTicks && inv.gapple)) && eatApple(side, true)) {
-      actor.heldItem = 'gapple';
+      this.selected = actor.heldItem = 'gapple';
       return { sneak: true, useItem: true };
     }
     if (visible && inv.fireball && distance > 4.5 && distance < (bridge ? 20 : 10) &&
@@ -150,7 +168,7 @@ export class BedwarsBotAi {
       const x = player.posX + (player.posX - player.prevPosX) * flight;
       const z = player.posZ + (player.posZ - player.prevPosZ) * flight;
       this.action = { kind: 'fireball' };
-      actor.heldItem = 'fireball';
+      this.selected = actor.heldItem = 'fireball';
       return { ...facePoint(actor, { x, y: player.posY + (bridge ? .12 : .75), z }), sneak: true };
     }
 
@@ -221,6 +239,7 @@ export class BedwarsBotAi {
       const aim = pearlAim(match, this.team);
       if (aim) {
         this.action = { kind: 'pearl' };
+        this.selected = 'pearl';
         actor.heldItem = 'ender_pearl';
         return { ...aim, sneak: true };
       }
@@ -264,7 +283,7 @@ export class BedwarsBotAi {
     const item = nextPurchase(side, this.level, this.knownTool, repair, this.pushes, this.bridgeSeen);
     if (item) {
       if (tick >= this.nextBuy) {
-        if (buy(map, side, item).ok) this.stats.purchases++;
+        this.shopAction = { id: item };
         this.nextBuy = tick + this.style.shop;
       }
       return { ...facePoint(actor, center(map.bases[this.team].shop)) };
@@ -280,6 +299,7 @@ export class BedwarsBotAi {
   }
 
   private queueBlock(match: BedwarsMatch, dest: Vec3, item: MaterialItem) {
+    this.selected = item;
     match.sides[this.team].actor.heldItem = item === 'wood' ? 'blocks' : item === 'ladder' ? 'hand' : item;
     if (match.tickCount >= this.nextBuild) this.action = { kind: 'place', dest, item };
   }
@@ -352,7 +372,7 @@ export class BedwarsBotAi {
     if (defense && inv.tnt) {
       const aim = placementAim(match.world, actor, { ...ray.blockPos, y: ray.blockPos.y + 1 }, SOLID_BLOCK);
       if (aim) {
-        actor.heldItem = 'tnt';
+        this.selected = actor.heldItem = 'tnt';
         this.action = { kind: 'tnt' };
         return { ...aim, sneak: true };
       }
@@ -374,6 +394,7 @@ export class BedwarsBotAi {
         return { ...aim, sneak: true };
       }
     }
+    this.selected = bestTool(side, match.world.getBlock(ray.blockPos.x, ray.blockPos.y, ray.blockPos.z)!);
     this.action = { kind: 'mine' };
     return { ...facePoint(actor, target), sneak: true };
   }
@@ -381,7 +402,8 @@ export class BedwarsBotAi {
   act(match: BedwarsMatch) {
     const side = match.sides[this.team], enemySide = match.sides[opponent(this.team)];
     const { actor } = side;
-    if (!actor.alive || side.hp <= 0 || match.winner) return;
+    const frame = this.frame;
+    if (!frame || frame.tick !== match.tickCount || !actor.alive || side.hp <= 0 || match.winner) return;
     if (actor.leftClickCounter && this.action?.kind === 'mine') this.action = undefined;
     if (!this.smart) {
       actor.headYaw = actor.yaw;
@@ -389,13 +411,14 @@ export class BedwarsBotAi {
     }
     if (this.action?.kind !== 'mine') this.breaking.tick(match.world, actor, undefined, {}, false, false);
     if (this.smart) {
-      if (enemySide.hp > 0 && match.combatFor(this.team)?.attack(match, actor, enemySide.actor)) {
+      if (frame.attack && enemySide.hp > 0 && match.combatFor(this.team)?.attack(match, actor, enemySide.actor)) {
         match.combatFor(enemySide.team)?.tookHit(enemySide.actor, match.tickCount);
         this.stats.hits++;
         side.stats.hits++;
       }
       return;
     }
+    if (this.action?.kind === 'mine' ? !frame.attack : !frame.use) return;
     switch (this.action?.kind) {
       case 'fireball': match.launchFireball(actor); break;
       case 'pearl':

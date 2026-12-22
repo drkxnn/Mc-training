@@ -1,9 +1,10 @@
 import { loadout } from '../../core/ui/hotbar';
+import { bridgeArena } from '../../core/physics/mc189/duelArenas';
 import { BridgeTactics } from './bridgeTactics';
 import { soundEngine } from '../../core/audio/soundEngine';
 import {
   type SmartBotSkill, attackEntity, clamp, getMouseOver, LivingEntityState, Mc189Simulation, onUpdateWalkingPlayer,
-  smartProfile, TICK_MS, VoxelWorld, wrapAngleTo180, type MovementInput, type PhysicsEvent, type TickInput,
+  smartProfile, TICK_MS, wrapAngleTo180, type MovementInput, type PhysicsEvent, type TickInput,
 } from '../../core/physics/mc189';
 import { Average, GOAL, percent, RoundRun, START } from '../../core/render/roundRun';
 import type { NormalizedInputEvent } from '../../core/types';
@@ -57,18 +58,7 @@ export class FightRun extends RoundRun {
 
   protected arena() {
     const { length, width, bot } = this.config;
-    const world = new VoxelWorld()
-      .fillBox({ x: -2, y: 0, z: -5 }, { x: 2, y: 0, z: -1 }, START)
-      .fillBox({ x: 0, y: 0, z: 0 }, { x: width - 1, y: 0, z: length - 1 }, START)
-      .fillBox({ x: -2, y: 0, z: length }, { x: 2, y: 0, z: length + 4 }, GOAL);
-    const middle = length / 2;
-    const holding = bot === 'trade-hold';
-    const player = new LivingEntityState(0.5, 1, holding ? middle - 2 : 0.5, true);
-    player.pitch = player.prevPitch = holding ? 9 : 3;
-    const opponent = new LivingEntityState(0.5, 1, holding ? middle + 2 : length - 0.5, true);
-    opponent.isPlayer = true;
-    opponent.yaw = opponent.prevYaw = 180;
-    opponent.heldItem = 'sword';
+    const { world, player, opponent } = bridgeArena(length, width, bot === 'trade-hold', START, GOAL);
     this.placed = this.blockedTicks = 0;
     this.slot = 'sword';
     this.lastAttack = -Infinity;

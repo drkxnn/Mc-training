@@ -1,3 +1,5 @@
+import { BotInputSource, frameKeys, movementKeys, steeringFrame } from '../../multiplayer/inputSources';
+import type { PlayerInputFrame, PlayerInputSource } from '../../multiplayer/types';
 import { BotAi, type BotAiProfile, type BotSkillInput } from './botAi';
 import type { Vec3 } from './aabb';
 import { BlockBreaking, type BlockBroken, type ToolLoadout, type ToolType } from './breaking';
@@ -68,7 +70,7 @@ type Action =
       ticksSinceHurt: number; attackerHurtResistantTime: number }
   | { type: 'playerFell'; fromY: number };
 
-export type PhysicsEvent = Action & { tick: number; timeMs: number; inputTimeMs?: number };
+export type PhysicsEvent = Action & { tick: number; timeMs: number; inputTimeMs?: number; actorId?: number };
 export interface SimulationOptions extends ToolLoadout {
   world?: VoxelWorld;
   player?: LivingEntityState;
@@ -80,6 +82,9 @@ export interface SimulationOptions extends ToolLoadout {
   creative?: boolean;
   block?: BlockState;
   readInput?: () => TickInput;
+  /** A controller for the second actor, using the same click and movement phases as player one. */
+  secondInput?: PlayerInputSource;
+  botFrame?: (frame: PlayerInputFrame) => PlayerInputFrame;
   smartBotAi?: boolean | BotAiProfile;
   smartBotSkill?: BotSkillInput | ((entity: LivingEntityState) => BotSkillInput);
   botActive?: (entity: LivingEntityState, tick: number) => boolean;
@@ -179,6 +184,37 @@ export type DelayPhase = 'pre' | 'post';
 interface DelayedEffect { tick: number; phase: DelayPhase; run: () => void }
 export type ServerVelocityMode = 'set' | 'add';
 
+/** Mutable client-side interaction state. The world, projectiles, rules and clock remain shared. */
+class PlayerActions {
+  swingTick = -Infinity;
+  leftClickCounter = 0;
+  rightClickDelayTimer = 0;
+  attackClicksThisTick = 0;
+  readonly breaking = new BlockBreaking();
+  breakingBlock = false;
+  lastHitTarget: LivingEntityState | null = null;
+  lastHitRawDamage = 0;
+  lastHitDamage = 0;
+  blockHitPendingForLastHit = false;
+  bowFromInput = false;
+  target: MouseOver = { type: 'MISS' };
+  frame?: PlayerInputFrame;
+
+  constructor(readonly actor: LivingEntityState, public block: BlockState,
+    readonly emit: (action: Action, time?: number) => void) {}
+
+  reset(world: VoxelWorld) {
+    this.leftClickCounter = this.rightClickDelayTimer = this.attackClicksThisTick = 0;
+    this.breaking.blockHitDelay = 0;
+    this.breaking.tick(world, this.actor, undefined, {}, false, false);
+    this.blockHitPendingForLastHit = this.breakingBlock = this.bowFromInput = false;
+    this.lastHitTarget = null;
+    this.swingTick = -Infinity;
+    this.frame = undefined;
+    this.target = { type: 'MISS' };
+  }
+}
+
 export class Mc189Simulation {
   readonly world: VoxelWorld;
   readonly player: LivingEntityState;
@@ -190,28 +226,32 @@ export class Mc189Simulation {
   readonly primedTnt: PrimedTnt[] = [];
   private readonly tntOwners = new WeakMap<PrimedTnt, LivingEntityState>();
   readonly tntProfile: Readonly<TntProfile>;
-  swingTick = -Infinity;
   bucketFull = true;
   private waterPlacement?: { pos: Vec3; tick: number };
   private fallStartY?: number;
   private lastJumpTick?: number;
   private nextEntityId = 1;
-  private bowFromInput = false;
   readonly creative: boolean;
-  block: BlockState;
   tickCount = 0;
   renderPartialTicks = 0;
-  leftClickCounter = 0;
-  rightClickDelayTimer = 0;
-  attackClicksThisTick = 0;
-  readonly breaking = new BlockBreaking();
   readonly loadout: ToolLoadout;
-  private breakingBlock = false;
-  private lastHitTarget: LivingEntityState | null = null;
-  private lastHitRawDamage = 0;
-  private lastHitDamage = 0;
-  private blockHitPendingForLastHit = false;
-  target: MouseOver = { type: 'MISS' };
+  private readonly primary: PlayerActions;
+  private readonly secondary?: PlayerActions;
+  private readonly externalInput?: PlayerInputSource;
+  private readonly botFrame?: SimulationOptions['botFrame'];
+  private readonly botSources = new WeakMap<LivingEntityState, BotInputSource>();
+  private readonly planned = new WeakMap<LivingEntityState, PlayerInputFrame>();
+  get block() { return this.primary.block; }
+  set block(value) { this.primary.block = value; }
+  get swingTick() { return this.primary.swingTick; }
+  set swingTick(value) { this.primary.swingTick = value; }
+  get leftClickCounter() { return this.primary.leftClickCounter; }
+  set leftClickCounter(value) { this.primary.leftClickCounter = value; }
+  get rightClickDelayTimer() { return this.primary.rightClickDelayTimer; }
+  set rightClickDelayTimer(value) { this.primary.rightClickDelayTimer = value; }
+  get attackClicksThisTick() { return this.primary.attackClicksThisTick; }
+  get breaking() { return this.primary.breaking; }
+  get target() { return this.primary.target; }
   private readonly random: () => number;
   private readonly listeners = new Set<(event: PhysicsEvent) => void>();
   private readonly readInput?: SimulationOptions['readInput'];
@@ -270,7 +310,16 @@ export class Mc189Simulation {
     }
     this.disableRandomSpread = options.disableRandomSpread ?? false;
     this.creative = options.creative ?? false;
-    this.block = options.block ?? SOLID_BLOCK;
+    const block = options.block ?? SOLID_BLOCK;
+    this.primary = new PlayerActions(this.player, block, (event, time) => this.emit(event, time));
+    this.externalInput = options.secondInput;
+    this.botFrame = options.botFrame;
+    if (this.externalInput) {
+      if (this.entities.length !== 1) throw new RangeError('A second controller requires exactly two players');
+      const actor = this.entities[0];
+      actor.isPlayer = true;
+      this.secondary = new PlayerActions(actor, block, (event, time) => this.emit(event, time, actor));
+    }
     this.readInput = options.readInput;
     this.entityInput = options.entityInput;
     this.botSteering = options.botSteering;
@@ -281,7 +330,7 @@ export class Mc189Simulation {
     this.botActive = options.botActive ?? (automatic ? e => e.heldItem === 'sword' || e.heldItem === 'kb_stick' : undefined);
     this.botSpeed = options.botSpeed;
     const ai = options.smartBotAi ?? true;
-    if (ai) this.botAi = new BotAi(ai === true ? undefined : ai,
+    if (ai && !this.externalInput) this.botAi = new BotAi(ai === true ? undefined : ai,
       options.seed, options.smartBotSkill);
     this.random = replayRandom(options.seed);
     this.shots = new ProjectileSystem(this, this.random, (event, time) => this.emit(event, time));
@@ -294,6 +343,7 @@ export class Mc189Simulation {
   }
 
   get projectiles() { return this.shots.active; }
+  tntOwner(tnt: PrimedTnt) { return this.tntOwners.get(tnt); }
 
   /** Number of queued server effects that have not been applied yet. */
   get pendingServerEffects() { return this.delayed.length; }
@@ -418,6 +468,7 @@ export class Mc189Simulation {
     const tnt = new PrimedTnt(this.nextEntityId++, result.blockPos, this.random, this.tntProfile.fuseTicks);
     this.primedTnt.push(tnt);
     this.tntOwners.set(tnt, owner);
+    if (owner === this.secondary?.actor) this.swingBotArm(owner);
     const position = { x: tnt.posX, y: tnt.posY, z: tnt.posZ };
     this.emit({ type: 'tntPrimed', id: tnt.id, position, fuse: tnt.fuse, ownerId: owner.id }, time);
     return tnt;
@@ -437,27 +488,38 @@ export class Mc189Simulation {
     }
   }
 
-  startBowDraw() {
-    const p = this.player;
+  private actions(actor: LivingEntityState) {
+    if (actor === this.player) return this.primary;
+    if (actor === this.secondary?.actor) return this.secondary;
+    throw new RangeError('Actor has no input controller');
+  }
+
+  protected resetActions(actor: LivingEntityState) {
+    if (actor === this.player || actor === this.secondary?.actor) {
+      this.cancelBowDraw(actor);
+      this.actions(actor).reset(this.world);
+    }
+    this.planned.delete(actor);
+  }
+
+  startBowDraw(p = this.player) {
     if (p.isUsingItem) return;
-    this.bowFromInput = false;
+    this.actions(p).bowFromInput = false;
     p.isDrawingBow = p.isUsingItem = true;
     p.bowChargeTicks = 0;
   }
 
-  releaseBow() {
-    const p = this.player;
+  releaseBow(p = this.player) {
     if (!p.isDrawingBow) return null;
     const charge = bowCharge(p.bowChargeTicks);
-    this.bowFromInput = p.isDrawingBow = p.isUsingItem = false;
+    this.actions(p).bowFromInput = p.isDrawingBow = p.isUsingItem = false;
     p.bowChargeTicks = 0;
     return charge < BOW.minChargeThreshold ? null : this.shots.shoot('arrow', p, charge, undefined, this.spawnDelay(p));
   }
 
-  cancelBowDraw() {
-    const p = this.player;
+  cancelBowDraw(p = this.player) {
     if (!p.isDrawingBow) return false;
-    this.bowFromInput = p.isDrawingBow = p.isUsingItem = false;
+    this.actions(p).bowFromInput = p.isDrawingBow = p.isUsingItem = false;
     p.bowChargeTicks = 0;
     return true;
   }
@@ -475,11 +537,12 @@ export class Mc189Simulation {
     return () => { this.listeners.delete(listener); };
   }
 
-  private emit(action: Action, inputTimeMs?: number) {
+  private emit(action: Action, inputTimeMs?: number, actor = this.player) {
     if (action.type === 'blockPlaced' || action.type === 'waterPlaced'
       || (action.type === 'tntPrimed' && action.ownerId === this.player.id))
-      this.swingTick = this.tickCount;
-    const event = { ...action, tick: this.tickCount, timeMs: this.tickCount * TICK_MS, inputTimeMs };
+      this.actions(actor).swingTick = this.tickCount;
+    const event: PhysicsEvent = { ...action, tick: this.tickCount, timeMs: this.tickCount * TICK_MS, inputTimeMs };
+    if (actor !== this.player) event.actorId = actor.id;
     for (const listener of this.listeners) listener(event);
   }
 
@@ -504,35 +567,35 @@ export class Mc189Simulation {
     return ticks;
   }
 
-  private attack(time?: number, clickIndexInTick = 0) {
-    if (this.leftClickCounter > 0) {
-      this.emit({ type: 'attackMiss', reason: 'COOLDOWN' }, time);
+  private attack(state: PlayerActions, time?: number, clickIndexInTick = 0) {
+    if (state.leftClickCounter > 0) {
+      state.emit({ type: 'attackMiss', reason: 'COOLDOWN' }, time);
       return;
     }
-    if (this.tickCount - this.swingTick >= 3) this.swingTick = this.tickCount;
-    const hit = this.target;
+    if (this.tickCount - state.swingTick >= 3) state.swingTick = this.tickCount;
+    const hit = state.target;
     if (hit.type === 'FIREBALL') {
-      this.shots.deflect(hit.projectile, this.player, true, time);
+      this.shots.deflect(hit.projectile, state.actor, true, time);
       return;
     }
     if (hit.type !== 'ENTITY') {
-      if (hit.type === 'BLOCK' && !this.creative) this.breakingBlock = true;
-      if (hit.type === 'MISS' && !this.creative) this.leftClickCounter = this.profile.missPenaltyTicks;
-      this.emit({ type: 'attackMiss', reason: hit.type }, time);
+      if (hit.type === 'BLOCK' && !this.creative) state.breakingBlock = true;
+      if (hit.type === 'MISS' && !this.creative) state.leftClickCounter = this.profile.missPenaltyTicks;
+      state.emit({ type: 'attackMiss', reason: hit.type }, time);
       return;
     }
     const target = hit.entity;
     const duringTargetHurtTime = target.hurtResistantTime > target.maxHurtResistantTime / COMBAT.invulnerabilityThresholdDivisor;
-    const snapshot = snapshotAttack(this.player, this.profile, this.world);
+    const snapshot = snapshotAttack(state.actor, this.profile, this.world);
     if (!snapshot.hasDamage) {
-      this.emit({ type: 'attackMiss', reason: 'INVULNERABLE' }, time);
+      state.emit({ type: 'attackMiss', reason: 'INVULNERABLE' }, time);
       return;
     }
     if (this.profile.clientSideAttackSlowdownDuringHurtTime) {
-      const slow = applyAttackerHitSlowdown(this.player, this.profile);
+      const slow = applyAttackerHitSlowdown(state.actor, this.profile);
       if (slow) {
-        this.emit({
-          type: 'kbReduceSlowdownApplied', attacker: this.player, target,
+        state.emit({
+          type: 'kbReduceSlowdownApplied', attacker: state.actor, target,
           ...slow, clickIndexInTick, duringTargetHurtTime,
         }, time);
       }
@@ -540,54 +603,44 @@ export class Mc189Simulation {
     if (this.rttTicks) {
       // Client: swing and hit slowdown now. Server: reach, damage and knockback after one RTT.
       this.delay(this.rttTicks, 'pre', () =>
-        this.resolveHit(hit, snapshot, clickIndexInTick, duringTargetHurtTime, time));
+        this.resolveHit(state, hit, snapshot, clickIndexInTick, duringTargetHurtTime, time));
       return;
     }
-    const result = resolveAttack(this.player, snapshot, target, this.world, this.profile, this.random);
-    if (!this.profile.clientSideAttackSlowdownDuringHurtTime && result.type === 'attackHit') {
-      const slow = applyAttackerHitSlowdown(this.player, this.profile);
-      if (slow) {
-        this.emit({
-          type: 'kbReduceSlowdownApplied', attacker: this.player, target,
-          ...slow, clickIndexInTick, duringTargetHurtTime,
-        }, time);
-      }
-    }
-    this.emitHit(result, hit, snapshot.fallDistance, time);
+    this.resolveHit(state, hit, snapshot, clickIndexInTick, duringTargetHurtTime, time);
   }
 
   private resolveHit(
-    hit: EntityHit, snapshot: AttackSnapshot,
+    state: PlayerActions, hit: EntityHit, snapshot: AttackSnapshot,
     clickIndexInTick: number, duringTargetHurtTime: boolean, time?: number,
   ) {
     const target = hit.entity;
-    const result = resolveAttack(this.player, snapshot, target, this.world, this.profile, this.random);
+    const result = resolveAttack(state.actor, snapshot, target, this.world, this.profile, this.random);
     if (!this.profile.clientSideAttackSlowdownDuringHurtTime && result.type === 'attackHit') {
-      const slow = applyAttackerHitSlowdown(this.player, this.profile);
+      const slow = applyAttackerHitSlowdown(state.actor, this.profile);
       if (slow) {
-        this.emit({
-          type: 'kbReduceSlowdownApplied', attacker: this.player, target,
+        state.emit({
+          type: 'kbReduceSlowdownApplied', attacker: state.actor, target,
           ...slow, clickIndexInTick, duringTargetHurtTime,
         }, time);
       }
     }
-    this.emitHit(result, hit, snapshot.fallDistance, time);
+    this.emitHit(state, result, hit, snapshot.fallDistance, time);
   }
 
-  private emitHit(result: AttackResult, hit: EntityHit, fallDistance = this.player.fallDistance, time?: number) {
+  private emitHit(state: PlayerActions, result: AttackResult, hit: EntityHit, fallDistance = state.actor.fallDistance, time?: number) {
     // Keep the original targeting ray even if the player turned during the RTT.
-    this.emit(result.type === 'attackHit' ? { ...result, hitDistance: hit.distance, hitVec: hit.hitVec } : result, time);
+    state.emit(result.type === 'attackHit' ? { ...result, hitDistance: hit.distance, hitVec: hit.hitVec } : result, time);
     if (result.type === 'attackHit') {
       if (this.botAi && this.entities.includes(result.target) && (this.botActive?.(result.target, this.tickCount) ?? true))
         this.botAi.tookHit(result.target, this.tickCount);
       if (result.critical) {
-        this.emit({
-          type: 'criticalHit', attacker: this.player, target: result.target,
+        state.emit({
+          type: 'criticalHit', attacker: state.actor, target: result.target,
           damage: result.damage, fallDistance, sprinting: result.sprintBonus,
         }, time);
       }
       if (result.swordBlocked) {
-        this.emit({
+        state.emit({
           type: 'blockHitApplied', entity: result.target, role: 'mitigation',
           rawDamage: result.rawDamage ?? result.damage, damage: result.damage,
         }, time);
@@ -595,50 +648,50 @@ export class Mc189Simulation {
       if (result.fullHit || result.knockbackLevel > 0) {
         const { target, sprintBonus, knockbackLevel } = result;
         const { motionX, motionY, motionZ } = target;
-        this.emit({ type: 'knockbackApplied', target, motionX, motionY, motionZ, sprintBonus, knockbackLevel }, time);
-        if (result.fullHit && this.player.hurtResistantTime > this.player.maxHurtResistantTime / COMBAT.invulnerabilityThresholdDivisor) {
-          this.emit({
-            type: 'hitSelectWindowHit', attacker: this.player, target,
-            ticksSinceHurt: Math.max(0, this.player.maxHurtResistantTime - this.player.hurtResistantTime),
-            attackerHurtResistantTime: this.player.hurtResistantTime,
+        state.emit({ type: 'knockbackApplied', target, motionX, motionY, motionZ, sprintBonus, knockbackLevel }, time);
+        if (result.fullHit && state.actor.hurtResistantTime > state.actor.maxHurtResistantTime / COMBAT.invulnerabilityThresholdDivisor) {
+          state.emit({
+            type: 'hitSelectWindowHit', attacker: state.actor, target,
+            ticksSinceHurt: Math.max(0, state.actor.maxHurtResistantTime - state.actor.hurtResistantTime),
+            attackerHurtResistantTime: state.actor.hurtResistantTime,
           }, time);
         }
       }
-      this.lastHitTarget = result.target;
-      this.lastHitRawDamage = result.rawDamage ?? result.damage;
-      this.lastHitDamage = result.damage;
-      this.blockHitPendingForLastHit = true;
+      state.lastHitTarget = result.target;
+      state.lastHitRawDamage = result.rawDamage ?? result.damage;
+      state.lastHitDamage = result.damage;
+      state.blockHitPendingForLastHit = true;
     }
   }
 
-  private use(input: TickInput, time?: number) {
-    if (input.breakingBlock ?? this.breakingBlock) return;
-    this.rightClickDelayTimer = PLACEMENT.rightClickDelayTicks;
+  private use(state: PlayerActions, input: TickInput, time?: number) {
+    if (input.breakingBlock ?? state.breakingBlock) return;
+    state.rightClickDelayTimer = PLACEMENT.rightClickDelayTicks;
     if (input.heldItem === 'water_bucket') this.useWaterBucket(time);
-    else if (input.heldItem === 'tnt') this.placeAndPrimeTnt(time);
-    else if (input.heldItem === 'snowball') this.throwSnowball(this.player, time);
-    else if (input.heldItem === 'ender_pearl') this.throwEnderPearl(this.player, time);
+    else if (input.heldItem === 'tnt') this.placeAndPrimeTnt(time, state.actor);
+    else if (input.heldItem === 'snowball') this.throwSnowball(state.actor, time);
+    else if (input.heldItem === 'ender_pearl') this.throwEnderPearl(state.actor, time);
     else if (input.heldItem === 'fireball') {
-      if (this.fireballProfile.throwFromItem) this.launchFireball(this.player, time);
+      if (this.fireballProfile.throwFromItem) this.launchFireball(state.actor, time);
     } else if (input.heldItem === 'bow') {
-      this.startBowDraw();
-      this.bowFromInput = true;
+      this.startBowDraw(state.actor);
+      state.bowFromInput = true;
     } else if (input.heldItem === 'sword') {
-      this.player.isUsingItem = this.player.isBlocking = true;
-      this.player.useTicks = COMBAT.swordBlockMaxUseTicks;
-      if (this.blockHitPendingForLastHit && this.lastHitTarget
-        && this.lastHitTarget.hurtResistantTime > this.lastHitTarget.maxHurtResistantTime / COMBAT.invulnerabilityThresholdDivisor) {
-        this.emit({
-          type: 'blockHitApplied', entity: this.player, role: 'blockhit',
-          rawDamage: this.lastHitRawDamage, damage: this.lastHitDamage,
+      state.actor.isUsingItem = state.actor.isBlocking = true;
+      state.actor.useTicks = COMBAT.swordBlockMaxUseTicks;
+      if (state.blockHitPendingForLastHit && state.lastHitTarget
+        && state.lastHitTarget.hurtResistantTime > state.lastHitTarget.maxHurtResistantTime / COMBAT.invulnerabilityThresholdDivisor) {
+        state.emit({
+          type: 'blockHitApplied', entity: state.actor, role: 'blockhit',
+          rawDamage: state.lastHitRawDamage, damage: state.lastHitDamage,
         }, time);
-        this.blockHitPendingForLastHit = false;
+        state.blockHitPendingForLastHit = false;
       }
     } else if (input.heldItem === 'kb_stick') {
       // Knockback stick has no right-click action in 1.8.9.
     } else if (!input.heldItem || input.heldItem === 'block' || input.heldItem === 'ladder') {
-      const block = input.heldItem === 'ladder' ? ladderBlock('north') : this.block;
-      this.emit(placeBlock(this.world, this.target, [this.player, ...this.entities, ...this.primedTnt], block, this.creative), time);
+      const block = input.heldItem === 'ladder' ? ladderBlock('north') : state.block;
+      state.emit(placeBlock(this.world, state.target, [this.player, ...this.entities, ...this.primedTnt], block, this.creative), time);
     }
   }
 
@@ -649,14 +702,14 @@ export class Mc189Simulation {
     return { ...this.loadout, ...input, toolType: input.toolType ?? tool };
   }
 
-  private handleClicks(input: TickInput) {
-    const p = this.player;
+  private handleClicks(state: PlayerActions, input: TickInput) {
+    const p = state.actor;
     if (input.knockbackEnchantLevel !== undefined) p.knockbackEnchantLevel = input.knockbackEnchantLevel;
     const stickOverride = input.heldItem === 'kb_stick' && input.knockbackEnchantLevel === undefined && p.knockbackEnchantLevel === 0;
     if (stickOverride) p.knockbackEnchantLevel = 1;
     try {
       if (p.isDrawingBow) {
-        if (this.bowFromInput && !input.useHeld && !input.useItem) this.releaseBow();
+        if (state.bowFromInput && !input.useHeld && !input.useItem) this.releaseBow(p);
       } else if (p.isUsingItem) {
         if (!input.useHeld && !input.useItem) {
           p.isUsingItem = p.isBlocking = false;
@@ -665,34 +718,34 @@ export class Mc189Simulation {
         // Even on the release tick both queues are discarded (§6.6).
       } else {
         const rawAttackClicks = input.attackClicks !== undefined ? input.attackClicks : input.attackClicksThisTick;
-        this.attackClicksThisTick = consume(
-          rawAttackClicks, (time, idx) => this.attack(time, idx), this.profile.maxAttackClicksPerTick,
+        state.attackClicksThisTick = consume(
+          rawAttackClicks, (time, idx) => this.attack(state, time, idx), this.profile.maxAttackClicksPerTick,
         );
-        consume(input.useClicks, time => this.use(input, time));
+        consume(input.useClicks, time => this.use(state, input, time));
       }
     } finally {
       if (stickOverride) p.knockbackEnchantLevel = 0;
     }
     if (input.useHeld && !p.isUsingItem) {
-      if (this.rightClickDelayTimer === 0) this.use(input);
+      if (state.rightClickDelayTimer === 0) this.use(state, input);
       else if (!input.heldItem || input.heldItem === 'block') {
         const clicks = input.useClicks;
         if (!(typeof clicks === 'number' ? clicks : clicks?.length)) {
-          this.emit({ type: 'blockPlaceFailed', reason: 'COOLDOWN' });
+          state.emit({ type: 'blockPlaceFailed', reason: 'COOLDOWN' });
         }
       }
     }
     // handleBlockBreaking runs AFTER both press queues. Held LMB alone
     // must not suppress a use while the miss penalty prevents mining.
-    const mining = (input.attackHeld || this.attackClicksThisTick > 0) && !p.isUsingItem && this.leftClickCounter === 0;
-    const pos = mining && this.target.type === 'BLOCK' ? this.target.blockPos : undefined;
-    if (pos && this.tickCount - this.swingTick >= 6) this.swingTick = this.tickCount;
-    const broken = this.breaking.tick(this.world, p, pos, pos ? this.miningTool(input) : this.loadout,
+    const mining = (input.attackHeld || state.attackClicksThisTick > 0) && !p.isUsingItem && state.leftClickCounter === 0;
+    const pos = mining && state.target.type === 'BLOCK' ? state.target.blockPos : undefined;
+    if (pos && this.tickCount - state.swingTick >= 6) state.swingTick = this.tickCount;
+    const broken = state.breaking.tick(this.world, p, pos, pos ? this.miningTool(input) : this.loadout,
       !!input.attackHeld, this.creative);
-    if (broken) this.emit(broken);
-    if (!input.attackHeld) this.leftClickCounter = 0;
-    this.breakingBlock = !broken && !this.creative && !!input.attackHeld && !p.isUsingItem
-      && this.leftClickCounter === 0 && this.target.type === 'BLOCK';
+    if (broken) state.emit(broken);
+    if (!input.attackHeld) state.leftClickCounter = 0;
+    state.breakingBlock = !broken && !this.creative && !!input.attackHeld && !p.isUsingItem
+      && state.leftClickCounter === 0 && state.target.type === 'BLOCK';
   }
 
   private move(entity: LivingEntityState, input: MovementInput) {
@@ -702,7 +755,7 @@ export class Mc189Simulation {
     const distance = entity.fallDistance;
     // Player clicks precede bot movement. Do not lose the first visible tick
     // when stepLivingMovement decrements a newly started damage animation.
-    const freshlyHurt = entity !== this.player && entity.hurtTime === COMBAT.hurtAnimationTicks &&
+    const freshlyHurt = (entity !== this.player || !!this.secondary) && entity.hurtTime === COMBAT.hurtAnimationTicks &&
       entity.hurtTimeAtTickStart !== entity.hurtTime;
     const edge = stepLivingMovement(entity, input, this.world, this.profile, snapshot => {
       this.emit({ type: 'jumpResetTriggered', entity, ...snapshot });
@@ -747,6 +800,96 @@ export class Mc189Simulation {
     }
   }
 
+  /** A controller never supplies an item, damage, reach or position. The mode equips the slot. */
+  protected selectFrame(_actor: LivingEntityState, _frame: PlayerInputFrame, keys: TickInput): TickInput {
+    return { ...keys, heldItem: 'sword' };
+  }
+
+  protected prepareInput(_actor: LivingEntityState, keys: TickInput): TickInput { return keys; }
+  protected selectBlock(actor: LivingEntityState, block: BlockState) { this.actions(actor).block = block; }
+
+  private readFrame(state: PlayerActions, frame: PlayerInputFrame) {
+    const keys = frameKeys(frame, state.frame);
+    state.frame = frame;
+    const actor = state.actor;
+    if (!actor.alive) return {};
+    // Look is applied before the survival ray, as it is for local mouse input.
+    actor.yaw = Math.fround(frame.yaw);
+    actor.pitch = Math.fround(clamp(frame.pitch, -90, 90));
+    return this.selectFrame(actor, frame, keys);
+  }
+
+  stepFrame(frame: PlayerInputFrame) {
+    this.stepTick(this.readFrame(this.primary, frame));
+  }
+
+  get secondInput(): PlayerInputSource | undefined {
+    return this.externalInput ?? (this.botAi && this.entities[0] ? this.botSource(this.entities[0]) : undefined);
+  }
+
+  playerFrame(actor: LivingEntityState) {
+    if (actor === this.player) return this.primary.frame;
+    if (actor === this.secondary?.actor) return this.secondary.frame;
+    return this.planned.get(actor);
+  }
+
+  private botSource(actor: LivingEntityState) {
+    let source = this.botSources.get(actor);
+    if (!source) {
+      source = new BotInputSource(tick => {
+        // Only the BedWars macro can hand steering between navigation and combat.
+        const combat = !this.botFrame || (this.botActive?.(actor, tick) ?? true);
+        let keys: MovementInput;
+        if (combat) {
+          const aim = this.botAi!.input(this, actor);
+          keys = this.botSteering?.(actor, aim, tick) ?? aim;
+        } else keys = this.entityInput?.(actor, tick) ?? {};
+        const frame = steeringFrame(tick, actor, keys);
+        frame.attack = combat && this.botAi!.readyToAttack(actor, tick);
+        const plan = this.botFrame?.(frame) ?? frame;
+        this.planned.set(actor, plan);
+        return plan;
+      });
+      this.botSources.set(actor, source);
+    }
+    return source;
+  }
+
+  private beginActions(state: PlayerActions, targets: LivingEntityState[]) {
+    state.attackClicksThisTick = 0;
+    if (state.rightClickDelayTimer > 0) state.rightClickDelayTimer--;
+    state.target = getMouseOver(this.world, state.actor, targets, this.creative, this.profile, 1, this.projectiles);
+  }
+
+  private processActions(state: PlayerActions, keys: TickInput) {
+    const p = state.actor;
+    if (p.isDrawingBow && keys.heldItem !== undefined && keys.heldItem !== 'bow') this.cancelBowDraw(p);
+    if (p.isBlocking && keys.heldItem !== undefined && keys.heldItem !== 'sword') {
+      p.isBlocking = p.isUsingItem = false;
+      p.useTicks = 0;
+    }
+    if (state.leftClickCounter > 0) state.leftClickCounter--;
+    if (state === this.primary) this.runDelayed('pre');
+    this.handleClicks(state, keys);
+    if (p.isBlocking && --p.useTicks === 0) p.isBlocking = p.isUsingItem = false;
+    if (state === this.secondary && this.tickCount === state.swingTick) this.swingBotArm(p);
+  }
+
+  private movePlayer(state: PlayerActions, keys: TickInput) {
+    const p = state.actor;
+    this.move(p, keys);
+    updateStride(p);
+    const packet = onUpdateWalkingPlayer(p);
+    if (packet) {
+      state.emit({ type: 'sprintPacket', packet });
+      if (packet === 'STOP_SPRINTING') p.resetPending = true;
+      else if (p.resetPending) {
+        p.resetPending = false;
+        state.emit({ type: 'sprintReset' });
+      }
+    }
+  }
+
   stepTick(input?: TickInput) {
     this.tickCount++;
     for (const e of this.entities) {
@@ -756,42 +899,34 @@ export class Mc189Simulation {
       if (e.prevSwingProgress)
         e.swingProgress = (Math.round(e.prevSwingProgress * BOT_SWING_TICKS) + 1) % BOT_SWING_TICKS / BOT_SWING_TICKS;
     }
-    this.attackClicksThisTick = 0;
     this.shotsDone = false;
-    if (this.rightClickDelayTimer > 0) this.rightClickDelayTimer--;
-    this.target = getMouseOver(this.world, this.player, this.entities, this.creative, this.profile, 1, this.projectiles);
-    const keys = input ?? this.readInput?.() ?? {};
-    const p = this.player;
-    // PlayerEntity.tick resets item use without firing if the held stack changed.
-    if (p.isDrawingBow && keys.heldItem !== undefined && keys.heldItem !== 'bow') this.cancelBowDraw();
-    if (p.isBlocking && keys.heldItem !== undefined && keys.heldItem !== 'sword') {
-      p.isBlocking = p.isUsingItem = false;
-      p.useTicks = 0;
+    this.beginActions(this.primary, this.entities);
+    const p = this.player, other = this.secondary;
+    const keys = this.prepareInput(p, input ?? this.readInput?.() ?? {});
+    let remote: TickInput | undefined;
+    if (other) {
+      p.hurtTimeAtTickStart = p.hurtTime;
+      const frame = this.externalInput!.read(this.tickCount);
+      remote = this.prepareInput(other.actor, this.readFrame(other, frame));
+      this.beginActions(other, [p]);
     }
-    if (this.leftClickCounter > 0) this.leftClickCounter--;
-    this.runDelayed('pre');
-    this.handleClicks(keys);
-
-    if (p.isBlocking && --p.useTicks === 0) p.isBlocking = p.isUsingItem = false;
-    this.move(p, keys);
-    updateStride(p);
-    const packet = onUpdateWalkingPlayer(p);
-    if (packet) {
-      this.emit({ type: 'sprintPacket', packet });
-      if (packet === 'STOP_SPRINTING') p.resetPending = true;
-      else if (p.resetPending) {
-        p.resetPending = false;
-        this.emit({ type: 'sprintReset' });
-      }
-    }
+    // Both rays are acquired before movement. Rotate initiative on simultaneous actions.
+    const remoteFirst = this.tickCount % 2 === 0;
+    if (other && remote && remoteFirst) this.processActions(other, remote);
+    this.processActions(this.primary, keys);
+    if (other && remote && !remoteFirst) this.processActions(other, remote);
+    this.movePlayer(this.primary, keys);
     for (const e of this.entities) {
       if (!e.id) e.id = this.nextEntityId++;
       e.prevHeadYaw = e.headYaw ?? e.yaw;
       e.prevHeadPitch = e.headPitch ?? e.pitch;
-      if (this.botAi && (this.botActive?.(e, this.tickCount) ?? true)) {
+      if (other && remote && e === other.actor) {
+        this.movePlayer(other, remote);
+        updateBotPose(e, p, 'smart');
+      } else if (this.botAi && (this.botActive?.(e, this.tickCount) ?? true)) {
         e.heldItem ??= e.knockbackLevel ? 'kb_stick' : 'sword';
-        const aim = this.botAi.input(this, e);
-        const steering = this.botSteering?.(e, aim, this.tickCount) ?? aim;
+        const frame = this.botSource(e).read(this.tickCount);
+        const steering = { ...movementKeys(frame), useItem: frame.use };
         // SwordItem.java:72-78. ClientPlayerEntity.java:545-548 applies the
         // normal item slowdown in stepLivingMovement, including while strafing.
         e.isBlocking = !e.isDrawingBow && e.heldItem === 'sword' && !!steering.useItem;
@@ -811,7 +946,9 @@ export class Mc189Simulation {
           e.isUsingItem = e.isDrawingBow;
         }
         const { yaw, pitch } = e;
-        const input = this.entityInput?.(e, this.tickCount) ?? {};
+        const plan = this.botFrame && this.botAi ? this.botSource(e).read(this.tickCount) : undefined;
+        const input = plan ? { ...movementKeys(plan), useItem: plan.use && e.heldItem === 'gapple' }
+          : this.entityInput?.(e, this.tickCount) ?? {};
         const scripted = input.yaw !== undefined || input.pitch !== undefined || e.yaw !== yaw || e.pitch !== pitch;
         this.move(e, input);
         updateBotPose(e, p, this.followInputLook ? 'smart' : scripted ? 'scripted' : 'free');

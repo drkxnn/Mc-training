@@ -1,8 +1,9 @@
 import {
   type SmartBotSkill, attackEntity, clamp, getMouseOver, LivingEntityState, Mc189Simulation,
-  onUpdateWalkingPlayer, SOLID_BLOCK, VANILLA_189_PROFILE, VoxelWorld, wrapAngleTo180,
+  onUpdateWalkingPlayer, VANILLA_189_PROFILE, wrapAngleTo180,
   type MovementInput, type ServerPhysicsProfile, type TickInput,
 } from '../../core/physics/mc189';
+import { duelArena, DUEL_WALL } from '../../core/physics/mc189/duelArenas';
 import { useAppStore } from '../../core/storage/appStore';
 
 export type Bot = 'approach' | 'strafe' | 'trade';
@@ -31,7 +32,7 @@ export const defaults: CombatConfig = {
   bot: 'approach', focus: 'w-tap', goal: 'endless', profile: vanilla,
   proximityCounterHit: false, proximityHitRange: 2.2,
 };
-export const WALL = Object.freeze({ ...SOLID_BLOCK });
+export const WALL = DUEL_WALL;
 
 function face(bot: LivingEntityState, player: LivingEntityState) {
   const x = player.posX - bot.posX, z = player.posZ - bot.posZ;
@@ -45,16 +46,7 @@ function face(bot: LivingEntityState, player: LivingEntityState) {
 }
 
 export function combatArena(config: CombatConfig, readInput: () => TickInput) {
-  const world = new VoxelWorld().fillBox({ x: -14, y: 0, z: -14 }, { x: 13, y: 0, z: 13 });
-  for (const side of [-15, 14]) {
-    world.fillBox({ x: side, y: 1, z: -15 }, { x: side, y: 5, z: 14 }, WALL);
-    world.fillBox({ x: -14, y: 1, z: side }, { x: 13, y: 5, z: side }, WALL);
-  }
-  const player = new LivingEntityState(0.5, 1, -3, true);
-  player.pitch = player.prevPitch = 8;
-  const dummy = new LivingEntityState(0.5, 1, 1, true);
-  dummy.yaw = dummy.prevYaw = 180;
-  dummy.heldItem = 'sword';
+  const { world, player, opponent: dummy } = duelArena();
 
   function steer(bot: LivingEntityState, tick: number): MovementInput {
     const distance = face(bot, player);
