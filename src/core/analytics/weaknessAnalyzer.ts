@@ -1,3 +1,4 @@
+import { isTrainingSession, sessionModuleId, splitLegacyId } from '../storage/sessionIdentity';
 import type { ModuleId, SessionResult } from '../types';
 
 interface Weakness {
@@ -18,11 +19,13 @@ const sum = (rows: SessionResult[], key: string) => values(rows, key).reduce((a,
 
 // Rank by relative deviation from a training threshold. Show one actionable finding per module.
 export function analyzeWeaknesses(sessions: readonly SessionResult[],
-  moduleIds: readonly ModuleId[] = [...new Set(sessions.map(s => s.moduleId))]) {
+  moduleIds?: readonly ModuleId[]) {
+  const training = sessions.filter(isTrainingSession);
+  const ids = new Set(moduleIds?.map(id => splitLegacyId(id)) ?? training.map(sessionModuleId));
   const missing: { moduleId: ModuleId; count: number }[] = [];
   const top: Weakness[] = [];
-  for (const moduleId of moduleIds) {
-    const rows = sessions.filter(s => s.moduleId === moduleId);
+  for (const moduleId of ids) {
+    const rows = training.filter(s => sessionModuleId(s) === moduleId);
     if (rows.length < 3) {
       missing.push({ moduleId, count: 3 - rows.length });
       continue;
@@ -58,13 +61,16 @@ export function analyzeWeaknesses(sessions: readonly SessionResult[],
           'Häufigste aufgezeichnete Falldiagnose. Setze den Block vor dem Lösen von Sneak.');
         break;
       }
-      case 'wtap-cps': {
+      case 'combat-duel': {
         const combat = rows.filter(s => custom(s, 'mode') === 'combat-3d' || finite(custom(s, 'sprintKbPercent')));
         const kb = combat.filter(s => (custom(s, 'knockbacks') ?? s.metrics.hits) !== 0);
         low(mean(values(kb, 'sprintKbPercent')), 70, 'Ø Sprint-KB', 'Unter 70 %. Setze den Sprint zwischen zwei Treffern zurück.');
         const penalty = mean(values(combat, 'penalties'));
         if (finite(penalty)) add(penalty / 2 - 1, 'Ø ' + fmt(penalty) + ' Miss-Penalties je Run',
           'Schläge ins Leere kosten 10 Ticks. Klicke erst bei sicherem Zielkontakt.');
+        break;
+      }
+      case 'cps-drift': {
         low(mean(values(rows, 'stabilityScorePercent')), 70, 'Ø CPS-Stabilität', 'Übe gleichmäßige Klickintervalle.');
         break;
       }

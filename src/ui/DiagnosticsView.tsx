@@ -90,6 +90,7 @@ export function DiagnosticsView() {
     const dummy: SessionResult = {
       id: `diag-${Date.now()}`,
       moduleId: 'hotkey-drill',
+      diagnostic: true,
       startedAt: now,
       endedAt: now,
       durationMs: 15000,

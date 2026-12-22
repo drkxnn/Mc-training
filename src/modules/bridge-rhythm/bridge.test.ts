@@ -10,7 +10,7 @@ test('straight and diagonal races finish on the platform at each distance', () =
   for (const axis of ['straight', 'diagonal'] as const) {
     for (const distance of distances) {
       let input: TickInput = { sneak: true, moveForward: -1 };
-      const run = new BridgeRun({ ...defaults, mode: 'target-race', axis, distance }, () => input);
+      const run = new BridgeRun({ ...defaults, mode: 'target-race', raceEndless: false, axis, distance }, () => input);
       run.advance(200);
       assert.equal(run.raceStart, undefined);
       input = { ...input, useHeld: true };

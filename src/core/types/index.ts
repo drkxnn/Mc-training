@@ -3,7 +3,8 @@ import type { ComponentType } from 'react';
 export type KnownModuleId =
   | 'hotkey-drill'
   | 'bridge-rhythm'
-  | 'wtap-cps'
+  | 'combat-duel'
+  | 'cps-drift'
   | 'quickbuy-drill'
   | 'aim-tracking'
   | 'projectile-aim'
@@ -115,6 +116,7 @@ export interface SessionMetrics {
 
 export interface SessionResult {
   id: string;
+  diagnostic?: boolean;
   moduleId: ModuleId;
   startedAt: string;
   endedAt: string;
@@ -166,6 +168,7 @@ export type GraphicPreset = 'mc-classic' | 'modern-clean' | 'flat-toon' | 'compe
 
 export interface AppSettings {
   theme: 'light' | 'dark';
+  developerMode: boolean;
   graphicPreset: GraphicPreset;
   blockOutlineThickness: number;
   showParticles: boolean;
@@ -193,6 +196,7 @@ export interface ModuleViewProps {
 
 export interface ModuleContract {
   id: ModuleId;
+  dimension: '3d' | '2d';
   name: string;
   shortDescription: string;
   category: ModuleCategory;

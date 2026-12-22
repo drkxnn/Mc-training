@@ -2,6 +2,7 @@ import type { ModuleContract } from '../../core/types';
 import { HotkeyDrillView } from './View';
 
 export const hotkeyDrillModule: ModuleContract = {
+  dimension: '2d',
   id: 'hotkey-drill',
   name: 'Hotkey Drill',
   shortDescription:

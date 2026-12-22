@@ -28,7 +28,7 @@ export const vanilla: Knockback = {
 };
 export const defaults: CombatConfig = {
   smartBotAi: true, smartBotSkill: 'advanced',
-  bot: 'approach', focus: 'w-tap', goal: '30s', profile: vanilla,
+  bot: 'approach', focus: 'w-tap', goal: 'endless', profile: vanilla,
   proximityCounterHit: false, proximityHitRange: 2.2,
 };
 export const WALL = Object.freeze({ ...SOLID_BLOCK });

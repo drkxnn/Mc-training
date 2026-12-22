@@ -13,7 +13,7 @@ export interface BlockExtensionsConfig {
   goal: AttemptGoal;
 }
 export const defaults: BlockExtensionsConfig = {
-  gapBlocks: 5, heightOffset: 0, lateralOffset: 0, blockLimit: 'unlimited', progressive: false, goal: 10,
+  gapBlocks: 5, heightOffset: 0, lateralOffset: 0, blockLimit: 'unlimited', progressive: false, goal: 'endless',
 };
 const start = terrain('no_place'), wall = terrain('buildable_all');
 const goal = Object.freeze({ ...wall, goal: true });

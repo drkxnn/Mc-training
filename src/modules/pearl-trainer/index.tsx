@@ -17,6 +17,7 @@ function PearlTrainerViewLoader(props: ModuleViewProps) {
 }
 
 export const pearlTrainerModule: ModuleContract = {
+  dimension: '3d',
   id: 'pearl-trainer',
   name: '[07] Pearl Trainer',
   shortDescription:

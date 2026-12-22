@@ -19,7 +19,7 @@ export interface JumpConfig {
 }
 
 export const defaults: JumpConfig = {
-  mode: 'gap-jump', goal: 10, gap: 8, height: 3, progressive: false,
+  mode: 'gap-jump', goal: 'endless', gap: 8, height: 3, progressive: false,
   requireSwitch: false, fireballProfile: { ...BEDWARS_FIREBALL_PROFILE },
 };
 

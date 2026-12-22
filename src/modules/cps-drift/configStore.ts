@@ -1,22 +1,20 @@
+import { migrateLimits } from '../../core/storage/endlessMigration';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type {
   CpsButtonChoice,
   CpsDurationSec,
-  WtapCpsConfig,
-  WtapCpsTab,
+  CpsConfig,
 } from './types';
 
-export const WTAP_CPS_STORAGE_KEY = 'mc-trainer:wtap-cps:v1';
+export const CPS_STORAGE_KEY = 'mc-trainer:wtap-cps:v1';
 
-export const DEFAULT_WTAP_CPS_CONFIG: WtapCpsConfig = {
-  activeTab: 'combat-3d',
-  cpsDurationSec: 10,
+export const DEFAULT_CPS_CONFIG: CpsConfig = {
+  cpsDurationSec: 0,
   cpsButton: 'attack',
   cpsMovingTarget: false,
 };
 
-const VALID_TABS = new Set<WtapCpsTab>(['combat-3d', 'cps-stability']);
 const VALID_DURATIONS = new Set<CpsDurationSec>([5, 10, 15, 30, 0]);
 const VALID_BUTTONS = new Set<CpsButtonChoice>(['attack', 'useItem']);
 
@@ -24,42 +22,38 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function sanitizeConfig(raw: unknown): WtapCpsConfig {
+function sanitizeConfig(raw: unknown): CpsConfig {
   if (!isRecord(raw)) {
-    return { ...DEFAULT_WTAP_CPS_CONFIG };
+    return { ...DEFAULT_CPS_CONFIG };
   }
 
   return {
-    activeTab:
-      typeof raw.activeTab === 'string' && VALID_TABS.has(raw.activeTab as WtapCpsTab)
-        ? (raw.activeTab as WtapCpsTab)
-        : DEFAULT_WTAP_CPS_CONFIG.activeTab,
     cpsDurationSec:
       typeof raw.cpsDurationSec === 'number' &&
       VALID_DURATIONS.has(raw.cpsDurationSec as CpsDurationSec)
         ? (raw.cpsDurationSec as CpsDurationSec)
-        : DEFAULT_WTAP_CPS_CONFIG.cpsDurationSec,
+        : DEFAULT_CPS_CONFIG.cpsDurationSec,
     cpsButton:
       typeof raw.cpsButton === 'string' && VALID_BUTTONS.has(raw.cpsButton as CpsButtonChoice)
         ? (raw.cpsButton as CpsButtonChoice)
-        : DEFAULT_WTAP_CPS_CONFIG.cpsButton,
+        : DEFAULT_CPS_CONFIG.cpsButton,
     cpsMovingTarget:
       typeof raw.cpsMovingTarget === 'boolean'
         ? raw.cpsMovingTarget
-        : DEFAULT_WTAP_CPS_CONFIG.cpsMovingTarget,
+        : DEFAULT_CPS_CONFIG.cpsMovingTarget,
   };
 }
 
-export interface WtapCpsConfigStoreState {
-  config: WtapCpsConfig;
-  updateConfig: (partial: Partial<WtapCpsConfig>) => void;
+export interface CpsConfigStoreState {
+  config: CpsConfig;
+  updateConfig: (partial: Partial<CpsConfig>) => void;
   resetConfig: () => void;
 }
 
-export const useWtapCpsConfigStore = create<WtapCpsConfigStoreState>()(
+export const useCpsConfigStore = create<CpsConfigStoreState>()(
   persist(
     (set) => ({
-      config: { ...DEFAULT_WTAP_CPS_CONFIG },
+      config: { ...DEFAULT_CPS_CONFIG },
       updateConfig: (partial) =>
         set((state) => ({
           config: sanitizeConfig({
@@ -67,11 +61,12 @@ export const useWtapCpsConfigStore = create<WtapCpsConfigStoreState>()(
             ...partial,
           }),
         })),
-      resetConfig: () => set({ config: { ...DEFAULT_WTAP_CPS_CONFIG } }),
+      resetConfig: () => set({ config: { ...DEFAULT_CPS_CONFIG } }),
     }),
     {
-      name: WTAP_CPS_STORAGE_KEY,
-      version: 1,
+      name: CPS_STORAGE_KEY,
+      version: 2,
+      migrate: raw => ({ config: sanitizeConfig(migrateLimits('cps-drift', raw)) }),
       partialize: (state) => ({ config: state.config }),
       merge: (persisted, current) => {
         const raw = isRecord(persisted) ? persisted : {};

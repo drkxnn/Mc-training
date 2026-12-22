@@ -31,7 +31,7 @@ test('blocker hits a placed block, drops sprint and jumps after a bypass window'
 
 test('angled sprint hit knocks the opponent into the void, ends at five wins', () => {
   let attack = 0;
-  const run = new FightRun({ ...defaults, bot: 'trade-hold' }, () => ({ attackClicks: attack }));
+  const run = new FightRun({ ...defaults, bot: 'trade-hold', mode: 'first-to-5' }, () => ({ attackClicks: attack }));
   for (let round = 1; round <= 5; round++) {
     const { player, entities: [bot] } = run.sim;
     bot.posX = 0.95;

@@ -1,3 +1,4 @@
+import { migrateLimits } from '../../core/storage/endlessMigration';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type {
@@ -82,7 +83,7 @@ export const DEFAULT_QUICKBUY_GRID: readonly QuickbuyItemId[] = [
 export const DEFAULT_QUICKBUY_CONFIG: QuickbuyDrillConfig = {
   grid: [...DEFAULT_QUICKBUY_GRID],
   orderMix: 'mixed',
-  ordersCount: 10,
+  ordersCount: 0,
   hotkeyAssign: false,
   showSlotCoordinates: false,
 };
@@ -200,7 +201,8 @@ export const useQuickbuyConfigStore = create<QuickbuyConfigStoreState>()(
     }),
     {
       name: QUICKBUY_STORAGE_KEY,
-      version: 1,
+      version: 2,
+      migrate: raw => ({ config: sanitizeConfig(migrateLimits('quickbuy-drill', raw)) }),
       partialize: (state) => ({ config: state.config }),
       merge: (persisted, current) => {
         const raw = isRecord(persisted) ? persisted : {};

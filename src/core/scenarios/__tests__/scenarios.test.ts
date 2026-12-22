@@ -170,7 +170,7 @@ test('all items validate, ninth slot mines a real bed and applies the loadout', 
   b.loadout = { items: [...Array(8).fill('hand'), 'axe_diamond'], startSlot: 9, hasteLevel: 2, efficiencyLevel: 5 };
   b.world.playerSpawn.pitch = 35;
   b.world.blocks = [{ x: 0, y: 1, z: 2, block: 'bed_foot' }, { x: 0, y: 1, z: 3, block: 'bed_head' }];
-  b.rules.scoreOn = 'bed_break';
+  b.rules = { ...b.rules, scoreOn: 'bed_break', mode: 'target_count', targetCount: 1 };
   assert.deepEqual(validateScenarioHeadless(b).errors, []);
   const run = new ScenarioRunner(b, () => ({ attackHeld: true }));
   assert.equal(run.sim.loadout.hasteLevel, 2);

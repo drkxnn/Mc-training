@@ -1,17 +1,14 @@
 import type { SessionResult } from '../../core/types';
 
-export type WtapCpsTab = 'combat-3d' | 'cps-stability';
-
 export type CpsButtonChoice = 'attack' | 'useItem';
 
 export type CpsDurationSec = 5 | 10 | 15 | 30 | 0;
 
-export type WtapCpsSessionMode = 'cps-static' | 'cps-tracking';
+export type CpsSessionMode = 'cps-static' | 'cps-tracking';
 
-export type WtapCpsPhase = 'idle' | 'ready' | 'running' | 'finished';
+export type CpsPhase = 'idle' | 'ready' | 'running' | 'finished';
 
-export interface WtapCpsConfig {
-  activeTab: WtapCpsTab;
+export interface CpsConfig {
   cpsDurationSec: CpsDurationSec;
   cpsButton: CpsButtonChoice;
   cpsMovingTarget: boolean;
@@ -28,8 +25,8 @@ export interface CpsClickSample {
   insideTarget: boolean;
 }
 
-export interface WtapCpsSummary {
-  sessionMode: WtapCpsSessionMode;
+export interface CpsSummary {
+  sessionMode: CpsSessionMode;
   score: number;
   durationMs: number;
   accuracyPercent: number;
@@ -47,9 +44,8 @@ export interface WtapCpsSummary {
   savedSession: SessionResult | null;
 }
 
-export interface WtapCpsSnapshot {
-  phase: WtapCpsPhase;
-  activeTab: WtapCpsTab;
+export interface CpsSnapshot {
+  phase: CpsPhase;
   // CPS live state
   cpsDurationMs: number;
   cpsElapsedMs: number;
@@ -75,5 +71,5 @@ export interface WtapCpsSnapshot {
   cursorX: number | null;
   cursorY: number | null;
   recentClicks: CpsClickSample[];
-  summary: WtapCpsSummary | null;
+  summary: CpsSummary | null;
 }

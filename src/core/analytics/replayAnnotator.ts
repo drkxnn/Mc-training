@@ -17,7 +17,7 @@ export function analyzeReplayAnnotations(replay: Pick<FullRun, 'frames'> & { mod
   const tracking: boolean[] = [];
   const placed: number[] = [];
   const bridge = moduleId === 'bridge-rhythm' || moduleId === 'clutch-trainer';
-  const combat = moduleId === 'wtap-cps' || moduleId === 'bridge-fight';
+  const combat = moduleId === 'combat-duel' || moduleId === 'wtap-cps' || moduleId === 'bridge-fight';
   let hits = 0, misses = 0, baseKb = 0;
   let lastPlace: number | undefined;
   let poor = false, strong = false;

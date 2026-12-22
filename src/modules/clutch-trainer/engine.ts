@@ -35,7 +35,7 @@ export interface ClutchConfig {
 
 export const defaults: ClutchConfig = {
   mode: 'single-hit', direction: 'zufällig', sprint: false, strength: 1,
-  length: 11, height: 8, goal: 10,
+  length: 11, height: 8, goal: 'endless',
 };
 
 export function retryCode(keys: KeybindConfig) {

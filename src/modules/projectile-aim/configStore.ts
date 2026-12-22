@@ -1,3 +1,4 @@
+import { migrateLimits } from '../../core/storage/endlessMigration';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import {
@@ -59,7 +60,7 @@ export const DEFAULT_PROJECTILE_AIM_CONFIG: ProjectileAimConfig = {
   showProjectileTrails: true,
   showHitboxes: true,
 
-  goalType: 'duration',
+  goalType: 'endless',
   durationSec: 30,
   targetGoal: 15,
 
@@ -283,7 +284,8 @@ export const useProjectileAimConfigStore = create<ProjectileAimConfigStoreState>
     }),
     {
       name: PROJECTILE_AIM_STORAGE_KEY,
-      version: 1,
+      version: 2,
+      migrate: raw => ({ config: sanitizeProjectileAimConfig(migrateLimits('projectile-aim', raw)) }),
       partialize: (state) => ({ config: state.config }),
       merge: (persisted, current) => {
         const raw = isRecord(persisted) ? persisted : {};

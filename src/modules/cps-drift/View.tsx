@@ -2,11 +2,11 @@ import { playlistConfig } from '../../core/playlists/runtime';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { formatInputCode } from '../../core/input/inputManager';
 import { useAppStore } from '../../core/storage/appStore';
-import { useWtapCpsConfigStore } from './configStore';
-import { WtapCpsEngine } from './cpsEngine';
+import { useCpsConfigStore } from './configStore';
+import { CpsEngine } from './engine';
 import type {
   CpsDurationSec,
-  WtapCpsSnapshot,
+  CpsSnapshot,
 } from './types';
 
 const CPS_DURATIONS: readonly CpsDurationSec[] = [5, 10, 15, 30, 0];
@@ -78,17 +78,17 @@ function TrendLineSvg({
 }
 
 export function CpsView() {
-  const config = playlistConfig('wtap-cps', useWtapCpsConfigStore((s) => s.config));
-  const updateConfig = useWtapCpsConfigStore((s) => s.updateConfig);
+  const config = playlistConfig('cps-drift', useCpsConfigStore((s) => s.config));
+  const updateConfig = useCpsConfigStore((s) => s.updateConfig);
 
   const keybinds = useAppStore((s) => s.keybinds);
 
-  const engineRef = useRef<WtapCpsEngine | null>(null);
+  const engineRef = useRef<CpsEngine | null>(null);
   if (!engineRef.current) {
-    engineRef.current = new WtapCpsEngine();
+    engineRef.current = new CpsEngine();
   }
 
-  const [snapshot, setSnapshot] = useState<WtapCpsSnapshot>(() =>
+  const [snapshot, setSnapshot] = useState<CpsSnapshot>(() =>
     engineRef.current!.getSnapshot(),
   );
 
@@ -113,7 +113,7 @@ export function CpsView() {
 
   return (
     <section className="space-y-5">
-      {config.activeTab === 'cps-stability' && snapshot.phase === 'idle' && (
+      {snapshot.phase === 'idle' && (
         <div className="space-y-4">
           <div className="grid gap-4 lg:grid-cols-2">
             <div className="space-y-3 border border-neutral-300 p-4">
@@ -250,8 +250,7 @@ export function CpsView() {
         </div>
       )}
 
-      {config.activeTab === 'cps-stability' &&
-        (snapshot.phase === 'ready' || snapshot.phase === 'running') && (
+      {(snapshot.phase === 'ready' || snapshot.phase === 'running') && (
           <div className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2 border border-neutral-300 bg-neutral-50 px-3 py-2 text-xs">
               <span>

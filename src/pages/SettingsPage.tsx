@@ -611,6 +611,15 @@ export function SettingsPage() {
           )}
         </div>
       </div>
+      <section className="space-y-2 border-t border-neutral-300 pt-4 text-sm">
+        <h3 className="font-semibold">Erweitert / Entwickler</h3>
+        <label className="flex items-center gap-2">
+          <input type="checkbox" checked={settings.developerMode}
+            onChange={e => updateSettings({ developerMode: e.target.checked })} />
+          Entwicklermodus aktivieren
+        </label>
+        <p className="text-xs text-neutral-600">Zeigt die Live-Diagnose für Eingaben und Audio. Test-Sessions zählen nicht zum Training.</p>
+      </section>
     </section>
   );
 }

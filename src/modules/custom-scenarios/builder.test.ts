@@ -82,6 +82,7 @@ test('test run scores stable ground on a goal and cannot mutate the editor draft
   const model = new BlueprintEditor(newBlueprint());
   model.apply({ pos: { x: 0, y: 0, z: 2 } }, false, look);
   model.apply({ pos: { x: 0, y: 0, z: 3 } }, false, look);
+  model.change({ rules: { ...model.draft.rules, mode: 'target_count', targetCount: 1 } });
   const before = JSON.stringify(model.draft);
   const run = new ScenarioRunner(model.draft, () => ({ moveForward: 1 }));
   run.advance(500);

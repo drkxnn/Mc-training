@@ -20,7 +20,7 @@ export const GOAL = Object.freeze({ ...SOLID_BLOCK, goal: true });
 function arena(config: BridgeConfig, readInput: () => TickInput) {
   const world = new VoxelWorld().fillBox({ x: -2, y: 0, z: 0 }, { x: 2, y: 0, z: 4 }, START);
   const diagonal = config.axis === 'diagonal';
-  if (config.mode === 'target-race' && !config.raceEndless) {
+  if (config.mode === 'target-race' && config.raceEndless === false) {
     // Measure the void along the travel axis, rounded to the nearest voxel.
     const gap = diagonal ? Math.round(config.distance / Math.SQRT2) : config.distance;
     const x = diagonal ? 3 + gap : -2;
@@ -78,7 +78,7 @@ export class BridgeRun implements TrainingRun {
 
   get isEndless() {
     return this.config.mode === 'target-race'
-      ? !!this.config.raceEndless
+      ? this.config.raceEndless !== false
       : (this.config.goal ?? 'endless') === 'endless';
   }
 
@@ -94,11 +94,11 @@ export class BridgeRun implements TrainingRun {
       fullRun: true,
       rollingBuffer: true,
       maxRollingTicks: DEFAULT_ROLLING_TICKS,
-      recordGhost: config.mode === 'target-race' && !config.raceEndless,
+      recordGhost: config.mode === 'target-race' && config.raceEndless === false,
     });
     this.recorder.attach(this.sim);
     this.unsubscribe = this.sim.subscribe(this.onEvent);
-    if (config.mode === 'target-race' && !config.raceEndless) {
+    if (config.mode === 'target-race' && config.raceEndless === false) {
       this.pbGhost = loadBridgePbGhost(config.axis, config.distance);
     }
     for (const session of useAppStore.getState().sessions) {
@@ -113,7 +113,7 @@ export class BridgeRun implements TrainingRun {
   getGhostPose(): GhostFrame | null {
     if (
       this.config.mode !== 'target-race' ||
-      this.config.raceEndless ||
+      this.config.raceEndless !== false ||
       this.config.showPbGhost === false ||
       !this.pbGhost
     ) {
@@ -257,7 +257,7 @@ export class BridgeRun implements TrainingRun {
           }
           break;
         }
-        if (this.config.raceEndless) break;
+        if (this.config.raceEndless !== false) break;
         const under = world.getBlock(Math.floor(player.posX), 0, Math.floor(player.posZ));
         if (this.raceStart !== undefined && under === GOAL && player.onGround && player.posY === 1) {
           if (currentStep('bridge-rhythm')) {
@@ -310,7 +310,7 @@ export class BridgeRun implements TrainingRun {
         custom: {
           mode: this.config.mode, axis: this.config.axis, distance: this.config.distance,
           blocksPerSecond: this.config.blocksPerSecond, falls: this.falls, avgBlocksPerSecond: avg.speed,
-          ...(this.done && this.config.mode === 'target-race' && !this.config.raceEndless && { raceMs: this.raceMs }),
+          ...(this.done && this.config.mode === 'target-race' && this.config.raceEndless === false && { raceMs: this.raceMs }),
           ...(this.isEndless ? { endless: true } : {}),
           ...this.errors,
           ...this.fallCauses,

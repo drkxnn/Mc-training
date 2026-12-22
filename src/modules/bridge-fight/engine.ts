@@ -19,7 +19,7 @@ export interface FightConfig {
 
 export const defaults: FightConfig = {
   smartBotAi: true, smartBotSkill: 'advanced',
-  bot: 'rush', mode: 'first-to-5', length: 28, width: 1, blockLimit: 16,
+  bot: 'rush', mode: 'endless', length: 28, width: 1, blockLimit: 16,
 };
 
 const DURATION = 60000;

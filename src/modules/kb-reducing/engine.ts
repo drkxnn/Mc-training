@@ -21,7 +21,7 @@ export interface ReduceConfig {
 
 export const defaults: ReduceConfig = {
   smartBotAi: true, smartBotSkill: 'advanced', threshold: 1,
-  mode: 'cps-reduce', goal: 10, width: 1, hit: 'sprint', weapon: 'kb_stick',
+  mode: 'cps-reduce', goal: 'endless', width: 1, hit: 'sprint', weapon: 'kb_stick',
   rhythm: 'signal', server: 'unlimited',
 };
 

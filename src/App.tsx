@@ -11,7 +11,12 @@ import { DiagnosticsView } from './ui/DiagnosticsView';
 import { Shell } from './ui/Shell';
 import { ModuleViewport } from './ui/ModuleViewport';
 
+if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('dev') === '1') {
+  useAppStore.getState().updateSettings({ developerMode: true });
+}
+
 export function App() {
+  const developerMode = useAppStore(s => s.settings.developerMode);
   const [activeTarget, setActiveTarget] = useState<NavigationTarget>({
     type: 'page',
     pageId: 'dashboard',
@@ -31,7 +36,7 @@ export function App() {
             />
           );
         case 'diagnostics':
-          return <DiagnosticsView />;
+          return developerMode ? <DiagnosticsView /> : <SettingsPage />;
         case 'settings':
           return <SettingsPage />;
       }

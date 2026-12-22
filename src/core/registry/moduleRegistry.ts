@@ -8,7 +8,9 @@ import { hotkeyDrillModule } from '../../modules/hotkey-drill';
 import { pearlTrainerModule } from '../../modules/pearl-trainer';
 import { projectileAimModule } from '../../modules/projectile-aim';
 import { quickbuyDrillModule } from '../../modules/quickbuy-drill';
-import { wtapCpsModule } from '../../modules/wtap-cps';
+import { combatDuelModule } from '../../modules/combat-duel';
+import { cpsDriftModule } from '../../modules/cps-drift';
+import { splitLegacyId } from '../storage/sessionIdentity';
 import { kbReducingModule } from '../../modules/kb-reducing';
 import { parkourTrainerModule } from '../../modules/parkour-trainer';
 import { bedBreakModule } from '../../modules/bed-break';
@@ -16,22 +18,31 @@ import { blockExtensionsModule } from '../../modules/block-extensions';
 import type { ModuleContract, ModuleId, ModulePhase, ModuleStatus } from '../types';
 
 const REGISTERED_MODULES: readonly ModuleContract[] = [
-  hotkeyDrillModule,
   bridgeRhythmModule,
-  wtapCpsModule,
-  quickbuyDrillModule,
+  combatDuelModule,
   aimTrackingModule,
   projectileAimModule,
   pearlTrainerModule,
   clutchTrainerModule,
   fireballJumpModule,
   bridgeFightModule,
-  customScenariosModule,
   kbReducingModule,
   parkourTrainerModule,
   bedBreakModule,
   blockExtensionsModule,
+  customScenariosModule,
+  hotkeyDrillModule,
+  quickbuyDrillModule,
+  cpsDriftModule,
 ];
+
+export const trainingGroups = ([
+  { dimension: '3d', title: '3D-Training' },
+  { dimension: '2d', title: '2D- & Mechanik-Drills' },
+] as const).map(group => ({
+  ...group,
+  modules: REGISTERED_MODULES.filter(m => m.dimension === group.dimension),
+}));
 
 const MODULE_MAP = new Map<ModuleId, ModuleContract>(
   REGISTERED_MODULES.map((mod) => [mod.id, mod]),
@@ -42,7 +53,7 @@ export function getAllModules(): readonly ModuleContract[] {
 }
 
 export function getModuleById(id: ModuleId): ModuleContract | undefined {
-  return MODULE_MAP.get(id);
+  return MODULE_MAP.get(splitLegacyId(id));
 }
 
 export function getModulesByPhase(phase: ModulePhase): readonly ModuleContract[] {

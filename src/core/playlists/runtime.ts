@@ -31,7 +31,7 @@ export function playlistConfig<T extends object>(moduleId: KnownModuleId, config
   switch (moduleId) {
     case 'hotkey-drill': return { ...config, mode, runLength: 'endless' };
     case 'quickbuy-drill': return { ...config, orderMix: mode, ordersCount: 0 };
-    case 'bridge-rhythm': return { ...config, mode, goal: 'endless', raceEndless: false };
+    case 'bridge-rhythm': return { ...config, mode, goal: 'endless', raceEndless: true };
     case 'aim-tracking': return { ...config, strafeProfile: mode, durationSec: 0, clickTracking: true };
     case 'projectile-aim': return { ...config, mode, goalType: 'endless' };
     case 'pearl-trainer': {
@@ -41,9 +41,8 @@ export function playlistConfig<T extends object>(moduleId: KnownModuleId, config
         voidClutch: { ...pearl.voidClutch, rounds: 0 },
         obstacleArc: { ...pearl.obstacleArc, rounds: 0 } };
     }
-    case 'wtap-cps': return 'focus' in config ? { ...config, focus: mode, goal: 'endless' } :
-      { ...config, activeTab: mode.startsWith('cps-') ? 'cps-stability' : 'combat-3d',
-        cpsMovingTarget: mode === 'cps-tracking', cpsDurationSec: 0 };
+    case 'combat-duel': return { ...config, focus: mode, goal: 'endless' };
+    case 'cps-drift': return { ...config, cpsMovingTarget: mode === 'cps-tracking', cpsDurationSec: 0 };
     case 'bridge-fight': return { ...config, bot: mode, mode: 'endless' };
     case 'kb-reducing': return { ...config, mode, goal: 'endless' };
     case 'parkour-trainer': return { ...config, course: mode, mode: 'endless' };

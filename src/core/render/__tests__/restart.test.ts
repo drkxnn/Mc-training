@@ -6,11 +6,11 @@ import { DEFAULT_KEYBINDS } from '../../storage/appStore';
 import type { NormalizedInputEvent } from '../../types';
 import { TrainingController } from '../trainingController';
 import { ParkourRun, defaults, resetKeys } from '../../../modules/parkour-trainer/engine';
-import { CombatRun } from '../../../modules/wtap-cps/engine';
-import { defaults as combat } from '../../../modules/wtap-cps/arena';
+import { CombatRun } from '../../../modules/combat-duel/engine';
+import { defaults as combat } from '../../../modules/combat-duel/arena';
 import { HotkeyDrillEngine } from '../../../modules/hotkey-drill/engine';
 import { QuickbuyDrillEngine } from '../../../modules/quickbuy-drill/engine';
-import { WtapCpsEngine } from '../../../modules/wtap-cps/cpsEngine';
+import { CpsEngine } from '../../../modules/cps-drift/engine';
 
 const restart: NormalizedInputEvent = {
   code: 'KeyN', action: 'restartRun', kind: 'down', repeat: false, device: 'keyboard',
@@ -83,7 +83,7 @@ test('hotkey, quickbuy and CPS drills handle the remapped action without countdo
       assert.equal(drill.getSnapshot().phase, 'running');
     } finally { drill.dispose(); }
   }
-  const cps = new WtapCpsEngine();
+  const cps = new CpsEngine();
   try {
     cps.prepareCpsTest();
     dispatch(restart);

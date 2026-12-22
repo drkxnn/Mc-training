@@ -21,7 +21,7 @@ export function newBlueprint(): DrillBlueprintV1 {
       ],
     },
     loadout: { items: ['blocks', 'sword'], startSlot: 1 }, entities: { bots: [] },
-    rules: { mode: 'target_count', targetCount: 1, scoreOn: 'goal_reached', onPlayerFall: 'fail_attempt' },
+    rules: { mode: 'endless', scoreOn: 'goal_reached', onPlayerFall: 'fail_attempt' },
   };
 }
 

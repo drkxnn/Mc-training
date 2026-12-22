@@ -17,6 +17,7 @@ function AimTrackingViewLoader(props: ModuleViewProps) {
 }
 
 export const aimTrackingModule: ModuleContract = {
+  dimension: '3d',
   id: 'aim-tracking',
   name: '3D Aim & Tracking',
   shortDescription:

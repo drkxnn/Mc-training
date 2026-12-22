@@ -16,7 +16,7 @@ const sliders: [keyof Knockback, string, number, number][] = [
 ];
 
 export function CombatView() {
-  const [config, setConfig] = useState<CombatConfig>(() => playlistConfig('wtap-cps', defaults));
+  const [config, setConfig] = useState<CombatConfig>(() => playlistConfig('combat-duel', defaults));
   const keys = useAppStore(s => s.keybinds);
   const controller = useMemo(() => new TrainingController(read => new CombatRun(config, read), {
     blockColor: (_, b) => b === WALL ? 0x7ea9cc : 0xa8c0d4,

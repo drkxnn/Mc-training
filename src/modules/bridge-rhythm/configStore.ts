@@ -1,3 +1,4 @@
+import { migrateLimits } from '../../core/storage/endlessMigration';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import {
@@ -9,7 +10,7 @@ export const BRIDGE_PB_GHOSTS_KEY = 'mc-trainer:bridge-pb-ghosts:v1';
 
 export const defaults: BridgeConfig = {
   mode: 'free-bridge', axis: 'straight', distance: 16, blocksPerSecond: 4,
-  goal: 'endless', raceEndless: false, showPbGhost: true,
+  goal: 'endless', raceEndless: true, showPbGhost: true,
 };
 
 function getBrowserStorage() {
@@ -38,6 +39,8 @@ export const useBridgeConfig = create<{
   update: patch => set(s => ({ config: { ...s.config, ...patch } })),
 }), {
   name: 'mc-trainer:bridge-rhythm:v2',
+  version: 1,
+  migrate: raw => ({ config: { ...defaults, ...migrateLimits('bridge-rhythm', raw) } }),
   merge(raw, current) {
     const c = (raw as Partial<typeof current> | undefined)?.config;
     if (!c || !['free-bridge', 'target-race', 'paced-bridge'].includes(c.mode)
@@ -48,7 +51,7 @@ export const useBridgeConfig = create<{
       config: {
         ...c,
         goal: c.goal && ['endless', '30s', '60s', '50blocks'].includes(c.goal) ? c.goal : 'endless',
-        raceEndless: typeof c.raceEndless === 'boolean' ? c.raceEndless : false,
+        raceEndless: typeof c.raceEndless === 'boolean' ? c.raceEndless : true,
         showPbGhost: typeof c.showPbGhost === 'boolean' ? c.showPbGhost : true,
       },
     };

@@ -1,3 +1,4 @@
+import { migrateLimits } from '../../core/storage/endlessMigration';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type { AimRunDurationSec, AimTrackingConfig, StrafeProfile } from './types';
@@ -6,7 +7,7 @@ export const AIM_TRACKING_STORAGE_KEY = 'mc-trainer:aim-tracking:v1';
 
 export const DEFAULT_AIM_TRACKING_CONFIG: AimTrackingConfig = {
   strafeProfile: 'long-strafes',
-  durationSec: 30,
+  durationSec: 0,
   clickTracking: true,
   autoSprint: true,
   enemyKnockback: false,
@@ -70,7 +71,8 @@ export const useAimTrackingConfigStore = create<AimTrackingConfigStoreState>()(
     }),
     {
       name: AIM_TRACKING_STORAGE_KEY,
-      version: 1,
+      version: 2,
+      migrate: raw => ({ config: sanitizeConfig(migrateLimits('aim-tracking', raw)) }),
       partialize: (state) => ({ config: state.config }),
       merge: (persisted, current) => {
         const raw = isRecord(persisted) ? persisted : {};

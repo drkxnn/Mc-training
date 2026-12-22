@@ -1,3 +1,4 @@
+import { migrateLimits } from '../../core/storage/endlessMigration';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type {
@@ -55,7 +56,7 @@ export const DEFAULT_PEARL_TRAINER_CONFIG: PearlTrainerConfig = {
     maxLevels: DEFAULT_PROGRESSIVE_LEVELS.length,
     livesPerLevel: 0,
     randomizeLateral: true,
-    endless: false,
+    endless: true,
     levels: DEFAULT_PROGRESSIVE_LEVELS,
   },
   voidClutch: {
@@ -67,7 +68,7 @@ export const DEFAULT_PEARL_TRAINER_CONFIG: PearlTrainerConfig = {
     knockbackVertical: 0.36,
     startFacingAway: true,
     freefallDropOffset: 3,
-    rounds: 10,
+    rounds: 0,
   },
   obstacleArc: {
     obstacleType: 'wall',
@@ -78,7 +79,7 @@ export const DEFAULT_PEARL_TRAINER_CONFIG: PearlTrainerConfig = {
     targetSize: 3,
     flickTimerSec: 2.5,
     requireHotbarSwitch: true,
-    rounds: 10,
+    rounds: 0,
   },
 };
 
@@ -281,7 +282,8 @@ export const usePearlTrainerConfigStore = create<PearlTrainerConfigStoreState>()
     }),
     {
       name: PEARL_TRAINER_STORAGE_KEY,
-      version: 1,
+      version: 2,
+      migrate: raw => ({ config: sanitizePearlTrainerConfig(migrateLimits('pearl-trainer', raw)) }),
       partialize: (state) => ({ config: state.config }),
       merge: (persisted, current) => {
         const raw = isRecord(persisted) ? persisted : {};

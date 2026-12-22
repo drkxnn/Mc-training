@@ -48,7 +48,7 @@ test('classic speed can reach the first two checkpoints using real chained sprin
 test('clock ignores waiting, stops on goal tick and reloads independent PB splits and ghost', () => {
   const storage = memory();
   const records = new CourseRecords(defaults.course, storage);
-  const r = new ParkourRun(defaults, () => ({}), undefined, records);
+  const r = new ParkourRun({ ...defaults, mode: 'timed' }, () => ({}), undefined, records);
   r.advance(500);
   assert.equal(r.running, false);
   land(r, [0,0,2,1,1]);

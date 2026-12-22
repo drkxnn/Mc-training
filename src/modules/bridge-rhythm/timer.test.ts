@@ -6,7 +6,7 @@ import { BridgeRun } from './engine';
 test('edge overhang, waiting, and failed placements never start timer or PB', () => {
   for (const mode of ['free-bridge', 'target-race', 'paced-bridge'] as const) {
     let use = false;
-    const run = new BridgeRun({ ...defaults, mode, goal: '30s' },
+    const run = new BridgeRun({ ...defaults, mode, goal: '30s', raceEndless: false },
       () => ({ moveForward: -1, sneak: true, useClicks: Number(use) }));
     run.pbGhost = { version: 1, key: 'test', durationMs: 100,
       frames: [{x: 0,y: 1,z: 0,yaw: 0,pitch: 0,isSneaking: true}] };

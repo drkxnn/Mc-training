@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { ThemeToggle } from './ThemeToggle';
-import { getAllModules } from '../core/registry/moduleRegistry';
+import { trainingGroups } from '../core/registry/moduleRegistry';
+import { useAppStore } from '../core/storage/appStore';
 import type { AppPageId, NavigationTarget } from '../core/types';
 
 export interface ShellProps {
@@ -26,7 +27,7 @@ function isModuleActive(target: NavigationTarget, moduleId: string): boolean {
 }
 
 export function Shell({ activeTarget, onNavigate, children }: ShellProps) {
-  const modules = getAllModules();
+  const developerMode = useAppStore(s => s.settings.developerMode);
 
   return (
     <div className="flex min-h-screen bg-[var(--page)] text-neutral-900">
@@ -43,7 +44,7 @@ export function Shell({ activeTarget, onNavigate, children }: ShellProps) {
               Seiten
             </p>
             <ul className="space-y-1">
-              {MAIN_PAGES.map((page) => {
+              {MAIN_PAGES.filter(p => p.id !== 'diagnostics' || developerMode).map((page) => {
                 const active = isPageActive(activeTarget, page.id);
                 return (
                   <li key={page.id}>
@@ -64,9 +65,9 @@ export function Shell({ activeTarget, onNavigate, children }: ShellProps) {
             </ul>
           </div>
 
-          <div>
+          {trainingGroups.map(({ dimension, title, modules }) => <div key={dimension}>
             <p className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-neutral-500">
-              Trainingsmodule
+              {title}
             </p>
             <ul className="space-y-1">
               {modules.map((mod) => {
@@ -91,7 +92,7 @@ export function Shell({ activeTarget, onNavigate, children }: ShellProps) {
                 );
               })}
             </ul>
-          </div>
+          </div>)}
         </nav>
       </aside>
 

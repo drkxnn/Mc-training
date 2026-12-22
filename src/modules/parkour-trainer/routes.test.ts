@@ -109,7 +109,7 @@ test('all ten courses are selectable in playlists and have complete metadata', (
 for (const id of courseIds) {
   test(courses[id].title + ' has a safe spawn and can reach every pad using normal 1.8.9 inputs', () => {
     let tick = 0;
-    const run: ParkourRun = new ParkourRun({ ...defaults, course: id },
+    const run: ParkourRun = new ParkourRun({ ...defaults, course: id, mode: 'timed' },
       (): TickInput => routes[id][run.checkpoint](run, ++tick));
     const { course } = run;
     for (const [index, segment] of course.segments.entries()) {
@@ -190,7 +190,7 @@ function lineUp(run: ParkourRun, attempt: number): TickInput | undefined {
 for (const id of courseIds) {
   test(courses[id].title + ' plays start to finish without reset or respawn', () => {
     let input: TickInput = {};
-    const run = new ParkourRun({ ...defaults, course: id }, () => input);
+    const run = new ParkourRun({ ...defaults, course: id, mode: 'timed' }, () => input);
     const original = run.sim;
     for (const [index, control] of routes[id].entries()) {
       if (index > 0) {

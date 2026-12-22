@@ -17,6 +17,7 @@ function ProjectileAimViewLoader(props: ModuleViewProps) {
 }
 
 export const projectileAimModule: ModuleContract = {
+  dimension: '3d',
   id: 'projectile-aim',
   name: '[06] Projectile Aim',
   shortDescription:

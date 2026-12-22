@@ -15,7 +15,7 @@ export interface ParkourConfig {
   practiceSegment?: number;
 }
 
-export const defaults: ParkourConfig = { course: 'classic-speed', mode: 'timed', showPbGhost: true };
+export const defaults: ParkourConfig = { course: 'classic-speed', mode: 'endless', showPbGhost: true };
 export const slots: Item[] = ['block', 'ladder', 'water_bucket', 'tnt'];
 export const names = { block: 'Blöcke', ladder: 'Leiter', water_bucket: 'Wasser', tnt: 'TNT' };
 

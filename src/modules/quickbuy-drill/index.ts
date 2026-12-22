@@ -2,6 +2,7 @@ import type { ModuleContract } from '../../core/types';
 import { QuickbuyDrillView } from './View';
 
 export const quickbuyDrillModule: ModuleContract = {
+  dimension: '2d',
   id: 'quickbuy-drill',
   name: 'Quickbuy Drill',
   shortDescription:

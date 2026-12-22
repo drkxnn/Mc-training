@@ -1,3 +1,4 @@
+import { isTrainingSession, normalizeSession, sessionModuleId, splitLegacyId } from './sessionIdentity';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type { DrillBlueprintV1 } from '../scenarios/schema';
@@ -20,6 +21,13 @@ import type {
 
 export const STORAGE_KEY = 'mc-trainer:v1';
 export const MAX_STORED_SESSIONS = 500;
+
+function recentSessions(sessions: SessionResult[]) {
+  // A diagnostic must never take up one of the training history slots.
+  const real = sessions.filter(isTrainingSession).slice(0, MAX_STORED_SESSIONS);
+  const diagnostic = sessions.find(s => !isTrainingSession(s));
+  return diagnostic && real.length < MAX_STORED_SESSIONS ? [...real, diagnostic] : real;
+}
 
 function readScenarios(raw: unknown) {
   const valid = new Map<string, DrillBlueprintV1>();
@@ -69,6 +77,7 @@ export const DEFAULT_KEYBINDS: KeybindConfig = KEYBIND_DEFINITIONS.reduce(
 
 export const DEFAULT_APP_SETTINGS: AppSettings = {
   theme: 'light',
+  developerMode: false,
   graphicPreset: 'modern-clean',
   blockOutlineThickness: 1.2,
   showParticles: true,
@@ -156,6 +165,7 @@ function sanitizeSettings(raw: unknown): AppSettings {
     };
   }
   return {
+    developerMode: raw.developerMode === true,
     theme: raw.theme === 'dark' ? 'dark' : DEFAULT_APP_SETTINGS.theme,
     fovEffects: integer(raw.fovEffects, 0, 100, DEFAULT_APP_SETTINGS.fovEffects),
     viewBobbing: typeof raw.viewBobbing === 'boolean' ? raw.viewBobbing : DEFAULT_APP_SETTINGS.viewBobbing,
@@ -271,7 +281,7 @@ export function parseBackupJson(rawJson: string):
   const validSessions: SessionResult[] = [];
   for (const item of parsed.sessions) {
     if (isValidSessionResult(item)) {
-      validSessions.push(item);
+      validSessions.push(normalizeSession(item));
     }
   }
 
@@ -280,7 +290,7 @@ export function parseBackupJson(rawJson: string):
     exportedAt: typeof parsed.exportedAt === 'string' ? parsed.exportedAt : new Date().toISOString(),
     settings: sanitizeSettings(parsed.settings),
     keybinds: sanitizeKeybinds(parsed.keybinds),
-    sessions: validSessions.slice(0, MAX_STORED_SESSIONS),
+    sessions: recentSessions(validSessions),
     scenarios: readScenarios(parsed.scenarios),
     playlists: readPlaylists(parsed.playlists),
   };
@@ -310,7 +320,7 @@ export function computeModuleStats(
   sessions: readonly SessionResult[],
   moduleId: ModuleId,
 ): ModuleStatsSummary {
-  const matching = sessions.filter((s) => s.moduleId === moduleId);
+  const matching = sessions.filter(s => isTrainingSession(s) && sessionModuleId(s) === splitLegacyId(moduleId));
   if (matching.length === 0) {
     return {
       moduleId,
@@ -371,6 +381,7 @@ export interface GlobalStatsSummary {
 }
 
 export function computeGlobalStats(sessions: readonly SessionResult[]): GlobalStatsSummary {
+  sessions = sessions.filter(isTrainingSession);
   if (sessions.length === 0) {
     return {
       totalSessions: 0,
@@ -485,7 +496,12 @@ export const useAppStore = create<AppStoreState>()(
         }),
 
       addSession: (result) => get().recordSession(result),
-      recordSession: result => set(state => {
+      recordSession: input => set(state => {
+        const result = normalizeSession(input);
+        if (result.diagnostic) {
+          // Keep the latest diagnostic without evicting any real sessions.
+          return { sessions: recentSessions([result, ...state.sessions]) };
+        }
         const step = activeStep(state.playlistRun);
         const session = step?.moduleId === result.moduleId && step ? {
           ...result, metrics: { ...result.metrics, custom: {
@@ -493,7 +509,7 @@ export const useAppStore = create<AppStoreState>()(
           } },
         } : result;
         return {
-          sessions: [session, ...state.sessions].slice(0, MAX_STORED_SESSIONS),
+          sessions: recentSessions([session, ...state.sessions]),
           playlistRun: completeStep(state.playlistRun, session),
         };
       }),
@@ -565,7 +581,7 @@ export const useAppStore = create<AppStoreState>()(
       merge: (persistedState, currentState) => {
         const raw = isRecord(persistedState) ? persistedState : {};
         const rawSessions = Array.isArray(raw.sessions)
-          ? raw.sessions.filter(isValidSessionResult).slice(0, MAX_STORED_SESSIONS)
+          ? recentSessions(raw.sessions.filter(isValidSessionResult).map(normalizeSession))
           : currentState.sessions;
 
         return {

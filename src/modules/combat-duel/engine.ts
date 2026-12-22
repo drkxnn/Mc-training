@@ -198,7 +198,7 @@ export class CombatRun implements TrainingRun {
     const stats = this.stats;
     const hits = this.hits.length;
     return {
-      id: 'wtap-cps-' + Date.now(), moduleId: 'wtap-cps', startedAt,
+      id: 'combat-duel-' + Date.now(), moduleId: 'combat-duel', startedAt,
       endedAt: new Date().toISOString(), durationMs: this.elapsed, score: stats.score,
       metrics: {
         accuracyPercent: stats.accuracy, avgDeltaMs: stats.avgDelayMs, bestStreak: this.bestCombo,

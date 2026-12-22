@@ -1,3 +1,4 @@
+import { migrateLimits } from '../../core/storage/endlessMigration';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type {
@@ -40,7 +41,7 @@ export const DEFAULT_HOTBAR_SLOTS: readonly HotbarSlotConfig[] = [
 export const DEFAULT_HOTKEY_DRILL_CONFIG: HotkeyDrillConfig = {
   slots: DEFAULT_HOTBAR_SLOTS.map((s) => ({ ...s })),
   mode: 'single',
-  runLength: 'prompts-20',
+  runLength: 'endless',
   errorMode: 'must-correct',
   weaknessFocus: false,
   sneakHoldRequired: false,
@@ -236,7 +237,8 @@ export const useHotkeyDrillConfigStore = create<HotkeyDrillConfigStoreState>()(
     }),
     {
       name: HOTKEY_DRILL_STORAGE_KEY,
-      version: 1,
+      version: 2,
+      migrate: raw => ({ config: sanitizeConfig(migrateLimits('hotkey-drill', raw)) }),
       partialize: (state) => ({ config: state.config }),
       merge: (persisted, current) => {
         const raw = isRecord(persisted) ? persisted : {};

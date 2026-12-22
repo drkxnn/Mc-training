@@ -1,4 +1,5 @@
-import { getAllModules, getModuleById } from '../core/registry/moduleRegistry';
+import { isTrainingSession } from '../core/storage/sessionIdentity';
+import { getAllModules, getModuleById, trainingGroups } from '../core/registry/moduleRegistry';
 import {
   computeGlobalStats,
   computeModuleStats,
@@ -33,7 +34,7 @@ function formatDateTime(iso: string): string {
 }
 
 export function DashboardPage({ onOpenModule }: DashboardPageProps) {
-  const sessions = useAppStore((s) => s.sessions);
+  const sessions = useAppStore((s) => s.sessions).filter(isTrainingSession);
   const deleteSession = useAppStore((s) => s.deleteSession);
   const clearSessions = useAppStore((s) => s.clearSessions);
 
@@ -91,8 +92,8 @@ export function DashboardPage({ onOpenModule }: DashboardPageProps) {
         </p>}
       </section>
 
-      <div className="space-y-2">
-        <h3 className="text-sm font-semibold">Trainingsmodule</h3>
+      {trainingGroups.map(group => <div key={group.dimension} className="space-y-2">
+        <h3 className="text-sm font-semibold">{group.title}</h3>
         <div className="overflow-x-auto">
           <table className="w-full border-collapse border border-neutral-300 text-sm">
             <thead>
@@ -109,7 +110,7 @@ export function DashboardPage({ onOpenModule }: DashboardPageProps) {
               </tr>
             </thead>
             <tbody>
-              {modules.map((mod) => {
+              {group.modules.map((mod) => {
                 const stats = computeModuleStats(sessions, mod.id);
                 return (
                   <tr key={mod.id} className="border-t border-neutral-200">
@@ -153,7 +154,7 @@ export function DashboardPage({ onOpenModule }: DashboardPageProps) {
             </tbody>
           </table>
         </div>
-      </div>
+      </div>)}
 
       <div className="space-y-2">
         <div className="flex items-center justify-between">
@@ -189,8 +190,7 @@ export function DashboardPage({ onOpenModule }: DashboardPageProps) {
                     colSpan={7}
                     className="border border-neutral-300 px-3 py-4 text-center text-neutral-500"
                   >
-                    Noch keine Trainingssessions gespeichert. Über Diagnostics lässt sich eine
-                    Test-Session erzeugen.
+                    Noch keine Trainingssessions gespeichert.
                   </td>
                 </tr>
               ) : (

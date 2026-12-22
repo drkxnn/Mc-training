@@ -70,7 +70,7 @@ test('double hit respects 10 ticks and endless failures retain a replay', () => 
 });
 
 test('real splash hits the bridge and sends player into void, fixed goal stops', () => {
-  const run = new ClutchRun({ ...defaults, mode: 'fireball-splash', direction: 'links' }, () => ({}));
+  const run = new ClutchRun({ ...defaults, mode: 'fireball-splash', direction: 'links', goal: 10 }, () => ({}));
   const events: string[] = [];
   run.sim.subscribe(e => events.push(e.type));
   for (let n = 0; n < 17; n++) run.advance(50);

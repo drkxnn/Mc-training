@@ -1,3 +1,4 @@
+import { splitLegacyId } from '../storage/sessionIdentity';
 import type { KnownModuleId, SessionResult } from '../types';
 import { courseIds } from '../../modules/parkour-trainer/courseCatalog';
 
@@ -19,7 +20,8 @@ export interface WarmupPlaylist {
 export const modes: Record<Exclude<KnownModuleId, 'custom-scenarios'>, string[]> = {
   'hotkey-drill': ['single', 'combo'],
   'bridge-rhythm': ['free-bridge', 'paced-bridge', 'target-race'],
-  'wtap-cps': ['w-tap', 's-tap', 'block-hit', 'free', 'cps-static', 'cps-tracking'],
+  'combat-duel': ['w-tap', 's-tap', 'block-hit', 'free'],
+  'cps-drift': ['cps-static', 'cps-tracking'],
   'quickbuy-drill': ['mixed', 'scenarios', 'random'],
   'aim-tracking': ['long-strafes', 'fast-strafes', 'combo-circle'],
   'projectile-aim': ['grid-targets', 'bridge-runner', 'fireball-deflect'],
@@ -41,7 +43,7 @@ export function starters(): WarmupPlaylist[] {
   return [
     { id: 'warmup', name: 'BedWars 10-Min Warmup', description: 'Je zwei Minuten pro Übung.', steps: [
       step('hotkey-drill', 'Hotkeys', 'single'), step('bridge-rhythm', 'Bridge Rhythm', 'free-bridge'),
-      step('aim-tracking', 'Tracking', 'long-strafes'), step('wtap-cps', 'W-Tap', 'w-tap'),
+      step('aim-tracking', 'Tracking', 'long-strafes'), step('combat-duel', 'W-Tap', 'w-tap'),
       step('bridge-fight', 'Bridge-Fight', 'rush'),
     ] },
     { id: 'focus', name: 'Clutch & Projectile Focus', description: 'Zielen, werfen, abfangen.', steps: [
@@ -62,7 +64,12 @@ export function validStep(s: PlaylistStep) {
 
 export function readPlaylists(raw: unknown): WarmupPlaylist[] {
   if (!Array.isArray(raw)) return starters();
-  return raw.filter(p => p && typeof p.id === 'string' && typeof p.name === 'string' && p.name.trim()
+  return raw.map(p => Array.isArray(p?.steps) ? {
+    ...p,
+    steps: p.steps.map((s: PlaylistStep) => s && {
+      ...s, moduleId: splitLegacyId(s.moduleId, s.subMode),
+    }),
+  } : p).filter(p => p && typeof p.id === 'string' && typeof p.name === 'string' && p.name.trim()
     && typeof p.description === 'string' && Array.isArray(p.steps) && p.steps.length && p.steps.every(validStep)
     && new Set(p.steps.map((s: PlaylistStep) => s.id)).size === p.steps.length);
 }
