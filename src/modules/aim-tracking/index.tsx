@@ -4,9 +4,8 @@ import { AimTrackingView } from './View';
 export const aimTrackingModule: ModuleContract = {
   dimension: '3d',
   id: 'aim-tracking',
-  name: '3D Aim & Tracking',
-  shortDescription:
-    '3D-Close-Range-Tracking mit Pointer Lock, echter Minecraft-Sensitivity/FOV, WASD-Strafe-Movement und 1.8.9-Spacing (2.5–3.1 Blöcke).',
+  name: 'Aim & Tracking',
+  shortDescription: 'Halte das Fadenkreuz auf dem Ziel und kontrolliere den Abstand.',
   category: 'aim',
   phase: 2,
   status: 'ready',

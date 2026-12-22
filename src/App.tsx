@@ -1,15 +1,18 @@
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { getModuleById } from './core/registry/moduleRegistry';
 import type { NavigationTarget } from './core/types';
-import { DashboardPage } from './pages/DashboardPage';
+import { DashboardPage } from './modules/dashboard/DashboardPage';
+import { useProgress } from './core/playlists/runtime';
+import { customScenariosModule } from './modules/custom-scenarios';
 import { PlaylistsPage } from './pages/PlaylistsPage';
 import { Replays } from './modules/replays/View';
 import { OpenReplay } from './ui/ReplaySave';
 import { useAppStore } from './core/storage/appStore';
-import { SettingsPage } from './pages/SettingsPage';
-import { DiagnosticsView } from './ui/DiagnosticsView';
 import { Shell } from './ui/Shell';
 import { ModuleHubShell } from './core/ui/ModuleHubShell';
+
+const SettingsPage = lazy(async () => ({ default: (await import('./pages/SettingsPage')).SettingsPage }));
+const DiagnosticsView = lazy(async () => ({ default: (await import('./ui/DiagnosticsView')).DiagnosticsView }));
 
 if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('dev') === '1') {
   useAppStore.getState().updateSettings({ developerMode: true });
@@ -25,6 +28,8 @@ export function App() {
   const renderContent = () => {
     if (activeTarget.type === 'page') {
       switch (activeTarget.pageId) {
+        case 'community':
+          return <customScenariosModule.Component module={customScenariosModule} />;
         case 'replays':
           return <Replays initialId={activeTarget.replayId} />;
         case 'playlists':
@@ -32,6 +37,11 @@ export function App() {
         case 'dashboard':
           return (
             <DashboardPage
+              onWarmup={playlist => {
+                useProgress.setState({ step: undefined, seconds: 0, hits: 0 });
+                useAppStore.getState().startPlaylist(playlist);
+                setActiveTarget({ type: 'page', pageId: 'playlists' });
+              }}
               onOpenModule={(moduleId) => setActiveTarget({ type: 'module', moduleId })}
             />
           );
@@ -67,7 +77,9 @@ export function App() {
         if (useAppStore.getState().playlistRun) useAppStore.getState().stopPlaylist();
         setActiveTarget({ type: 'page', pageId: 'replays', replayId });
       }}>
-        {renderContent()}
+        <Suspense fallback={<p role="status" className="subtle">Ansicht wird geladen …</p>}>
+          {renderContent()}
+        </Suspense>
       </OpenReplay.Provider>
     </Shell>
   );

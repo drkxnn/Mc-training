@@ -41,7 +41,7 @@ export const trainingGroups = ([
   { dimension: '2d', title: '2D- & Mechanik-Drills' },
 ] as const).map(group => ({
   ...group,
-  modules: REGISTERED_MODULES.filter(m => m.dimension === group.dimension),
+  modules: REGISTERED_MODULES.filter(m => m.dimension === group.dimension && m.id !== customScenariosModule.id),
 }));
 
 const MODULE_MAP = new Map<ModuleId, ModuleContract>(

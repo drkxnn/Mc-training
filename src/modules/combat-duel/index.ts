@@ -5,7 +5,7 @@ export const combatDuelModule: ModuleContract = {
   id: 'combat-duel',
   dimension: '3d',
   name: '3D-Combat & Spacing',
-  shortDescription: 'Trainiere Sprint-Resets, Strafing und Reichweite im Duell mit einem Smart-Bot.',
+  shortDescription: 'Übe Sprint-Resets, Strafing und Reichweite im Duell mit einem Bot.',
   category: 'combat',
   phase: 2,
   status: 'ready',

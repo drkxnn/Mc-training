@@ -156,20 +156,20 @@ export function SettingsPage() {
   };
 
   return (
-    <section className="space-y-6">
+    <section className="app-settings space-y-6">
       <header className="border-b border-neutral-300 pb-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-lg font-semibold">Einstellungen</h2>
           <ThemeToggle />
         </div>
         <p className="text-sm text-neutral-600">
-          Keybind-Rebinding, Audio-/Timing-Konfiguration sowie JSON-Backup &amp; Reset.
+          Passe die Steuerung, die Darstellung und den Ton für alle Trainings an.
         </p>
       </header>
 
       <div className="grid gap-4 lg:grid-cols-2">
         <div className="space-y-3 border border-neutral-300 p-4">
-          <h3 className="text-sm font-semibold">Audio (Web Audio Synthesizer)</h3>
+          <h3 className="text-sm font-semibold">Ton</h3>
 
           <label className="flex items-center gap-2 text-sm">
             <input
@@ -239,7 +239,7 @@ export function SettingsPage() {
         </div>
 
         <div className="space-y-3 border border-neutral-300 p-4">
-          <h3 className="text-sm font-semibold">Input &amp; Timing</h3>
+          <h3 className="text-sm font-semibold">Eingabe &amp; Timing</h3>
           <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
             <span>Raw Input</span>
             <span className="rounded border border-neutral-300 px-2 py-1 text-xs">
@@ -282,7 +282,7 @@ export function SettingsPage() {
 
           <div className="space-y-1 pt-1 text-sm">
             <div className="flex items-center justify-between">
-              <label htmlFor="mc-sensitivity">Minecraft Sensitivity (3D Aim):</label>
+              <label htmlFor="mc-sensitivity">Mausempfindlichkeit im 3D-Training</label>
               <span className="font-mono text-xs">{settings.mcSensitivity} %</span>
             </div>
             <input
@@ -432,7 +432,7 @@ export function SettingsPage() {
       <div className="space-y-3 border border-neutral-300 p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h3 className="text-sm font-semibold">Minecraft-Keybinds</h3>
+            <h3 className="text-sm font-semibold">Tastenbelegung</h3>
             <p className="text-xs text-neutral-600">
               Klicke auf &quot;Neu belegen&quot; und drücke eine Taste, Maustaste oder das Mausrad.
             </p>
@@ -444,7 +444,7 @@ export function SettingsPage() {
                 onClick={handleCancelRebind}
                 className="border border-neutral-500 bg-neutral-100 px-2.5 py-1 text-xs"
               >
-                Capture abbrechen
+                Belegung abbrechen
               </button>
             )}
             <button
@@ -472,55 +472,23 @@ export function SettingsPage() {
             return (
               <div key={group} className="space-y-1">
                 <h4 className="text-xs font-semibold uppercase text-neutral-500">{title}</h4>
-                <table className="w-full border-collapse border border-neutral-300 text-xs">
-                  <thead>
-                    <tr className="bg-neutral-100 text-left">
-                      <th className="border border-neutral-300 px-2.5 py-1.5">Aktion</th>
-                      <th className="border border-neutral-300 px-2.5 py-1.5">Belegung</th>
-                      <th className="border border-neutral-300 px-2.5 py-1.5">Roh-Code</th>
-                      <th className="border border-neutral-300 px-2.5 py-1.5">Status</th>
-                      <th className="border border-neutral-300 px-2.5 py-1.5">Ändern</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {items.map((def) => {
-                      const code = keybinds[def.action];
-                      const conflict = findKeybindConflict(keybinds, def.action, code);
-                      const isCapturing = capturingAction === def.action;
-
-                      return (
-                        <tr key={def.action} className="border-t border-neutral-200">
-                          <td className="border border-neutral-300 px-2.5 py-1.5">{def.label}</td>
-                          <td className="border border-neutral-300 px-2.5 py-1.5 font-mono font-medium">
-                            {isCapturing ? '… warte auf Eingabe …' : formatInputCode(code)}
-                          </td>
-                          <td className="border border-neutral-300 px-2.5 py-1.5 font-mono text-neutral-600">
-                            {code}
-                          </td>
-                          <td className="border border-neutral-300 px-2.5 py-1.5">
-                            {conflict ? (
-                              <span className="font-medium text-red-700">
-                                Konflikt: {getKeybindLabel(conflict)}
-                              </span>
-                            ) : (
-                              <span className="text-neutral-500">OK</span>
-                            )}
-                          </td>
-                          <td className="border border-neutral-300 px-2.5 py-1.5">
-                            <button
-                              type="button"
-                              onClick={() => void handleStartRebind(def.action)}
-                              disabled={isCapturing}
-                              className="border border-neutral-400 px-2 py-0.5 hover:bg-neutral-100 disabled:opacity-50"
-                            >
-                              {isCapturing ? 'Aktiv…' : 'Neu belegen'}
-                            </button>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
+                <ul className="binding-list">
+                  {items.map(def => {
+                    const code = keybinds[def.action];
+                    const conflict = findKeybindConflict(keybinds, def.action, code);
+                    const listening = capturingAction === def.action;
+                    return <li key={def.action}>
+                      <div>{def.label}
+                        {conflict && <p className="hub-error">Auch für „{getKeybindLabel(conflict)}“ belegt</p>}
+                      </div>
+                      <kbd title={code}>{listening ? 'Taste drücken …' : formatInputCode(code)}</kbd>
+                      <button type="button" className="hub-btn small" aria-label={def.label + ' neu belegen'}
+                        disabled={listening} onClick={() => void handleStartRebind(def.action)}>
+                        {listening ? 'Aktiv' : 'Neu belegen'}
+                      </button>
+                    </li>;
+                  })}
+                </ul>
               </div>
             );
           })}
@@ -528,7 +496,7 @@ export function SettingsPage() {
       </div>
 
       <div className="space-y-3 border border-neutral-300 p-4">
-        <h3 className="text-sm font-semibold">JSON Backup &amp; Reset</h3>
+        <h3 className="text-sm font-semibold">Datensicherung und Zurücksetzen</h3>
 
         <div className="flex flex-wrap items-center gap-2">
           <button

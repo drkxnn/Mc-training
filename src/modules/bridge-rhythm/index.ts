@@ -4,8 +4,8 @@ import { BridgeRhythmView } from './View';
 export const bridgeRhythmModule: ModuleContract = {
   dimension: '3d',
   id: 'bridge-rhythm',
-  name: '3D Fast-Bridging',
-  shortDescription: 'Über dem Abgrund bauen, Sneak-Timing messen und Bestzeiten trainieren.',
+  name: 'Fast-Bridging',
+  shortDescription: 'Baue im Takt und finde den richtigen Moment, Sneak loszulassen.',
   category: 'movement',
   phase: 2,
   status: 'ready',

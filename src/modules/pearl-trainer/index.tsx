@@ -4,9 +4,8 @@ import { PearlTrainerView } from './View';
 export const pearlTrainerModule: ModuleContract = {
   dimension: '3d',
   id: 'pearl-trainer',
-  name: '[07] Pearl Trainer',
-  shortDescription:
-    '3D-Enderperlen-Training mit echter 1.8.9-Physik: eskalierende Plattformen, Void-Clutch inkl. Block-Clutch, High-Arc über Hindernisse & Flugbahn-Diagnose.',
+  name: 'Pearl Trainer',
+  shortDescription: 'Wirf über Hindernisse oder rette dich im freien Fall auf die Insel.',
   category: 'aim',
   phase: 2,
   status: 'ready',

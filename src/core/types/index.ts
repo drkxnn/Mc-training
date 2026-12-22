@@ -221,7 +221,7 @@ export interface AppBackupPayload {
   sessions: SessionResult[];
 }
 
-export type AppPageId = 'dashboard' | 'diagnostics' | 'settings' | 'playlists' | 'replays';
+export type AppPageId = 'dashboard' | 'community' | 'diagnostics' | 'settings' | 'playlists' | 'replays';
 
 export type NavigationTarget =
   | { type: 'page'; pageId: AppPageId; replayId?: string }

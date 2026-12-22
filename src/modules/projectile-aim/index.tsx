@@ -4,9 +4,8 @@ import { ProjectileAimView } from './View';
 export const projectileAimModule: ModuleContract = {
   dimension: '3d',
   id: 'projectile-aim',
-  name: '[06] Projectile Aim',
-  shortDescription:
-    'BedWars-Projektil-Aim für Bogen, Schneeball & Feuerball mit 1.8.9-Flugphysik: Grid-Targets, Bridge-Runner (Void-Knock-off) und Fireball-Deflect.',
+  name: 'Projectile Aim',
+  shortDescription: 'Triff bewegte Ziele mit dem Bogen und wehre Feuerbälle ab.',
   category: 'aim',
   phase: 2,
   status: 'ready',

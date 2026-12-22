@@ -5,8 +5,7 @@ export const hotkeyDrillModule: ModuleContract = {
   dimension: '2d',
   id: 'hotkey-drill',
   name: 'Hotkey Drill',
-  shortDescription:
-    'Reaktions- und Präzisionstraining für Hotbar-Slot-Wechsel (1–9) mit eigenen Keybinds.',
+  shortDescription: 'Wechsle direkt zum richtigen Slot und lerne kurze Kombinationen.',
   category: 'hotkeys',
   phase: 1,
   status: 'ready',

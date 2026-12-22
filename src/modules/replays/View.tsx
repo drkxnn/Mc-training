@@ -5,7 +5,7 @@ import { deleteReplay, getReplay, listReplayMetas, renameReplay, type ReplayMeta
 import { ReplayPlayer, speeds, timeLabel } from './engine';
 import { ModuleViewport } from '../../ui/ModuleViewport';
 
-const button = 'border border-neutral-400 px-2.5 py-1 hover:bg-neutral-100 disabled:opacity-40';
+const button = 'hub-btn small';
 const colors = { good: 'bg-green-600', mistake: 'bg-red-600', highlight: 'bg-blue-600' };
 const labels = { good: 'Stark', mistake: 'Fehler', highlight: 'Highlights' };
 const name = (id: string) => getModuleById(id)?.name ?? id;
@@ -52,7 +52,7 @@ export function Player({ replay, back, embedded = false }: { replay: SavedReplay
       </div>
     </div>
     <h3 className="font-semibold">Lernmomente · Sprung eine Sekunde vor das Ereignis</h3>
-    <div className="flex gap-2">
+    <div className="flex flex-wrap gap-2">
       {Object.entries({ '': 'Alle', ...labels }).map(([id,label]) => <button key={id} onClick={() => select(id)}
         aria-pressed={id === filter} className={button + (id === filter ? ' bg-neutral-200 font-semibold' : '')}>{label}</button>)}
     </div>
@@ -114,8 +114,8 @@ export function Replays({ initialId }: { initialId?: string }) {
   }
   function back() { open(undefined); load(undefined); }
   if (replay && id === replay.id) return <ModuleViewport><Player replay={replay} back={back} /></ModuleViewport>;
-  return <section className="space-y-3 text-sm">
-    <h2 className="text-lg font-semibold">Gespeicherte Replays</h2>
+  return <section className="library-page space-y-3 text-sm">
+    <header className="page-heading"><h2>Replays</h2></header>
     {error && <p role="alert">{error}</p>}
     {loading && <p>Lade Replays…</p>}
     {id ? <button className={button} onClick={back}>Zurück zur Bibliothek</button> : <>
@@ -123,11 +123,11 @@ export function Replays({ initialId }: { initialId?: string }) {
         <option value="">Alle</option>
         {[...new Set(metas.map(m => m.moduleId))].map(mid => <option value={mid} key={mid}>{name(mid)}</option>)}
       </select></label>
-      {!loading && metas.length === 0 && !error && <p>Speichere nach einem 3D-Training dein erstes Replay.</p>}
-      {metas.filter(m => !filter || filter === m.moduleId).map(m => <article key={m.id} className="space-y-2 border border-neutral-300 p-3">
+      {!loading && metas.length === 0 && !error && <p className="library-row subtle">Speichere nach einem 3D-Training dein erstes Replay.</p>}
+      {metas.filter(m => !filter || filter === m.moduleId).map(m => <article key={m.id} className="library-row space-y-2">
         <h3 className="font-semibold">{m.title}</h3>
         <p>{name(m.moduleId)} · {new Date(m.createdAt).toLocaleString('de-DE')} · {timeLabel(m.durationTicks)} · {m.annotationCount} Zeitstempel</p>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <button className={button} onClick={() => open(m.id)}>Öffnen</button>
           <button className={button} onClick={() => void edit(m,false)}>Umbenennen</button>
           <button className={button} onClick={() => void edit(m,true)}>Löschen</button>

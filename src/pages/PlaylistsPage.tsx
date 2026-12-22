@@ -1,15 +1,16 @@
 import { useState } from 'react';
 import { getAllModules, getModuleById } from '../core/registry/moduleRegistry';
-import { estimate, modes, step, validStep, type PlaylistStep, type PlaylistRun, type WarmupPlaylist } from '../core/playlists/model';
+import { estimate, step, validStep, type PlaylistStep, type PlaylistRun, type WarmupPlaylist } from '../core/playlists/model';
 import { useProgress } from '../core/playlists/runtime';
 import { useAppStore } from '../core/storage/appStore';
 import { transitionDraft } from '../core/storage/replayDraft';
 import { ReplaySave } from '../ui/ReplaySave';
 import { GameStage } from '../core/ui/GameStage';
 import type { KnownModuleId } from '../core/types';
-import { courseInfo, type CourseId } from '../modules/parkour-trainer/courseCatalog';
+import { previewsFor } from '../core/ui/modeCatalog';
+import { Icon } from '../core/ui/HubElements';
 
-const button = 'border border-neutral-400 px-2.5 py-1 hover:bg-neutral-100 disabled:opacity-40';
+const button = 'hub-btn small';
 const field = 'border border-neutral-400 p-1';
 const targets: Partial<Record<KnownModuleId, string>> = {
   'bed-break': 'Betten',
@@ -36,35 +37,36 @@ function Run({ run }: { run: PlaylistRun }) {
   const mod = item && getModuleById(item.moduleId);
   const completed = results.filter(r => r !== null);
   const replay = transitionDraft(run);
-  return <section className="space-y-4 text-sm">
-    {replay && <ReplaySave {...replay} />}
-    {run.phase === 'finished' ? <>
-      <h2 className="text-lg font-semibold">Gesamt-Auswertung · {playlist.name}</h2>
+  if (run.phase === 'active' && mod) return <GameStage playlist key={item.id} module={mod}
+    mode={{ id: item.subMode, title: item.label, description: '' }}
+    progress={<>{index + 1}/{playlist.steps.length} · <Progress item={item} /></>}
+    onFinish={() => { if (useAppStore.getState().playlistRun?.phase === 'active') skipStep(); }}
+    onExit={skipStep} />;
+
+  const last = results[index - 1];
+  return <section className="library-page space-y-4 text-sm">
+    <header className="page-heading"><h2>{playlist.name}</h2></header>
+    {run.phase === 'finished' ? <article className="library-row space-y-3">
+      <h3>Gesamtauswertung</h3>
       <p>{completed.length} / {playlist.steps.length} abgeschlossen · {Math.round(completed.reduce((a, r) => a + r.durationMs, 0) / 1000)} s Trainingszeit</p>
       <ol>{playlist.steps.map((s, i) => {
         const r = results[i];
         return <li key={s.id} className="border-b border-neutral-300 py-2">{i + 1}. {s.label} · {r
-          ? Math.round(r.durationMs / 1000) + ' s · Score ' + r.score + ' · ' + r.metrics.accuracyPercent.toFixed(1) + ' %'
+          ? Math.round(r.durationMs / 1000) + ' s · ' + r.score + ' Pkt. · ' + r.metrics.accuracyPercent.toLocaleString('de-DE') + ' %'
           : 'Übersprungen'}</li>;
       })}</ol>
       <button className={button} onClick={stopPlaylist}>Zurück zu Playlists</button>
-    </> : <>
-      <div className="flex flex-wrap items-center gap-3 border border-neutral-300 p-2">
-        <strong>Schritt {index + 1}/{playlist.steps.length} · {item.label}</strong>
-        <span>{item.subMode}</span><Progress item={item} />
-        {run.phase === 'active' && <button className={button} onClick={skipStep}>Schritt überspringen</button>}
+    </article> : <article className="library-row space-y-3">
+      <p>{playlist.steps[index-1]?.label} · {last ? last.score + ' Pkt. · ' +
+        last.metrics.accuracyPercent.toLocaleString('de-DE') + ' %' : 'Übersprungen'}</p>
+      <h3>Schritt {index + 1}/{playlist.steps.length} · {item.label}</h3>
+      <p>{getModuleById(item.moduleId)?.name} · <Progress item={item} /></p>
+      <div className="flex gap-2">
+        <button className="hub-btn small primary" onClick={nextStep}><Icon name="play" size={15} />Starten</button>
         <button className={button} onClick={stopPlaylist}>Playlist beenden</button>
       </div>
-      {run.phase === 'between' ? <div className="space-y-2">
-        <p>{playlist.steps[index-1].label} · {results[index-1] ? 'Score ' + results[index-1]?.score : 'Übersprungen'}</p>
-        <h3 className="font-semibold">Nächster Schritt · {item.label}</h3>
-        <button className={button} onClick={nextStep}>Starten</button>
-      </div> : mod && <GameStage playlist key={item.id} module={mod}
-        mode={{ id: item.subMode, title: item.label, description: '' }}
-        progress={<>{index + 1}/{playlist.steps.length} · <Progress item={item} /></>}
-        onFinish={() => { if (useAppStore.getState().playlistRun?.phase === 'active') skipStep(); }}
-        onExit={skipStep} />}
-    </>}
+    </article>}
+    {replay && <ReplaySave {...replay} />}
   </section>;
 }
 
@@ -76,21 +78,24 @@ export function PlaylistsPage() {
   const [draft, set] = useState<WarmupPlaylist>();
   if (run) return <Run run={run} />;
   const options = (id: KnownModuleId) => id === 'custom-scenarios'
-    ? scenarios.map(s => ({ value: s.id, label: s.name })) : modes[id].map(value => ({
-      value, label: id === 'parkour-trainer' ? courseInfo[value as CourseId].title : value,
-    }));
+    ? scenarios.map(s => ({ value: s.id, label: s.name })) : previewsFor(id).map(mode => ({ value: mode.id, label: mode.title }));
   function available(s: PlaylistStep) {
     return validStep(s) && options(s.moduleId).some(o => o.value === s.subMode);
   }
-  if (!draft) return <section className="space-y-3 text-sm">
-    <h2 className="text-lg font-semibold">Warmup-Playlists</h2>
-    <button className={button} onClick={() => set({ id: crypto.randomUUID(), name: 'Neue Playlist', description: '', steps: [] })}>Neue Playlist</button>
-    {playlists.map(p => <article key={p.id} className="space-y-2 border border-neutral-300 p-3">
+  if (!draft) return <section className="library-page space-y-3 text-sm">
+    <header className="page-heading">
+      <h2>Playlists</h2>
+      <button className="hub-btn" onClick={() => set({ id: crypto.randomUUID(), name: 'Neue Playlist', description: '', steps: [] })}>
+        <Icon name="add" />Neue Playlist
+      </button>
+    </header>
+    {!playlists.length && <p className="library-row subtle">Erstelle eine Playlist, um mehrere Übungen als Warmup zu verbinden.</p>}
+    {playlists.map(p => <article key={p.id} className="library-row space-y-2">
       <h3 className="font-semibold">{p.name}</h3>
       <p>{p.description}</p><p>{p.steps.length} Schritte · {estimate(p.steps)}</p>
       {!p.steps.every(available) && <p>Ein Szenario fehlt. Bitte ersetze den Schritt.</p>}
       <div className="flex flex-wrap gap-2">
-        <button disabled={!p.steps.every(available)} className={button} onClick={() => { useProgress.setState({ step: undefined }); startPlaylist(p); }}>Starten</button>
+        <button disabled={!p.steps.every(available)} className="hub-btn small primary" onClick={() => { useProgress.setState({ step: undefined }); startPlaylist(p); }}>Starten</button>
         <button className={button} onClick={() => set(p)}>Bearbeiten</button>
         <button className={button} onClick={() => savePlaylist({ ...p, id: crypto.randomUUID(), name: p.name + ' Kopie',
           steps: p.steps.map(s => ({ ...s, id: crypto.randomUUID() })) })}>Duplizieren</button>
@@ -106,8 +111,8 @@ export function PlaylistsPage() {
     next.splice(j, 0, ...next.splice(i, 1));
     set({ ...draft, steps: next });
   };
-  return <section className="space-y-3 text-sm">
-    <h2 className="text-lg font-semibold">Playlist bearbeiten</h2>
+  return <section className="library-page space-y-3 text-sm">
+    <header className="page-heading"><h2>Playlist bearbeiten</h2></header>
     <label className="block">Name <input className={field} value={draft.name} onChange={e => set({ ...draft, name: e.target.value })} /></label>
     <label className="block">Beschreibung <input className={field + ' w-1/2'} value={draft.description} onChange={e => set({ ...draft, description: e.target.value })} /></label>
     {steps.map((s, i) => <fieldset key={s.id} className="flex flex-wrap items-center gap-2 border border-neutral-300 p-3">
@@ -132,7 +137,7 @@ export function PlaylistsPage() {
       <button className={button} onClick={() => set({ ...draft, steps: steps.filter(t => t !== s) })}>Entfernen</button>
     </fieldset>)}
     <p>Gesamtdauer · {estimate(steps)}</p>
-    <div className="flex gap-2">
+    <div className="flex flex-wrap gap-2">
       <button className={button} onClick={() => set({ ...draft, steps: [...steps, step('hotkey-drill', 'Hotkeys', 'single')] })}>Schritt hinzufügen</button>
       <button className={button} disabled={!draft.name.trim() || !steps.length || !steps.every(available)} onClick={() => { savePlaylist(draft); set(undefined); }}>Speichern</button>
       <button className={button} onClick={() => set(undefined)}>Abbrechen</button>

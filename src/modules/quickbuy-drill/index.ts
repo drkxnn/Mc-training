@@ -5,8 +5,7 @@ export const quickbuyDrillModule: ModuleContract = {
   dimension: '2d',
   id: 'quickbuy-drill',
   name: 'Quickbuy Drill',
-  shortDescription:
-    'BedWars-Itemshop-Sequenzen für schnelle Einkaufs-Kombos per Maus & Hotbar-Hotkeys.',
+  shortDescription: 'Finde die richtigen Items und kaufe ganze Listen aus dem Gedächtnis.',
   category: 'shop',
   phase: 1,
   status: 'ready',
