@@ -36,8 +36,42 @@ interface Node {
   blocks: number;
 }
 const key = (p: Vec3) => (p.x + 32) * 4096 + (p.z + 32) * 64 + p.y + 8;
+
+// A binary heap keeps detours around large walls affordable. On equal
+// estimates, prefer a node closer to the goal, then the cheaper material cost.
+function earlier(a: Node, b: Node) {
+  return a.score < b.score || (a.score === b.score &&
+    (a.cost > b.cost || (a.cost === b.cost && a.blocks < b.blocks)));
+}
+function enqueue(heap: Node[], node: Node) {
+  let i = heap.length;
+  while (i) {
+    const parent = (i - 1) >> 1;
+    if (!earlier(node, heap[parent])) break;
+    heap[i] = heap[parent];
+    i = parent;
+  }
+  heap[i] = node;
+}
+function takeBest(heap: Node[]) {
+  const best = heap[0], last = heap.pop()!;
+  if (heap.length) {
+    let i = 0;
+    while (i * 2 + 1 < heap.length) {
+      let child = i * 2 + 1;
+      if (child + 1 < heap.length && earlier(heap[child + 1], heap[child])) child++;
+      if (!earlier(heap[child], last)) break;
+      heap[i] = heap[child];
+      i = child;
+    }
+    heap[i] = last;
+  }
+  return best;
+}
+// Horizontal step-up/down edges change two coordinates at once. Do not
+// overestimate them or a short detour over an existing bridge may be missed.
 const heuristic = (p: Vec3, goal: Vec3) =>
-  Math.abs(p.x - goal.x) + Math.abs(p.z - goal.z) + Math.abs(p.y - goal.y);
+  Math.abs(p.x - goal.x) + Math.abs(p.z - goal.z) + .4 * Math.abs(p.y - goal.y);
 
 /**
  * A* over feet cells. A missing floor costs one real block. A vertical edge means
@@ -56,19 +90,13 @@ export function findBedwarsPath(map: BedwarsMap, from: Vec3, goal: Vec3, wool: n
     const cost = parent.cost + stepCost, id = key(cell);
     if (cost >= (best.get(id) ?? Infinity)) return;
     best.set(id, cost);
-    open.push({ parent, cell, cost, blocks, score: cost + heuristic(cell, goal) });
+    enqueue(open, { parent, cell, cost, blocks, score: cost + heuristic(cell, goal) });
   }
 
-  for (let visited = 0; open.length && visited < 2400; visited++) {
-    let pick = 0;
-    for (let i = 1; i < open.length; i++) {
-      if (open[i].score < open[pick].score || (open[i].score === open[pick].score && open[i].cost > open[pick].cost)) pick = i;
-    }
-    const node = open[pick];
-    open[pick] = open[open.length - 1];
-    open.pop();
-    const p = node.cell;
+  for (let visited = 0; open.length && visited < 4800;) {
+    const node = takeBest(open), p = node.cell;
     if (node.cost !== best.get(key(p))) continue;
+    visited++;
     if (sameCell(p, goal)) {
       const result: Vec3[] = [];
       for (let n: Node | undefined = node; n?.parent; n = n.parent) result.push(n.cell);
@@ -91,7 +119,9 @@ export function findBedwarsPath(map: BedwarsMap, from: Vec3, goal: Vec3, wool: n
         const down = below(next);
         if (walkable(world, down)) add(node, down, 1.4);
         else if (space(world, down) && walkable(world, below(down))) add(node, below(down), 1.8);
-        else if (canBuild(down)) add(node, next, 3.4, true);
+        // Both colors cost the same. A repair is cheaper than a detour of
+        // several blocks, but prefer an intact lane just one block to the side.
+        else if (canBuild(down)) add(node, next, 3.6, true);
       }
     }
     if (canJump && (wall || goal.y > p.y) && canBuild(p) && space(world, p)) {

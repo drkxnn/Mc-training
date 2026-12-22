@@ -134,14 +134,13 @@ export function registerCombatArena(sim: Mc189Simulation) {
 
 export function attackEntity(
   a: LivingEntityState, target: LivingEntityState, world: VoxelWorld,
-  profile: ServerPhysicsProfile = VANILLA_189_PROFILE, random = replayRandom(),
+  profile: ServerPhysicsProfile = VANILLA_189_PROFILE, random = replayRandom(), sim = arenas.get(target),
 ): AttackResult & { hitDistance?: number } {
   let hitDistance: number | undefined;
-  const sim = arenas.get(target);
   if (sim && a !== target) {
     if (!a.alive || !target.alive || a.isDrawingBow || (a.leftClickCounter ?? 0) > 0)
       return { type: 'attackMiss', reason: 'COOLDOWN' };
-    const hit = getMouseOver(world, a, [target, ...sim.entities], false, profile, 1, sim.projectiles);
+    const hit = getMouseOver(world, a, [sim.player, ...sim.entities], false, profile, 1, sim.projectiles);
     if (hit.type !== 'ENTITY' || hit.entity !== target || hit.distance > C.entityReachSurvival) {
       // Do not click through cover, another entity, or outside survival reach.
       if (hit.type !== 'MISS' || Math.hypot(a.posX - target.posX, a.posZ - target.posZ) > C.entityReachSurvival)

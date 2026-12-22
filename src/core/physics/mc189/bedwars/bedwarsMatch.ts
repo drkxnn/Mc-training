@@ -1,4 +1,4 @@
-import type { SmartBotSkill } from '../botAi';
+import { BotAi, type SmartBotSkill } from '../botAi';
 import { BedwarsBotAi } from './bedwarsBotAi';
 import { BEDWARS_FIREBALL_PROFILE } from '../constants';
 import { Mc189Simulation, type TickInput } from '../simulation';
@@ -15,6 +15,8 @@ export interface MatchOptions {
   speed?: ForgeSpeed;
   defense?: boolean;
   skill?: SmartBotSkill;
+  /** Optional second controller for deterministic self-play. */
+  blueSkill?: SmartBotSkill;
   /** Disable only for an externally controlled red actor, e.g. isolated rule tests. */
   bot?: boolean;
   seed?: number;
@@ -36,6 +38,8 @@ export class BedwarsMatch extends Mc189Simulation {
   readonly sides: Record<Team, Fighter>;
   readonly generators: Generator[];
   readonly macro?: BedwarsBotAi;
+  readonly blueMacro?: BedwarsBotAi;
+  private readonly blueCombat?: BotAi;
   winner: Team | null = null;
   private readonly controls?: () => TickInput;
   private readonly observers = new Set<(event: MatchEvent) => void>();
@@ -56,6 +60,10 @@ export class BedwarsMatch extends Mc189Simulation {
     });
     this.map = map;
     this.macro = macro;
+    if (options.blueSkill) {
+      this.blueMacro = new BedwarsBotAi(options.blueSkill, 'blue');
+      this.blueCombat = new BotAi(undefined, ((options.seed ?? 1) ^ 0x156fe9ab) || 1, options.blueSkill);
+    }
     this.sides = { blue, red };
     this.controls = options.readInput;
     this.generators = makeGenerators(map, options.speed ?? 'fast', options.generatorTicks);
@@ -78,7 +86,8 @@ export class BedwarsMatch extends Mc189Simulation {
       this.sides[owner].bedAlive = false;
       this.sides[opponent(owner)].stats.bedBreakTick = this.tickCount;
       this.notify({ type: 'bed', team: owner });
-      if (this.sides[owner].respawnAt !== null) this.finish(opponent(owner));
+      // A death while the bed was intact already earned its respawn.
+      // Destroying the bed prevents the next one, never awards a free final.
     });
     this.subscribe(event => {
       if (event.type === 'blockPlaced') {
@@ -91,6 +100,10 @@ export class BedwarsMatch extends Mc189Simulation {
       } else if (event.type === 'attackMiss' && event.reason !== 'BLOCK') blue.stats.swings++;
       if (event.type === 'tick') this.afterTick();
     });
+  }
+
+  combatFor(team: Team) {
+    return team === 'red' ? this.botAi : this.blueCombat;
   }
 
   onMatchEvent(listener: (event: MatchEvent) => void) {
@@ -130,10 +143,8 @@ export class BedwarsMatch extends Mc189Simulation {
       this.breaking.tick(this.world, actor, undefined, {}, false, false);
     }
     side.die();
-    if (team === 'red') {
-      this.macro?.resetLife();
-      this.botAi?.reset(actor);
-    }
+    (team === 'red' ? this.macro : this.blueMacro)?.resetLife();
+    this.combatFor(team)?.reset(actor);
     actor.damageTaken = MAX_HP;
     this.notify({ type: 'death', team, killer, final: !bedAlive, void: fell });
     if (!bedAlive) return this.finish(opponent(team));
@@ -149,12 +160,15 @@ export class BedwarsMatch extends Mc189Simulation {
   }
 
   private afterTick() {
+    // Alternate initiative on simultaneous actions, with both actors already moved.
+    if (this.tickCount % 2) this.blueMacro?.act(this);
     this.macro?.act(this);
+    if (!(this.tickCount % 2)) this.blueMacro?.act(this);
     for (const team of TEAMS) {
       const side = this.sides[team];
       if (side.actor.alive && (side.hp <= 0 || side.actor.posY < VOID_Y)) this.die(side);
       if (this.winner) return;
-      if (side.respawnAt !== null && this.tickCount >= side.respawnAt && side.bedAlive) {
+      if (side.respawnAt !== null && this.tickCount >= side.respawnAt) {
         side.resetActor(this.map.bases[team]);
         this.notify({ type: 'respawn', team });
       }
@@ -223,6 +237,20 @@ export class BedwarsMatch extends Mc189Simulation {
     const controls = input ?? this.controls?.() ?? {};
     this.macro?.plan(this);
     const side = this.sides.blue;
+    if (this.blueMacro && this.blueCombat) {
+      this.blueMacro.plan(this);
+      const actor = side.actor;
+      if (actor.leftClickCounter) actor.leftClickCounter--;
+      const keys = this.blueMacro.smart
+        ? this.blueCombat.input(this, actor, this.sides.red.actor) : this.blueMacro.movement;
+      actor.isBlocking = this.blueMacro.smart && !!keys.useItem && actor.heldItem === 'sword';
+      actor.isUsingItem = !!keys.useItem;
+      actor.useTicks = actor.isBlocking ? 2 : 0;
+      const speed = side.trapTicks && this.blueMacro.smart ? .7 : 1;
+      super.stepTick({ ...keys, moveForward: (keys.moveForward ?? 0) * speed,
+        moveStrafe: (keys.moveStrafe ?? 0) * speed });
+      return;
+    }
     const material = blockFor(side, side.held);
     if (material) this.block = material;
     super.stepTick(side.actor.alive ? equippedInput(side, controls) : {});

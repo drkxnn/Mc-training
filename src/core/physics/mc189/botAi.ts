@@ -136,8 +136,8 @@ export class BotAi {
     } else s.mode = distance > 3.35 ? 'APPROACH' : 'SPACING_TRADE';
   }
 
-  input(sim: Mc189Simulation, bot: LivingEntityState): MovementInput {
-    const { player, world, tickCount: tick } = sim;
+  input(sim: Mc189Simulation, bot: LivingEntityState, player = sim.player): MovementInput {
+    const { world, tickCount: tick } = sim;
     const state = this.state(bot), profile = this.profile;
     const { skill } = state;
     // Track a delayed observation, extrapolating only the velocity known at that
@@ -228,6 +228,16 @@ export class BotAi {
         forward = strafe = 0;
         sneak = true;
       }
+      // On a single lane, a small offset before the hit gives knockback
+      // a lateral component. Keep the projected footprint on the bridge.
+      if (profile.strafe && facing && !recovering && !escaping && !sneak && distance < 4.5 &&
+        distance > 2.4 && skill.tracking >= .4 && !ground(px + cos * .8, pz + sin * .8) &&
+        !ground(px - cos * .8, pz - sin * .8)) {
+        const offset = (px - Math.floor(px) - .5) * cos + (pz - Math.floor(pz) - .5) * sin;
+        const bias = Math.sin(state.phase) > 0 ? 1 : -1;
+        const direction = bias * offset < .12 ? bias : 0;
+        if (ground(px + direction * cos * .32, pz + direction * sin * .32)) strafe = direction;
+      }
       const cx = Number(!!ground(px+.32, pz)) - Number(!!ground(px-.32, pz));
       const cz = Number(!!ground(px, pz+.32)) - Number(!!ground(px, pz-.32));
       if (cx || cz) {
@@ -269,8 +279,8 @@ export class BotAi {
   }
 
   /** Modules choose the attack window. Combat validates the live ray after movement. */
-  attack(sim: Mc189Simulation, bot: LivingEntityState) {
-    const { player, tickCount: tick, world, profile } = sim;
+  attack(sim: Mc189Simulation, bot: LivingEntityState, player = sim.player) {
+    const { tickCount: tick, world, profile } = sim;
     const state = this.state(bot);
     if (!bot.alive || !player.alive || bot.isDrawingBow || bot.isBlocking || bot.isUsingItem || bot.leftClickCounter ||
         tick < state.nextClick || (this.profile.hitSelect && tick < state.pauseUntil)) return;
@@ -281,7 +291,7 @@ export class BotAi {
 
     const tilt = Math.atan2(bot.posY + bot.eyeHeight - player.posY - 1.42, distance) * 180 / Math.PI;
     if (Math.abs(tilt - bot.pitch) > 40) return;
-    const result = sim.applyServerVelocity(player, 'set', () => attackEntity(bot, player, world, profile, this.random));
+    const result = sim.applyServerVelocity(player, 'set', () => attackEntity(bot, player, world, profile, this.random, sim));
     if (result.type === 'attackMiss' && result.reason !== 'MISS' && result.reason !== 'INVULNERABLE') return;
     // Carry fractional ticks so the 20 Hz clock does not quantize every click to the same interval.
     if (tick - state.nextClick >= 1) state.nextClick = tick;

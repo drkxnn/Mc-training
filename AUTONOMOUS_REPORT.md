@@ -1,8 +1,42 @@
 # Autonomer Lauf · 22.12.2026
 
-## Phase 0 · Ausgangslage
+## Phase 0 · Ausgangslage · `2c03a9d`
 
 - `master` bei `9316572`, lokaler Sicherungstag `pre-autonomous-run` auf diesem Stand neu gesetzt. Vor dem Lauf lagen 12 Projekt-Commits vor `origin/master`. Einzige unversionierte Datei war `task.md`, sie bleibt lokal.
 - `npm run test:physics` bestanden (345 Node-Tests + 4 Vitest-Tests), `npx tsc --noEmit` und `npm run build` jeweils Exit 0. Der Build prüft zusätzlich die referenzierten TypeScript-Projekte mit `tsc -b`.
 - Unter `src/core/physics/mc189/` liegen `simulation.ts` und `botAi.ts`. Im Unterordner `bedwars/` liegen `bedwarsMatch.ts`, `bedwarsMap.ts`, `bedwarsShop.ts`, `bedwarsBotAi.ts`, `bedwarsStrategy.ts`, `bedwarsNavigation.ts` und `bedwarsPath.ts`.
 - Darstellung über `src/core/render/mc189Renderer.ts`, `src/ui/TrainingViewport.tsx`, `src/core/ui/GameStage.tsx` und `src/modules/bedwars/Hud.tsx`. Einstellungen in `src/core/storage/appStore.ts`. Kein Code geändert.
+
+## Phase 1 · BedWars
+
+Messung über `node --import tsx scripts/bedwarsBenchmark.ts` (optional `--details`). 96 Spiele mit je höchstens 5.400 Ticks bei 20 Hz. Acht Paarungen auf Classic und Standard, sechs Seeds mit Seitenwechsel, beim Spiegelduell sechs weitere Seeds. Vorher mit unveränderter Strategie, erweitert um den zweiten Controller. Die neun bisherigen Bot-Tests bestanden dabei unverändert.
+
+- Vorher 92 Siege, 4 Zeitlimits. 21 Siege mit Bettbruch und gewertetem Final Kill. 71 Siege durch Bettbruch während eines laufenden Respawns.
+- Stillstand misst aktive Navigation mit weniger als 0,5 Blöcken Ortsänderung in den letzten 40 Ticks desselben Lebens, auch bei zwischenzeitlichem Kampf. Als unverschuldet durch den Gegner zählen Void-Tode ohne gegnerischen Treffer in den letzten 40 Ticks (Näherung). Die reguläre Kill-Gutschrift läuft 200 Ticks.
+- Vorher 25,54 % Stillstand und 2 solche Stürze in 192 Bot-Einsätzen. Auffällig waren Wechsel zwischen Navigation und Kampf an versetzten Brücken sowie Warten auf bis zu 28 Eisen.
+- Mittlere Sekunden zum ersten Ereignis pro Match, nur bei Eintritt. Vorher Kauf 5,30 (96), volle erste Schicht 10,14 (96), Brückenkontakt 11,15 (96), Diamant 36,44 (38), Bettbruch 43,73 (92).
+
+A* nutzt einen Heap und prüft neue Nachbarspuren. Die KI bremst vor Lücken, schließt sie mit eigenen Blöcken, nutzt seitlichen Druck, baut für Höhenvorteile und schützt den Abbau in Richtung Spawn. Einkauf nach Deckung, Brückengefahr und Vorstößen. Goldapfel nur bei Abstand oder Deckung, Feuerball mit Vorhalt. Ein vor dem Bettbruch verdienter Respawn erfolgt noch einmal. Das beeinflusst die Final-Kill-Quote zusätzlich zur KI.
+
+| Metrik | Vorher | Nachher |
+|---|---:|---:|
+| Bettbruch + Final Kill | 21/96 | 96/96 |
+| Zeitlimits | 4 | 0 |
+| Stillstand gesamt | 25,54 % | 3,13 % |
+| Advanced / Sweat / Pro | 11,51 / 45,41 / 14,81 % | 2,29 / 3,94 / 3,91 % |
+| Void ohne frischen Treffer (A / S / P) | 1 / 0 / 1 | 0 / 0 / 0 |
+| Pro gegen Advanced | 6/12 | 12/12 |
+| Advanced gegen Casual | 2/12 | 10/12 |
+| Casual gegen Beginner | 8/12 | 8/12 |
+| Pro gegen Beginner | 10/12 | 11/12 |
+| Sweat gegen Casual | 2/12 | 10/12 |
+| Sweat gegen Advanced | 7/12 | 9/12 |
+| Pro gegen Sweat | 12/12 | 10/12 |
+| Kauf / Deckung / Brücke (s) | 5,30 / 10,14 / 11,15 | 4,05 / 9,88 / 11,21 |
+| Diamant / Bettbruch (s) | 36,44 / 43,73 | – / 34,36 |
+
+Drei Runden mit 85, 96 und 96 Abschlüssen. In Runde 1 brachen Bots an versetzten Brücken ständig den Bau ab. Eine längere Kampfphase und ein ungestörter Bauzyklus beseitigten diese Schleife. Eine zu knappe A*-Suchgrenze am Mauer-Test wurde im ersten Versuch korrigiert.
+
+Grenze der Stichprobe: In den 96 direkten Rush-Duellen der letzten Runde wurde kein Diamant geholt. Ein Abstecher im Respawn-Fenster blieb dort wirkungslos. Im separaten Standard-Test gegen einen ruhigen Gegner (Seed 42) erster Diamant bei 30,00 s, zwei eingesammelt und für Schutz I ausgegeben. Die Siegquoten sind Stichproben, keine Garantie.
+
+`npm run test:physics` 351 + 5 bestanden (Vitest 0,895 s), `npx tsc --noEmit` und `npm run build` jeweils Exit 0.

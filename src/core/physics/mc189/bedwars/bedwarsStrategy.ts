@@ -2,11 +2,11 @@ import type { BlockState } from '../world';
 import { eyePosition, traceSegment } from '../raycast';
 import { LivingEntityState } from '../entities';
 import { predictEnderPearlTrajectory } from '../projectiles';
-import { center, defenseCells, type Base } from './bedwarsMap';
+import { center, defenseCells, opponent, type Base, type Team } from './bedwarsMap';
 import type { BedwarsMatch } from './bedwarsMatch';
 import type { Equipment, Fighter } from './bedwarsState';
 import { offer, type ProductId } from './bedwarsShop';
-import { distanceXZ, walkable } from './bedwarsPath';
+import { directions, distanceXZ, footCell, walkable } from './bedwarsPath';
 import { facePoint } from './bedwarsNavigation';
 
 export const styles = [
@@ -19,23 +19,23 @@ export const styles = [
 
 export const bedCenter = (base: Base) => ({ ...center(base.bed[1]), y: base.bed[1].y + .28 });
 
-export function approachCell(match: BedwarsMatch) {
-  const z = match.map.bases.blue.bed[1].z, side = match.sides.red.actor.posX < 0 ? -1 : 1;
+export function approachCell(match: BedwarsMatch, team: Team) {
+  const z = match.map.bases[opponent(team)].bed[1].z, side = match.sides[team].actor.posX < 0 ? -1 : 1;
   for (let y = 1; y <= match.map.limits.maxY + 1; y++) {
     for (const x of [side, -side, side * 2, -side * 2, 0]) {
-      const cell = { x, y, z: z + (Math.abs(x) === 2 ? 1 : 2) };
+      const cell = { x, y, z: z + (team === 'red' ? 1 : -1) * (Math.abs(x) === 2 ? 1 : 2) };
       if (walkable(match.world, cell)) return cell;
     }
   }
-  return match.map.bases.blue.forge;
+  return match.map.bases[opponent(team)].forge;
 }
 
-export function pearlAim(match: BedwarsMatch) {
-  const { actor } = match.sides.red;
+export function pearlAim(match: BedwarsMatch, team: Team) {
+  const { actor } = match.sides[team];
   const probe = new LivingEntityState(actor.posX, actor.posY, actor.posZ);
   probe.isSneaking = true;
-  const z = match.map.bases.blue.forge.z;
-  probe.yaw = facePoint(actor, { x: 2.5, y: 1, z: z + 4 }).yaw;
+  const z = match.map.bases[opponent(team)].forge.z;
+  probe.yaw = facePoint(actor, { x: 2.5, y: 1, z: z + (team === 'red' ? 4 : -4) }).yaw;
   for (const pitch of [0, -2, 2, -4, 4]) {
     probe.pitch = pitch;
     const { impact } = predictEnderPearlTrajectory({ world: match.world, player: probe }, 24);
@@ -47,15 +47,15 @@ export function pearlAim(match: BedwarsMatch) {
   }
 }
 
-export function missingCover(match: BedwarsMatch, layer: 1 | 2) {
+export function missingCover(match: BedwarsMatch, layer: 1 | 2, team: Team) {
   const { world } = match;
-  return defenseCells(match.map.bases.red, layer).filter(p =>
+  return defenseCells(match.map.bases[team], layer).filter(p =>
     !world.getBlock(p.x, p.y, p.z) && world.canPlace?.(p) !== false);
 }
 
-export function visibleDefense(match: BedwarsMatch) {
-  const bed = match.map.bases.blue;
-  const hit = traceSegment(match.world, eyePosition(match.sides.red.actor), bedCenter(bed));
+export function visibleDefense(match: BedwarsMatch, team: Team) {
+  const bed = match.map.bases[opponent(team)];
+  const hit = traceSegment(match.world, eyePosition(match.sides[team].actor), bedCenter(bed));
   if (!hit) return;
   const p = hit.blockPos;
   if (Math.abs(p.z - bed.bed[1].z) > 3 || !match.world.isPlaced(p.x, p.y, p.z)) return;
@@ -69,25 +69,41 @@ export function bestTool(side: Fighter, material: BlockState): Equipment | null 
   return null;
 }
 
+/** Narrow or damaged player-built lane, independent of the wool color. */
+export function onBridge(match: BedwarsMatch, actor: LivingEntityState) {
+  const { x, y, z } = footCell(actor);
+  if (!match.world.isPlaced(x, y - 1, z)) return false;
+  return directions.filter(d => match.world.getBlock(x + d.x, y - 1, z + d.z)?.solid).length <= 3;
+}
+
 /** One affordable purchase per decision. Save blocks for the bridge before considering luxuries. */
-export function nextPurchase(side: Fighter, level: number, tool: BlockState['tool'], repair: boolean) {
+export function nextPurchase(side: Fighter, level: number, tool: BlockState['tool'], repair: boolean,
+  pressure = 0, bridgeFight = false) {
   const inv = side.inventory;
   const wants: ProductId[] = [];
   if (inv.wool < 32) wants.push('wool');
-  wants.push('sharpness', 'protection', 'trap', 'healPool');
+  wants.push('sharpness');
+  if (side.upgrades.protection < 2) wants.push('protection');
+  if (side.bedAlive && pressure >= 2) wants.push('trap');
+  if (side.upgrades.protection >= 2) wants.push('protection');
+  if (side.bedAlive && pressure) wants.push('healPool');
   if (level >= 3) wants.push('diamondArmor');
   if (level >= 3 && !inv.pearl) wants.push('pearl');
-  wants.push('ironArmor', 'ironSword');
+  wants.push('ironArmor');
   if (tool && level > 0 && (tool === 'shears' || inv[tool] === 'none')) wants.push(tool);
-  if (level >= 2 && !inv.fireball && inv.sword !== 'wood') wants.push('fireball');
-  if (level > 0) wants.push('stoneSword');
+  if (level >= 2 && bridgeFight && !inv.fireball) wants.push('fireball');
+  if (level >= 3 && tool && !inv.tnt) wants.push('tnt');
   if (level >= 3 && repair && !inv.endstone && !inv.wood) wants.push('endstone', 'wood');
+  if ((side.hp < 16 || pressure || bridgeFight) && !inv.gapple) wants.push('gapple');
+  wants.push('ironSword');
+  if (level > 0) wants.push('stoneSword');
   if (level >= 3 && inv.wool < 48) wants.push('wool');
   if (level >= 1 && !inv.tnt && tool) wants.push('tnt');
   if (!inv.gapple) wants.push('gapple');
   if (!inv.fireball) wants.push('fireball');
   if (level >= 2 && inv.pickaxe === 'none') wants.push('pickaxe');
   if (level >= 3 && !inv.shears) wants.push('shears');
+  if (side.bedAlive && side.upgrades.sharpness) wants.push('trap', 'healPool');
   if (level >= 2 && !inv.tnt) wants.push('tnt');
   return wants.find(id => {
     const product = offer(side, id);
@@ -96,11 +112,11 @@ export function nextPurchase(side: Fighter, level: number, tool: BlockState['too
 }
 
 /** Only branch off the attack route for a useful stack or a generator about to drop. */
-export function gemTrip(match: BedwarsMatch, level: number) {
-  const { red } = match.sides;
-  if (level < 2 || Math.abs(red.actor.posZ - .5) > 5 || red.inventory.wool < 10) return [];
+export function gemTrip(match: BedwarsMatch, level: number, team: Team) {
+  const side = match.sides[team];
+  if (level < 2 || Math.abs(side.actor.posZ - .5) > 5 || side.inventory.wool < 10) return [];
   const gems = (kind: 'diamond' | 'emerald') => match.generators.filter(g => g.resource === kind)
-    .sort((a, b) => distanceXZ(red.actor, a.pos) - distanceXZ(red.actor, b.pos));
+    .sort((a, b) => distanceXZ(side.actor, a.pos) - distanceXZ(side.actor, b.pos));
   const emeralds = gems('emerald');
   if (level >= 3 && emeralds[0].count + emeralds[1].count >= 4) return emeralds;
   const diamonds = gems('diamond');
