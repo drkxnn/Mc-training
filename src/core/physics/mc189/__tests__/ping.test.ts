@@ -52,6 +52,18 @@ test('simulatedPingMs = 0 acts immediately and is bit-identical to the default p
   assert.ok(a.events.some(e => e.type === 'projectileSpawned' && e.tick === 10));
 });
 
+test('delayed extra knockback keeps the original strike yaw when the attacker turns', () => {
+  const { sim, player, events } = setup(100);
+  player.knockbackLevel = 1;
+  sim.stepTick({ attackClicks: 1 });
+  sim.stepTick({ yaw: 90 });
+  sim.stepTick();
+  const kb = events.find(e => e.type === 'knockbackApplied');
+  assert.ok(kb);
+  assert.equal(kb.motionX, 0);
+  assert.equal(kb.motionZ, Math.fround(0.4) + 0.5);
+});
+
 test('own melee hit: local slowdown at once, server hit and dummy knockback exactly one RTT later', () => {
   for (const ping of [0, 100]) {
     const { sim, player, dummy, events } = setup(ping);

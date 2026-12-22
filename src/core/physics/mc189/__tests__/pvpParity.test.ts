@@ -145,6 +145,47 @@ test('normal hit, sprint hit, KB I and KB II match exact 1.8.9 ground vs air tra
   assert.ok(results['kb2-sprint-air'].distanceZ > results['kb2-sprint-ground'].distanceZ);
 });
 
+test('absolute KB rise from impact, including falling targets and the pre-bonus cap', () => {
+  // Rounded reference peaks above the impact point, with the 0.005 cutoff.
+  for (const [grounded, initialMotionY, normal, sprint] of [
+    [true, undefined, 0.964792714389, 1.485084998870],
+    [false, 0, 1.153107963509, 1.708833947362],
+    [false, 0.3, 1.153107963509, 1.708833947362],
+    [false, -0.24, 0.622686439376, 1.057028756644],
+  ] as const) {
+    for (const sprinting of [false, true]) {
+      const flight = simulateKnockbackFlight({ grounded, initialMotionY, sprinting, kbEnchant: 0 });
+      close(flight.peakY - (grounded ? 0 : 0.5), sprinting ? sprint : normal, 1e-10);
+    }
+  }
+});
+
+test('stronger damage during i-frames adds only the extra impulse and leaves both timers intact', () => {
+  const a = new LivingEntityState(0, 1, 0), b = new LivingEntityState(0, 1, 2);
+  b.motionX = 0.2;
+  b.motionY = 0.4;
+  b.motionZ = -0.25;
+  b.hurtResistantTime = 11;
+  b.hurtTime = 1;
+  b.lastDamage = 2;
+  a.setSprinting(true);
+  a.serverSprintState = true;
+  a.knockbackLevel = 1;
+  a.attackDamage = 3;
+  a.motionZ = 0.12;
+  const world = new VoxelWorld();
+  const result = attackEntity(a, b, world);
+  assert.ok(result.type === 'attackHit' && !result.fullHit && result.sprintBonus);
+  assert.equal(result.damage, 1);
+  assert.equal(result.knockbackLevel, 2);
+  assert.deepEqual([b.motionX, b.motionY, b.motionZ], [0.2, 0.5, 0.75]);
+  assert.deepEqual([b.hurtResistantTime, b.hurtTime, b.lastDamage], [11, 1, 3]);
+  assert.equal(a.motionZ, 0.12 * 0.6);
+  assert.equal(a.isSprinting || a.serverSprintState, false);
+  assert.deepEqual(attackEntity(a, b, world), { type: 'attackMiss', reason: 'INVULNERABLE' });
+  assert.deepEqual([b.motionX, b.motionY, b.motionZ], [0.2, 0.5, 0.75]);
+});
+
 test('low-ground reach advantage matches exact geometry at dY = 1.0 and dY = 1.5', t => {
   const world = new VoxelWorld();
 

@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "test:physics": "tsx --test src/core/*/__tests__/*.test.ts src/core/physics/mc189/__tests__/*.test.ts src/modules/*/__tests__/*.test.ts src/modules/*/*.test.ts",
+    "test:physics": "tsx --test src/core/*/__tests__/*.test.ts src/core/physics/mc189/__tests__/*.test.ts src/modules/*/__tests__/*.test.ts src/modules/*/*.test.ts && vitest run src/core/physics/mc189/__tests__/golden.spec.ts",
     "test:training": "tsx --test src/modules/bridge-rhythm/bridge.test.ts src/modules/wtap-cps/combat.test.ts",
     "test:aim": "tsx --test src/core/render/__tests__/renderer.test.ts src/modules/aim-tracking/__tests__/arena.test.ts src/modules/projectile-aim/__tests__/projectileAim.test.ts src/modules/pearl-trainer/__tests__/pearlTrainer.test.ts",
     "typecheck": "tsc -b --noEmit",
@@ -28,6 +28,7 @@
     "tailwindcss": "^4.0.14",
     "tsx": "^4.23.16",
     "typescript": "^5.7.3",
-    "vite": "^6.2.2"
+    "vite": "^6.2.2",
+    "vitest": "^4.1.12"
   }
 }

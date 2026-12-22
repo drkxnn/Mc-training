@@ -887,11 +887,14 @@ if (this.timeUntilRegen > this.defaultMaxHealth / 2.0F) { // > 10.0F (also 11..2
   - Ein voller Treffer setzt `timeUntilRegen = 20` und `hurtTime = maxHurtTime = 10`.
   - In den nächsten **10 Ticks** (`timeUntilRegen` in `{20, 19, ..., 11}`, d. h. **500 ms**):
     - `amount <= lastDamage` (`field_6778`): Treffer wird komplett ignoriert (`return false`).
-    - `amount > lastDamage`: Nur die Differenz `amount - lastDamage` wird als Schaden abgezogen, `lastDamage` wird auf `amount` aktualisiert, aber **`bl = false`** → **kein Knockback, kein `hurtTime`-Reset, kein `timeUntilRegen`-Reset!**
+    - Bei `amount > lastDamage` zählt nur die Differenz. `LivingEntity.damage` aktualisiert `lastDamage` und überspringt bei `bl = false` den Basisimpuls und beide Timer-Resets. Die Methode gibt aber `true` zurück. Daher wendet `PlayerEntity.attack` bei `i > 0` den zusätzlichen Sprint- oder Verzauberungsimpuls und die Abbremsung an (L966–973).
   - Sobald `timeUntilRegen <= 10` (10 Ticks nach dem letzten vollen Treffer): Nächster Treffer geht wieder voll durch (`bl = true`, voller Schaden + Knockback + Reset auf `20`).
   - Dekrementierung: bei `ServerPlayerEntity` in `ServerPlayerEntity.tick()` (`L206-L208`), bei allen anderen `LivingEntity` in `LivingEntity.baseTick()` (`L232-L234`).
 
 ### 6.4 Exakte Knockback-Formel & Hit-Slowdown
+
+Auf ebenem Boden startet der ruhende Spieler mit `motionY = -0.08 * 0.98F` aus dem letzten Tick. Ein Treffer hebt ihn ohne Eingaben um 0,964793 Blöcke, ein Sprinttreffer um 1,485085. Bei aufsteigenden Zielen greift zuerst die Grenze von `0.4F`. Der zusätzliche Impuls von `0.1` folgt danach. Die entsprechenden 40-Tick-Spuren erzeugt das unabhängige Java-Programm in `scripts/mc189_oracle/`. Die Tests lesen ausschließlich die festen Daten in `mc189_golden_traces.json`.
+
 - **Fundstellen:**
   - `net/minecraft/entity/LivingEntity.java :: damage : L675-L685`, `method_6109 (knockBack) : L759-L774`
   - `net/minecraft/entity/player/PlayerEntity.java :: attack : L926-L974`

@@ -25,6 +25,12 @@ test('projectile poses interpolate and trails retire on impact without disposing
   assert.ok(mesh instanceof Mesh && trail instanceof Line);
   assert.equal(mesh.position.x, (arrow.prevPosX + arrow.posX) / 2);
   assert.ok(mesh.getWorldDirection(new Vector3()).x < -0.999);
+  for (const partial of [0, 0.5, 1]) {
+    sim.stepTick();
+    models.sync(sim.projectiles, partial, true);
+    const velocity = new Vector3(arrow.motionX, arrow.motionY, arrow.motionZ).normalize();
+    assert.ok(mesh.getWorldDirection(new Vector3()).distanceTo(velocity) < 1e-12);
+  }
   let disposed = 0;
   for (const obj of [mesh.geometry, mesh.material, trail.geometry, trail.material]) {
     obj.addEventListener('dispose', () => disposed++);

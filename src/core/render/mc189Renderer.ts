@@ -286,6 +286,9 @@ function applyEntityPose(target: LivingEntityState, pose: RecordedEntityPose) {
 }
 
 function applyProjectilePose(target: ProjectileState, pose: RecordedProjectilePose) {
+  target.motionX = pose.motionX ?? pose.x - pose.prevX;
+  target.motionY = pose.motionY ?? pose.y - pose.prevY;
+  target.motionZ = pose.motionZ ?? pose.z - pose.prevZ;
   target.posX = pose.x;
   target.posY = pose.y;
   target.posZ = pose.z;

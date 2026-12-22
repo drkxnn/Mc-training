@@ -288,7 +288,7 @@ test('0.1F target border, nearest intersection, inside box and survival/creative
   const target = () => getMouseOver(world, p, [dummy]);
   const hit = target();
   assert.ok(hit.type === 'ENTITY');
-  close(hit.distance, 2.5 - f(0.3) - f(0.1));
+  close(hit.distance, f(2.5 - f(0.3) - f(0.1)));
   const closer = new LivingEntityState(0, 0, 1.5);
   const nearest = getMouseOver(world, p, [dummy, closer]);
   assert.ok(nearest.type === 'ENTITY' && nearest.entity === closer);

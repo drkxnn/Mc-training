@@ -113,7 +113,8 @@ export function getMouseOver(
   const reach = creative ? COMBAT.entityReachCreative : profile.entityReachSurvival;
   const end = endPoint(origin, look, Math.max(reach, blockReach));
   let nearest: EntityHit | FireballHit | undefined;
-  let limit = block?.distance ?? Infinity;
+  // Vec3d.distanceTo widens MathHelper.sqrt's float result back to double.
+  let limit = block ? Math.fround(block.distance) : Infinity;
   for (const entity of entities) {
     if (entity === viewer || !entity.alive) continue;
     let bounds = entity.boundingBox;
@@ -123,9 +124,9 @@ export function getMouseOver(
     }
     bounds = bounds.expand(COMBAT.entityHitboxExpansion);
     const hit = bounds.contains(origin) ? { distance: 0, hitVec: origin } : bounds.calculateIntercept(origin, end);
-    if (hit && hit.distance < limit) {
-      limit = hit.distance;
-      nearest = { type: 'ENTITY', entity, hitVec: hit.hitVec, distance: hit.distance };
+    if (hit && Math.fround(hit.distance) < limit) {
+      limit = Math.fround(hit.distance);
+      nearest = { type: 'ENTITY', entity, hitVec: hit.hitVec, distance: limit };
     }
   }
   for (const projectile of projectiles) {
@@ -134,9 +135,9 @@ export function getMouseOver(
     const bounds = projectile.boundingBox.offset(x - projectile.posX, y - projectile.posY, z - projectile.posZ)
       .expand(FIREBALL.targetingMargin);
     const hit = bounds.contains(origin) ? { distance: 0, hitVec: origin } : bounds.calculateIntercept(origin, end);
-    if (hit && hit.distance < limit) {
-      limit = hit.distance;
-      nearest = { type: 'FIREBALL', projectile, hitVec: hit.hitVec, distance: hit.distance };
+    if (hit && Math.fround(hit.distance) < limit) {
+      limit = Math.fround(hit.distance);
+      nearest = { type: 'FIREBALL', projectile, hitVec: hit.hitVec, distance: limit };
     }
   }
   // An out-of-reach entity can obscure a reachable block (§6.2).

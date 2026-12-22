@@ -87,6 +87,9 @@ export interface RecordedEntityPose {
 }
 
 export interface RecordedProjectilePose {
+  readonly motionX?: number;
+  readonly motionY?: number;
+  readonly motionZ?: number;
   readonly id: number;
   readonly type: ProjectileType;
   readonly x: number;
@@ -331,6 +334,9 @@ function snapshotEntity(e: LivingEntityState, bot = false): RecordedEntityPose {
 
 function snapshotProjectile(p: ProjectileState): RecordedProjectilePose {
   return {
+    motionX: p.motionX,
+    motionY: p.motionY,
+    motionZ: p.motionZ,
     id: p.id,
     type: p.type,
     x: p.posX,

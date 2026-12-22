@@ -45,6 +45,51 @@ test('bow threshold, nonlinear speed and critical cap at 20 ticks', t => {
   assert.equal(sim.releaseBow(), null);
 });
 
+test('horizontal full draw: exact spawn, 3 B/t and independent 20/40-tick geometric sums', () => {
+  const { sim, player } = setup();
+  player.yaw = player.prevYaw = 90;
+  const p = draw(sim)!;
+  const { posX, posY, posZ } = p;
+  assert.equal(posX, player.posX);
+  assert.equal(posY, player.posY + f(1.62) - f(0.1));
+  assert.equal(posZ, player.posZ - f(0.16));
+  assert.equal(p.motionX, -3);
+  assert.equal(p.motionY, 0);
+  for (const n of [20, 40]) {
+    ticks(sim, 20);
+    // Sum v(t) before drag. Gravity first affects displacement on tick two.
+    const d = f(0.99), g = f(0.05), sum = (1 - d ** n) / (1 - d);
+    assert.equal(p.ticksInAir, n);
+    assert.ok(Math.abs(posX - p.posX - 3 * sum) < 1e-10);
+    assert.ok(Math.abs(posY - p.posY - g * (n - sum) / (1 - d)) < 1e-10);
+    assert.ok(Math.abs(p.motionY + g * sum) < 1e-12);
+  }
+});
+
+test('draw and sword block apply the same 0.2F input factor and slot changes cancel the use', () => {
+  for (const heldItem of ['bow', 'sword'] as const) {
+    const { sim, player } = setup();
+    player.setSprinting(true);
+    for (let t = 0; t < 20; t++) {
+      sim.stepTick({ heldItem, useHeld: true, useItem: false, moveForward: 1, moveStrafe: 1, sprint: true });
+      assert.equal(player.isUsingItem, true);
+      assert.equal(player.isSprinting, false);
+      if (!t) {
+        const drag = f(f(0.91) * f(0.6));
+        const accel = f(f(0.1) * f(f(0.16277136) / f(f(drag * drag) * drag)));
+        const step = f(f(f(0.2) * f(0.98)) * accel);
+        assert.equal(player.posX, 0.5 + step);
+        assert.equal(player.posZ, 0.5 + step);
+      }
+    }
+    sim.stepTick({ heldItem: 'hand', sprint: true, moveForward: 1 });
+    assert.equal(player.isUsingItem || player.isDrawingBow || player.isBlocking, false);
+    assert.equal(player.bowChargeTicks, 0);
+    assert.equal(sim.projectiles.length, 0);
+    assert.equal(player.isSprinting, true);
+  }
+});
+
 test('held bow slows both axes, ends sprint, smooths FOV before movement and fires once on release', () => {
   const { sim, player, events } = setup();
   player.setSprinting(true);

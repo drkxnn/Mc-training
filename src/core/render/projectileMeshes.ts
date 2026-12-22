@@ -42,6 +42,8 @@ export class ProjectileMeshes {
   }>();
   private readonly ball = new THREE.IcosahedronGeometry(0.5, 1);
   private readonly shaft = new THREE.BoxGeometry(0.045, 0.045, 0.9);
+  private readonly shaftAxis = new THREE.Vector3(0, 0, 1);
+  private readonly direction = new THREE.Vector3();
   private readonly materials = {
     arrow: new THREE.MeshLambertMaterial({ color: 0x59351b }),
     snowball: new THREE.MeshLambertMaterial({ color: 0xfaffff }),
@@ -68,7 +70,11 @@ export class ProjectileMeshes {
       const pose = getInterpolatedPose(p, partialTicks);
       model.mesh.position.set(pose.x, pose.y, pose.z);
       if (p.type === 'arrow') {
-        model.mesh.rotation.set(-pose.pitch * Math.PI / 180, pose.yaw * Math.PI / 180, 0, 'YXZ');
+        // The shaft follows the actual ballistic tangent, independent of the
+        // smoothed entity angles. Old stationary replays only have angles.
+        const direction = this.direction.set(p.motionX, p.motionY, p.motionZ);
+        if (direction.lengthSq()) model.mesh.quaternion.setFromUnitVectors(this.shaftAxis, direction.normalize());
+        else model.mesh.rotation.set(-pose.pitch * Math.PI / 180, pose.yaw * Math.PI / 180, 0, 'YXZ');
       }
       if (trails && !p.inGround) {
         if (!model.trail) {

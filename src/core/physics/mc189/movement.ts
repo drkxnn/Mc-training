@@ -227,7 +227,8 @@ export function stepLivingMovement(
       e.isDrawingBow = e.isUsingItem = false;
       e.bowChargeTicks = 0;
     }
-  } else if (input.useItem !== undefined) e.isUsingItem = input.useItem;
+  } else if (e.isBlocking) e.isUsingItem = true;
+  else if (input.useItem !== undefined) e.isUsingItem = input.useItem;
   const axis = (value = 0) => {
     let v = f(value);
     if (input.sneak) v = f(v * M.sneakInputMultiplier);

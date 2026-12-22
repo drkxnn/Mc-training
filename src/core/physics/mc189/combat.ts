@@ -53,12 +53,19 @@ export function knockBack(
   target.motionZ = target.motionZ / divisor - z / norm * profile.knockbackHorizontal * horizontal;
   target.motionY = Math.min(target.motionY / divisor + profile.knockbackVertical * vertical,
     profile.knockbackVerticalLimit);
-  if (level > 0) {
-    const yaw = heading(attacker.yaw);
-    target.motionX -= f(f(sin(yaw) * level) * profile.knockbackExtraHorizontal) * horizontal;
-    target.motionZ += f(f(cos(yaw) * level) * profile.knockbackExtraHorizontal) * horizontal;
-    target.motionY += profile.knockbackExtraVertical * vertical;
-  }
+  target.pendingKnockback = true;
+  if (level > 0) addAttackVelocity(attacker.yaw, target, level, profile);
+}
+
+// PlayerEntity.attack adds this after damage() returns true, even for an
+// accepted damage difference that skipped LivingEntity's base knockback.
+function addAttackVelocity(yawDegrees: number, target: LivingEntityState, level: number, profile: ServerPhysicsProfile) {
+  const yaw = heading(yawDegrees);
+  const horizontal = target.onGround ? 1 : profile.airHorizontalMultiplier;
+  const vertical = target.onGround ? 1 : profile.airVerticalMultiplier;
+  target.motionX -= f(f(sin(yaw) * level) * profile.knockbackExtraHorizontal) * horizontal;
+  target.motionZ += f(f(cos(yaw) * level) * profile.knockbackExtraHorizontal) * horizontal;
+  target.motionY += profile.knockbackExtraVertical * vertical;
   target.pendingKnockback = true;
 }
 
@@ -70,6 +77,7 @@ export type AttackResult =
 
 /** Attack packet contents. Sampled on the client before the local hit slowdown. */
 export interface AttackSnapshot {
+  yaw: number;
   sprint: boolean;
   critical: boolean;
   amount: number;
@@ -96,7 +104,7 @@ export function snapshotAttack(
     ? f((critical && base > 0 ? f(base * C.criticalHitMultiplier) : base) + ench)
     : 0;
   return {
-    sprint, critical, amount,
+    yaw: a.yaw, sprint, critical, amount,
     knockbackEnchantLevel: a.knockbackEnchantLevel,
     fallDistance: a.fallDistance,
     hasDamage,
@@ -157,7 +165,7 @@ export function attackEntity(
 /** Server-side part of an attack: reach check, damage, i-frames and knockback. */
 export function resolveAttack(
   a: LivingEntityState,
-  { sprint, critical, amount, knockbackEnchantLevel, hasDamage }: AttackSnapshot,
+  { yaw, sprint, critical, amount, knockbackEnchantLevel, hasDamage }: AttackSnapshot,
   target: LivingEntityState, world: VoxelWorld,
   profile: ServerPhysicsProfile = VANILLA_189_PROFILE, random = replayRandom(),
 ): AttackResult {
@@ -172,14 +180,15 @@ export function resolveAttack(
   if (!hit) return { type: 'attackMiss', reason: 'INVULNERABLE' };
   const { fullHit, damage, rawDamage, swordBlocked } = hit;
   const kbEnchant = knockbackEnchantLevel ?? a.knockbackEnchantLevel;
-  const level = fullHit ? kbEnchant + (sprint ? W_TAP.sprintBonusLevel : 0) : 0;
-  if (fullHit) {
-    knockBack(a, target, level, profile, random);
-    if (level > 0) a.serverSprintState = false;
+  const level = kbEnchant + (sprint ? W_TAP.sprintBonusLevel : 0);
+  if (fullHit) knockBack(a, target, 0, profile, random);
+  if (level > 0) {
+    addAttackVelocity(yaw, target, level, profile);
+    a.serverSprintState = false;
   }
   return {
     type: 'attackHit', target, damage, critical,
-    sprintBonus: fullHit && sprint, knockbackLevel: level, fullHit, rawDamage, swordBlocked,
+    sprintBonus: sprint, knockbackLevel: level, fullHit, rawDamage, swordBlocked,
   };
 }
 

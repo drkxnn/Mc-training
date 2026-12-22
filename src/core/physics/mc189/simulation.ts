@@ -568,11 +568,11 @@ export class Mc189Simulation {
           rawDamage: result.rawDamage ?? result.damage, damage: result.damage,
         }, time);
       }
-      if (result.fullHit) {
+      if (result.fullHit || result.knockbackLevel > 0) {
         const { target, sprintBonus, knockbackLevel } = result;
         const { motionX, motionY, motionZ } = target;
         this.emit({ type: 'knockbackApplied', target, motionX, motionY, motionZ, sprintBonus, knockbackLevel }, time);
-        if (this.player.hurtResistantTime > this.player.maxHurtResistantTime / COMBAT.invulnerabilityThresholdDivisor) {
+        if (result.fullHit && this.player.hurtResistantTime > this.player.maxHurtResistantTime / COMBAT.invulnerabilityThresholdDivisor) {
           this.emit({
             type: 'hitSelectWindowHit', attacker: this.player, target,
             ticksSinceHurt: Math.max(0, this.player.maxHurtResistantTime - this.player.hurtResistantTime),
@@ -737,6 +737,8 @@ export class Mc189Simulation {
     this.target = getMouseOver(this.world, this.player, this.entities, this.creative, this.profile, 1, this.projectiles);
     const keys = input ?? this.readInput?.() ?? {};
     const p = this.player;
+    // PlayerEntity.tick resets item use without firing if the held stack changed.
+    if (p.isDrawingBow && keys.heldItem !== undefined && keys.heldItem !== 'bow') this.cancelBowDraw();
     if (p.isBlocking && keys.heldItem !== undefined && keys.heldItem !== 'sword') {
       p.isBlocking = p.isUsingItem = false;
       p.useTicks = 0;
