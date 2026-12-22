@@ -42,6 +42,7 @@ export function playlistConfig<T extends object>(moduleId: KnownModuleId, config
         obstacleArc: { ...pearl.obstacleArc, rounds: 0 } };
     }
     case 'combat-duel': return { ...config, focus: mode, goal: 'endless' };
+    case 'bedwars': return { ...config, mode, autoRematch: false };
     case 'cps-drift': return { ...config, cpsMovingTarget: mode === 'cps-tracking', cpsDurationSec: 0 };
     case 'bridge-fight': return { ...config, bot: mode, mode: 'endless' };
     case 'kb-reducing': return { ...config, mode, goal: 'endless' };

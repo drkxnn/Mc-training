@@ -140,6 +140,11 @@ export interface Generator {
   count: number;
 }
 
+export interface ArenaFixtures {
+  bases: Record<Team, Base>;
+  generators: readonly Generator[];
+}
+
 export function makeGenerators(map: BedwarsMap, speed: ForgeSpeed, timing: Partial<Wallet> = {}) {
   const intervals = { iron: speed === 'fast' ? 10 : 25, gold: 80, diamond: 600, emerald: 1100, ...timing };
   const make = (pos: Vec3, resource: Resource): Generator => {

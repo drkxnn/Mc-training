@@ -36,11 +36,20 @@ export function ModuleHubShell({ module }: { module: ModuleContract }) {
       {previewsFor(id).map(mode => {
         const config = configuredMode(id, mode.id, options[modeKey(id, mode.id)]);
         const runs = sessions.filter(s => isTrainingSession(s) && s.moduleId === id && modeOf(s) === mode.id);
-        const best = runs.length ? Math.max(...runs.map(s => s.metrics.accuracyPercent)) : undefined;
+        const tags = [goalLabel(id, mode.id, config), ...(mode.tags ?? [])];
+        if ('arena' in config) {
+          tags.push(config.arena === 'classic' ? 'Classic Rush' : 'Standard Arena', config.speed === 'fast' ? 'Fast Iron' : 'Slow Iron');
+          if (config.defense) tags.push('Mit Defense');
+          if (config.autoRematch) tags.push('Auto-Rematch');
+          const outcomes = runs.map(s => s.metrics.custom?.outcome).filter(v => v === 'win' || v === 'loss');
+          if (outcomes.length) tags.push('Siege ' + outcomes.filter(v => v === 'win').length + ' / ' + outcomes.length);
+        } else if (runs.length) {
+          const best = Math.max(...runs.map(s => s.metrics.accuracyPercent));
+          tags.push('Bestwert ' + best.toFixed(1).replace('.', ',') + ' %');
+        }
         return <PreviewRow key={mode.id} title={mode.title} description={mode.description}
           preview={<ModeArtwork id={id} mode={mode.id} />}
-          tags={[goalLabel(id, mode.id, config), ...(mode.tags ?? []),
-            ...(best !== undefined ? ['Bestwert ' + best.toFixed(1).replace('.', ',') + ' %'] : [])]}
+          tags={tags}
           start={() => play(mode)} edit={() => set({ page: 'settings', mode })} />;
       })}
     </div>

@@ -1,12 +1,8 @@
 import * as THREE from 'three';
 import { LivingEntityState, TICK, type Vec3, type VoxelWorld } from '../physics/mc189';
-import { center, TEAMS, type Base, type Team } from '../physics/mc189/bedwars/bedwarsMap';
-import type { Generator, Resource } from '../physics/mc189/bedwars/bedwarsState';
+import { center, TEAMS } from '../physics/mc189/bedwars/bedwarsMap';
+import type { ArenaFixtures, Generator, Resource } from '../physics/mc189/bedwars/bedwarsState';
 
-export interface ArenaFixtures {
-  bases: Record<Team, Base>;
-  generators: readonly Generator[];
-}
 export type Outfit = { head: number; torso: number; legs: number };
 const color = { iron: 0xe5edf5, gold: 0xffc343, diamond: 0x4bddfd, emerald: 0x13d99b };
 const gemNames = { diamond: 'Diamant', emerald: 'Smaragd' };

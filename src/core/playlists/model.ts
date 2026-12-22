@@ -21,6 +21,7 @@ export const modes: Record<Exclude<KnownModuleId, 'custom-scenarios'>, string[]>
   'hotkey-drill': ['single', 'combo'],
   'bridge-rhythm': ['free-bridge', 'paced-bridge', 'target-race'],
   'combat-duel': ['w-tap', 's-tap', 'block-hit', 'free'],
+  bedwars: ['classic-rush', 'standard-arena', 'endless-duels'],
   'cps-drift': ['cps-static', 'cps-tracking'],
   'quickbuy-drill': ['mixed', 'scenarios', 'random'],
   'aim-tracking': ['long-strafes', 'fast-strafes', 'combo-circle'],

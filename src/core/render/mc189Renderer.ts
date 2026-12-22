@@ -1,7 +1,8 @@
 import { Viewmodel } from './viewmodel';
 import { HeldModels } from './heldModels';
 import { BedwarsMatch } from '../physics/mc189/bedwars/bedwarsMatch';
-import { BedwarsMeshes, type ArenaFixtures, type Outfit } from './bedwarsMeshes';
+import type { ArenaFixtures } from '../physics/mc189/bedwars/bedwarsState';
+import { BedwarsMeshes, type Outfit } from './bedwarsMeshes';
 import { ImpactParticles } from './impactParticles';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
@@ -286,6 +287,7 @@ function createModel(cube: THREE.BoxGeometry, edges: THREE.EdgesGeometry) {
 }
 
 function applyEntityPose(target: LivingEntityState, pose: RecordedEntityPose) {
+  target.alive = pose.alive ?? true;
   target.inWater = pose.inWater ?? false;
   target.isClimbing = pose.isClimbing ?? false;
   target.fallDistance = pose.fallDistance ?? 0;
@@ -668,7 +670,8 @@ export class Mc189Renderer {
     // At a reset or teleport do not interpolate from the new arena while the old world is still visible.
     const next = frames[whole];
     const discontinuity = r.controlled && whole > 0 && next &&
-      (next.arenaReset || next.events.some(e => e.kind === 'enderPearlTeleport'));
+      (next.arenaReset || next.events.some(e => e.kind === 'enderPearlTeleport' || e.kind === 'respawn' ||
+        e.kind === 'death' || e.kind === 'kill' || e.kind === 'finalKill'));
     const frameIndex = r.controlled ? Math.max(0, (discontinuity ? whole : Math.ceil(r.tickFloat)) - 1) : Math.min(maxIndex, whole);
     const worldIndex = r.controlled ? whole - 1 : frameIndex;
     const partial = r.controlled ? Math.min(1, r.tickFloat - frameIndex) : frameIndex >= maxIndex ? 1 : r.tickFloat - frameIndex;
@@ -727,16 +730,30 @@ export class Mc189Renderer {
       if (!seenShotIds.has(id)) r.projectiles.delete(id);
     }
 
-    updateCamera(this.camera, r.sim, r.fov);
+    const state = frames[Math.max(0, worldIndex)].metrics?.bedwars;
+    if (state) {
+      r.sim.tickCount = whole;
+      r.sim.swingTick = state.swingTick;
+      r.player.bowChargeTicks = state.bowChargeTicks;
+    }
+    const bob = updateCamera(this.camera, r.sim, r.fov);
     this.particles.bind(undefined);
     this.selection.visible = false;
     this.showBreaking(r.world, frames[worldIndex]?.breaking);
     this.tnt.sync(frame.primedTnt ?? [], partial);
     this.shots.sync(activeShots, partial, this.showProjectileTrails);
 
-    this.syncFixtures(r.world, frame.tick + partial);
+    const fixtures = r.clip.fixtures;
+    this.syncFixtures(r.world, r.tickFloat, fixtures && {
+      bases: fixtures.bases,
+      generators: fixtures.generators.map((g, i) => ({ ...g, count: state?.generatorCounts[i] ?? g.count })),
+    });
     this.syncModels(r.world, activeEntities, partial);
     this.renderer.render(this.scene, this.camera);
+    if (state && r.player.alive) {
+      this.viewmodel.update(r.sim, this.camera.aspect, state.held, bob);
+      this.viewmodel.render(this.renderer);
+    }
     this.meter.frame();
 
     if (!r.controlled && (forceEmit || frame.tick !== r.lastEmittedTick || r.playing !== r.lastEmittedPlaying)) {

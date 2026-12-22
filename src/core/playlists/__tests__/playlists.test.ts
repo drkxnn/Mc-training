@@ -42,7 +42,8 @@ test('registry, playlist builder, runtime and serialized configs agree across ph
 test('playlist starter durations, invalid mode rejection and custom references', () => {
   const lists = starters();
   assert.equal(estimate(lists[0].steps), 'ca. 10 min 0 s');
-  assert.equal(Object.keys(modes).length, 15);
+  assert.equal(Object.keys(modes).length, 16);
+  assert.ok(validStep(step('bedwars', 'BedWars 1v1', 'classic-rush')));
   assert.ok(validStep(step('bed-break', 'Bett', 'block-in-pressure')));
   assert.ok(validStep(step('parkour-trainer', 'Wall', 'wall-block-parkour')));
   assert.ok(validStep(step('kb-reducing', 'KB', 'jump-reset')));

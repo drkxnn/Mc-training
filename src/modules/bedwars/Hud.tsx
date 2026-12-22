@@ -10,7 +10,6 @@ import {
   RESOURCES, RESOURCE_NAMES, TEAMS, type Fighter, type Offer, type ProductId, type Resource, type Wallet,
 } from '../../core/physics/mc189/bedwars';
 import { clockText, ITEM_ICONS, itemIcon, itemName, type BedwarsControls } from './controls';
-import './bedwars.css';
 
 const colors = { iron: '#d3e2f0', gold: '#ffc34c', diamond: '#57dcfa', emerald: '#38de99' };
 export function ResourceIcon({ resource }: { resource: Resource }) {

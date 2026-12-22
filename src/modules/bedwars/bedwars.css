@@ -1,3 +1,35 @@
+.bw-intermission {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  overflow: auto;
+  background: rgb(5 18 37 / .58);
+}
+.bw-intermission .result-dialog {
+  display: grid;
+  gap: 1rem;
+  padding: 1.4rem;
+  border-radius: 1rem;
+  background: var(--surface);
+}
+.bw-intermission kbd { padding: .18rem .5rem; border: 1px solid var(--line); border-radius: .3rem; }
+.bw-report { display: grid; gap: 1rem; font-variant-numeric: tabular-nums; }
+.bw-report[data-outcome="win"] .result-metrics div:first-child dd { color: var(--good); }
+.bw-report[data-outcome="loss"] .result-metrics div:first-child dd { color: var(--bad); }
+.bw-report .result-more { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .6rem; }
+.bw-report .result-more dd { font-size: .92rem; }
+.bw-report table { width: 100%; font-size: .85rem; text-align: right; }
+.bw-report th, .bw-report td { padding: .4rem .3rem; border-bottom: 1px solid var(--line); }
+.bw-report th { font-weight: 550; }
+.bw-report th:first-child { text-align: left; }
+.bw-report th svg { display: inline-block; vertical-align: middle; margin-right: .4rem; }
+.bw-report thead { color: var(--muted); font-size: .78rem; }
+@media (max-width: 600px) {
+  .bw-report .result-more, .bw-report .result-metrics { grid-template-columns: repeat(2, 1fr); }
+  .bw-report th, .bw-report td { padding-inline: .12rem; font-size: .7rem; }
+  .bw-report th svg { display: none; }
+}
 .bw-hud {
   position: absolute;
   inset: 0;

@@ -7,9 +7,9 @@ import { previewsFor, type TrainingId } from '../modeCatalog';
 import { configuredMode, goalLabel, modeKey, readField, validationMessage } from '../modeConfig';
 import { controlsFor } from '../modeControls';
 
-test('all native variants have a preview, a working endless default and a valid goal selector', () => {
+test('all native variants have a preview and a valid default for their goal or opponent', () => {
   const ids = Object.keys(modes).filter(id => id !== 'custom-scenarios') as TrainingId[];
-  assert.equal(ids.length, 15);
+  assert.equal(ids.length, 16);
   for (const id of ids) {
     const previews = previewsFor(id);
     assert.deepEqual(previews.map(p => p.id), modes[id]);
@@ -19,7 +19,7 @@ test('all native variants have a preview, a working endless default and a valid 
       assert.ok(title && description, key);
       const config = configuredMode(id, mode);
       assert.equal(validationMessage(id, mode, {}), null, key);
-      assert.equal(goalLabel(id, mode, config), 'Unendlich', key);
+      assert.equal(goalLabel(id, mode, config), id === 'bedwars' ? 'Fortgeschritten' : 'Unendlich', key);
       const controls = controlsFor(id, mode);
       assert.equal(new Set(controls.map(c => c.key)).size, controls.length);
       const goal = controls[0];

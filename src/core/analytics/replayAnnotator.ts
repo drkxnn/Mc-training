@@ -6,6 +6,7 @@ export interface ReplayAnnotation {
   tick: number;
   timeSec: number;
   category: 'good' | 'mistake' | 'highlight';
+  matchEvent?: 'bed' | 'kill' | 'death';
   title: string;
   detail: string;
 }
@@ -23,10 +24,12 @@ export function analyzeReplayAnnotations(replay: Pick<FullRun, 'frames'> & { mod
   let poor = false, strong = false;
   for (const frame of frames) {
     const { tick, metrics: m } = frame;
-    function mark(category: ReplayAnnotation['category'], title: string, detail: string, interval = 25) {
+    function mark(category: ReplayAnnotation['category'], title: string, detail: string, interval = 25,
+      matchEvent?: ReplayAnnotation['matchEvent']) {
       if (tick - (previous.get(title) ?? -Infinity) < interval) return;
       previous.set(title, tick);
-      markers.push({ id: tick + '-' + title, tick, timeSec: tick / 20, category, title, detail });
+      markers.push({ id: tick + '-' + title, tick, timeSec: tick / 20, category, title, detail,
+        ...(matchEvent && { matchEvent }) });
     }
     function hit() {
       misses = 0;
@@ -52,6 +55,16 @@ export function analyzeReplayAnnotations(replay: Pick<FullRun, 'frames'> & { mod
     }
     while (placed.length && placed[0] <= tick - 40) placed.shift();
     for (const e of frame.events) {
+      if (moduleId === 'bedwars') {
+        if (e.kind === 'bedBreak') mark(e.own ? 'mistake' : 'highlight',
+          e.own ? 'Blaues Bett zerstört' : 'Rotes Bett zerstört', e.own ? 'Du hast keinen Respawn mehr.' : 'Rot hat keinen Respawn mehr.', 0, 'bed');
+        if (e.kind === 'kill' || e.kind === 'finalKill' || e.kind === 'death') {
+          const action = e.kind === 'death' ? 'Tod' : e.kind === 'kill' ? 'Kill' : 'Final Kill';
+          mark(e.own ? 'mistake' : e.kind === 'finalKill' ? 'highlight' : 'good', action + ' · ' +
+            (e.kind === 'death' ? (e.own ? 'Blau' : 'Rot') : (e.own ? 'Rot' : 'Blau')),
+            e.label + (e.reason === 'void' && e.kind === 'finalKill' ? ' · Void' : ''), 0, e.kind === 'death' ? 'death' : 'kill');
+        }
+      }
       if (e.landing?.type === 'mlgLanding' && moduleId === 'clutch-trainer') {
         const { inWater, timingDeltaTicks, fallDamage } = e.landing;
         if (inWater && timingDeltaTicks !== null && !fallDamage)

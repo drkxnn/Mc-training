@@ -10,6 +10,7 @@ import { bestLabel, overview, percent, timeLabel, warmupFor } from './model';
 import { History } from './History';
 
 const examples: Record<TrainingId, string> = {
+  bedwars: 'classic-rush',
   'bridge-rhythm': 'paced-bridge', 'combat-duel': 'block-hit', 'aim-tracking': 'combo-circle',
   'projectile-aim': 'grid-targets', 'pearl-trainer': 'obstacle-arc', 'clutch-trainer': 'ladder-clutch',
   'fireball-jump': 'gap-jump', 'bridge-fight': 'blocker', 'kb-reducing': 'jump-reset',

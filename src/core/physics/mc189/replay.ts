@@ -1,4 +1,6 @@
 import type { KeybindConfig } from '../../types';
+import type { Item } from '../../ui/hotbar';
+import type { ArenaFixtures, Wallet } from './bedwars/bedwarsState';
 import { AxisAlignedBB, type Vec3 } from './aabb';
 import type { TntEvent, TntPose } from './tnt';
 import type { BlockBroken, BreakProgress } from './breaking';
@@ -17,6 +19,13 @@ export const MAX_SINGLE_GHOST_BYTES = 32_768;
 export const MAX_TOTAL_GHOST_STORAGE_BYTES = 120_000;
 
 export type RecordedEventKind =
+  | 'bedBreak'
+  | 'kill'
+  | 'finalKill'
+  | 'death'
+  | 'respawn'
+  | 'trap'
+  | 'matchEnd'
   | 'sneakEdgeClamp'
   | LandingEvent['type']
   | 'tntPrimed'
@@ -59,6 +68,7 @@ export interface RecordedTickEvent {
 }
 
 export interface RecordedEntityPose {
+  readonly alive?: boolean;
   readonly stride?: number;
   readonly prevStride?: number;
   readonly walkDistance?: number;
@@ -135,6 +145,7 @@ export interface RecordedTickFrame {
 }
 
 export interface ReplayClip {
+  readonly fixtures?: ArenaFixtures;
   readonly startTick: number;
   readonly endTick: number;
   readonly baseBlocks: readonly Cell[];
@@ -142,6 +153,18 @@ export interface ReplayClip {
 }
 
 export interface ReplayMetrics {
+  bedwars?: {
+    generatorCounts: number[];
+    resources: Wallet;
+    hp: number;
+    absorption: number;
+    blueBed: boolean;
+    redBed: boolean;
+    held: Item;
+    swingTick: number;
+    bowChargeTicks: number;
+    breaking?: BreakProgress;
+  };
   extension?: { saved: boolean; gap: number; blocks: number; peakCps: number; reason: string };
   blockIn?: boolean;
   bedBreakTicks?: number;
@@ -168,6 +191,7 @@ export interface ReplayMetrics {
 }
 
 export interface FullRun {
+  fixtures?: ArenaFixtures;
   initialBlocks: ReplayClip['baseBlocks'];
   frames: readonly RecordedTickFrame[];
   durationTicks: number;
@@ -205,6 +229,7 @@ type Cell = { pos: Vec3; block: BlockState; placed?: boolean };
 
 // The base map always represents the instant immediately before the oldest retained tick.
 class RunBuffer {
+  constructor(private readonly capacity: number, private readonly fixtures?: ArenaFixtures) {}
   private base = new Map<string, Cell>();
   private frames: RecordedTickFrame[] = [];
   private head = 0;
@@ -231,7 +256,7 @@ class RunBuffer {
   }
 
   push(frame: RecordedTickFrame) {
-    if (this.frames.length === MAX_FULL_TICKS) {
+    if (this.frames.length === this.capacity) {
       for (const { pos, current, placed } of this.frames[this.head].blockDeltas) {
         if (current) this.base.set(posKey(pos), { pos, block: current, placed });
         else this.base.delete(posKey(pos));
@@ -243,11 +268,11 @@ class RunBuffer {
     } : frame;
     this.resetDeltas = [];
     this.reset = false;
-    this.head = (this.head + 1) % MAX_FULL_TICKS;
+    this.head = (this.head + 1) % this.capacity;
   }
 
   annotate(metrics: ReplayMetrics, boxes?: readonly RenderTargetBox[]) {
-    const index = (this.head + MAX_FULL_TICKS - 1) % MAX_FULL_TICKS;
+    const index = this.head === 0 ? this.frames.length - 1 : this.head - 1;
     const last = this.frames[index];
     if (last) this.frames[index] = { ...last, targetBoxes: boxes ?? last.targetBoxes, metrics: { ...last.metrics, ...metrics } };
   }
@@ -257,7 +282,8 @@ class RunBuffer {
       ...frame, tick: i + 1, timeMs: (i + 1) * TICK_MS,
       events: frame.events.map(e => ({ ...e, tick: i + 1 })),
     }));
-    return { frames, initialBlocks: [...this.base.values()], durationTicks: frames.length, truncated: this.wrapped };
+    return { frames, initialBlocks: [...this.base.values()], durationTicks: frames.length, truncated: this.wrapped,
+      ...(this.fixtures && { fixtures: this.fixtures }) };
   }
 }
 
@@ -278,7 +304,9 @@ export interface GhostTrack {
 }
 
 export interface TickRecorderOptions {
-  fullRun?: boolean;
+  /** Ordinary drills keep their last five minutes. A finite match retains every tick until its result. */
+  fullRun?: boolean | 'match';
+  fixtures?: ArenaFixtures;
   targetBoxes?: () => readonly RenderTargetBox[];
   rollingBuffer?: boolean;
   maxRollingTicks?: number;
@@ -306,6 +334,7 @@ function posKey(pos: Vec3): string {
 
 function snapshotEntity(e: LivingEntityState, bot = false): RecordedEntityPose {
   return {
+    ...(!e.alive && { alive: false }),
     ...(!bot && { stride: e.stride, prevStride: e.prevStride,
       walkDistance: e.walkDistance, prevWalkDistance: e.prevWalkDistance }),
     inWater: e.inWater, isClimbing: e.isClimbing, fallDistance: e.fallDistance,
@@ -458,7 +487,7 @@ export class TickRecorder {
   private prevHurtTime = 0;
 
   constructor(options: TickRecorderOptions = {}) {
-    if (options.fullRun) this.full = new RunBuffer();
+    if (options.fullRun) this.full = new RunBuffer(options.fullRun === 'match' ? Infinity : MAX_FULL_TICKS, options.fixtures);
     this.boxes = options.targetBoxes;
     this.rollingEnabled = options.rollingBuffer ?? true;
     this.maxRollingTicks = Math.max(1, Math.floor(options.maxRollingTicks ?? DEFAULT_ROLLING_TICKS));
@@ -506,6 +535,11 @@ export class TickRecorder {
     });
 
     this.unsubSim = sim.subscribe(this.onEvent);
+  }
+
+  /** Called by match rules before the simulation publishes its completed tick. */
+  recordEvent(event: RecordedTickEvent) {
+    if (this.rollingEnabled || this.full) this.pendingEvents.push(event);
   }
 
   annotate(metrics: ReplayMetrics) {
@@ -574,7 +608,7 @@ export class TickRecorder {
         entities: sim.entities.map(e => snapshotEntity(e, true)),
         projectiles: sim.projectiles.map(snapshotProjectile),
         primedTnt: sim.primedTnt.length ? sim.primedTnt.map(t => ({ ...t })) : undefined,
-        breaking: sim.breaking.progress,
+        breaking: sim.breaking.progress ?? this.metrics.bedwars?.breaking,
         blockDeltas: this.pendingDeltas,
         events: this.pendingEvents,
       };

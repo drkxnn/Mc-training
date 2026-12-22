@@ -16,7 +16,7 @@ export function useTraining<R extends TrainingRun>(controller: TrainingControlle
       refresh();
       report({
         phase: controller.phase,
-        session: controller.saved ? controller.result : null,
+        session: controller.result ?? null,
         durationMs: controller.run.progress.elapsedMs,
         error: controller.error,
         recorder: controller.run.recorder,

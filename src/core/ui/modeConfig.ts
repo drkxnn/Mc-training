@@ -1,5 +1,6 @@
 import { useAimTrackingConfigStore } from '../../modules/aim-tracking/configStore';
 import { trainingDefaults as bed } from '../../modules/bed-break/engine';
+import { defaults as bedwars } from '../../modules/bedwars/engine';
 import { defaults as extensions } from '../../modules/block-extensions/engine';
 import { defaults as fight } from '../../modules/bridge-fight/engine';
 import { useBridgeConfig } from '../../modules/bridge-rhythm/configStore';
@@ -25,6 +26,7 @@ import { accepts, controlsFor } from './modeControls';
 const defaults = {
   'aim-tracking': () => ({ ...useAimTrackingConfigStore.getState().config, showHitboxes: true, showExpanded: false }),
   'bed-break': () => bed,
+  bedwars: () => bedwars,
   'block-extensions': () => extensions,
   'bridge-fight': () => ({ ...fight, limited: fight.blockLimit !== null }),
   'bridge-rhythm': () => useBridgeConfig.getState().config,
@@ -53,6 +55,7 @@ function baseConfig(id: TrainingId, mode: string): Preferences {
   if (!modes[id].includes(mode)) throw new Error('Unbekannter Trainingsmodus');
   const base = { ...defaults[id]() };
   switch (id) {
+    case 'bedwars': return { ...base, mode, arena: mode === 'standard-arena' ? 'standard' : 'classic' };
     case 'aim-tracking': return { ...base, strafeProfile: mode };
     case 'bridge-fight': return { ...base, bot: mode };
     case 'combat-duel': return { ...base, focus: mode };

@@ -4,6 +4,7 @@ export type KnownModuleId =
   | 'hotkey-drill'
   | 'bridge-rhythm'
   | 'combat-duel'
+  | 'bedwars'
   | 'cps-drift'
   | 'quickbuy-drill'
   | 'aim-tracking'

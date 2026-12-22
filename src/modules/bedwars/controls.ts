@@ -55,7 +55,7 @@ export function matchMessage(event: MatchEvent) {
       const victim = local ? 'Blau' : 'Rot';
       const text = event.killer ? (local ? 'Rot besiegt dich' : 'Du besiegst Rot')
         : victim + (event.void ? ' fällt ins Void' : ' ist gestorben');
-      return text + (event.final ? ' · Final Kill' : event.void && event.killer ? ' · Void' : '');
+      return text + (event.final ? (event.killer ? ' · Final Kill' : ' · Ausgeschieden') : event.void && event.killer ? ' · Void' : '');
     }
   }
 }

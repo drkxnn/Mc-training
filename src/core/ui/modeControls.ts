@@ -42,9 +42,17 @@ const fireball = (custom = false) => {
   );
 };
 
-// The first control is the run goal. Keys are fixed here, never supplied by saved data.
+// The first control supplies the preview label. Keys are fixed here, never supplied by saved data.
 export function controlsFor(id: TrainingId, mode: string): Control[] {
   switch (id) {
+    case 'bedwars':
+      return [
+        pick('skill', 'Bot-Stufe', smartBotLabels),
+        pick('speed', 'Generator-Speed', { fast: 'Fast Iron', slow: 'Slow Iron' }),
+        pick('arena', 'Map-Variante', { classic: 'Classic Rush', standard: 'Standard Arena' }),
+        toggle('defense', 'Mit Bett-Defense starten'),
+        ...(mode === 'endless-duels' ? [toggle('autoRematch', 'Automatisches Rematch nach 6 Sekunden')] : []),
+      ];
     case 'bridge-rhythm':
       return [
         ...(mode === 'target-race' ? [

@@ -19,7 +19,8 @@ test('the dashboard contains only playable built-in modules, with up to three ac
     ...attempts('custom-scenarios'),
     ...builtIn.flatMap(attempts),
   ]);
-  assert.deepEqual(groups.map(g => g.modules.length), [12, 3]);
+  assert.deepEqual(groups.map(g => g.modules.length), [13, 3]);
+  assert.ok(groups[0].modules.some(m => m.module.id === 'bedwars' && m.module.name === 'BedWars 1v1 (vs. Bot)'));
   assert.ok(groups.every(g => g.modules.every(m => m.module.dimension === g.dimension &&
     m.module.id !== 'custom-scenarios' && !m.module.name.startsWith('['))));
   assert.equal(stats.totalSessions, 15);

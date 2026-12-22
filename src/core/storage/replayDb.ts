@@ -47,10 +47,10 @@ async function transaction<T>(mode: IDBTransactionMode, work: (meta: IDBObjectSt
 }
 
 export function saveReplay(replay: SavedReplay) {
-  const { frames, initialBlocks, annotations, fov, ...meta } = replay;
+  const { frames, initialBlocks, fixtures, annotations, fov, ...meta } = replay;
   return transaction('readwrite', (m, r) => {
     m.put({ ...meta, annotationCount: annotations.length });
-    r.put({ frames, initialBlocks, annotations, fov }, meta.id);
+    r.put({ frames, initialBlocks, annotations, fov, ...(fixtures && { fixtures }) }, meta.id);
     return () => meta.id;
   });
 }

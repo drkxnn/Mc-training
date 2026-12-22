@@ -3,6 +3,13 @@ import type { SessionResult } from '../types';
 import { analyzeWeaknesses } from './weaknessAnalyzer';
 
 const number = (n: number) => n.toLocaleString('de-DE', { maximumFractionDigits: 1 });
+// Each BedWars tick spans exactly 0.05 s. Preserve adjacent event times in the report.
+function matchTime(ms: number) {
+  const seconds = (ms % 60000 / 1000).toLocaleString('de-DE', {
+    minimumIntegerDigits: ms >= 60000 ? 2 : 1, maximumFractionDigits: 2,
+  });
+  return ms >= 60000 ? Math.floor(ms / 60000) + ':' + seconds + ' min' : seconds + ' s';
+}
 export const duration = (ms: number) => ms >= 60_000
   ? Math.floor(ms / 60_000) + ':' + String(Math.floor(ms / 1000) % 60).padStart(2, '0') + ' min'
   : number(ms / 1000) + ' s';
@@ -77,6 +84,20 @@ const details: [string, string, string][] = [
 
 export function reportFor(s: SessionResult) {
   const m = s.metrics, c = m.custom ?? {};
+  if (s.moduleId === 'bedwars') {
+    const cards: Metric[] = [
+      ['Ergebnis', c.outcome === 'win' ? 'Sieg' : c.outcome === 'loss' ? 'Niederlage' : 'Vorzeitig beendet'],
+      ['Match-Dauer', matchTime(s.durationMs)], ['Kills / Tode', c.kills + ' / ' + c.deaths],
+      ['Final Kill', c.finals ? 'Ja' : 'Nein'],
+    ];
+    const extra: Metric[] = [
+      ['Bett-Break', typeof c.bedBreakMs === 'number' ? matchTime(c.bedBreakMs) : '–'],
+      ['Eigenes Bett', typeof c.bedLostMs === 'number' ? 'Verloren nach ' + matchTime(c.bedLostMs) : 'Intakt'],
+      ['Treffer', m.hits + ' / ' + m.totalAttempts],
+      ['Treffergenauigkeit', m.totalAttempts ? number(m.accuracyPercent) + ' %' : '–'],
+    ];
+    return { cards, extra, tips: [] };
+  }
   const cards: Metric[] = [
     ['Punkte', number(s.score)], ['Trainingszeit', duration(s.durationMs)],
     [s.moduleId === 'aim-tracking' ? 'Zeit am Ziel' : c.mode === 'cps-static' ? 'Konstanz' : 'Genauigkeit',

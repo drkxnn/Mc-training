@@ -14,12 +14,14 @@ import { splitLegacyId } from '../storage/sessionIdentity';
 import { kbReducingModule } from '../../modules/kb-reducing';
 import { parkourTrainerModule } from '../../modules/parkour-trainer';
 import { bedBreakModule } from '../../modules/bed-break';
+import { bedwarsModule } from '../../modules/bedwars';
 import { blockExtensionsModule } from '../../modules/block-extensions';
 import type { ModuleContract, ModuleId, ModulePhase, ModuleStatus } from '../types';
 
 const REGISTERED_MODULES: readonly ModuleContract[] = [
   bridgeRhythmModule,
   combatDuelModule,
+  bedwarsModule,
   aimTrackingModule,
   projectileAimModule,
   pearlTrainerModule,

@@ -109,7 +109,31 @@ function FlatDrill({ id, mode }: { id: ModuleId; mode: string }) {
   </g>;
 }
 
+function Bedwars({ mode }: { mode: string }) {
+  return <>
+    <Island x={130} y={38} w={51} color="red" />
+    <Island x={30} y={69} w={52} color="blue" />
+    {(['red', 'blue'] as const).map((color, i) =>
+      <g key={color} transform={i ? 'translate(25 61)' : 'translate(135 30)'}>
+        <Block x={5} y={-2} h={8} w={20} color={color} /><Block x={-5} y={3} h={8} w={20} color={color} />
+        <Block x={7} y={-5} h={3} w={14} color="stone" />
+      </g>)}
+    {mode === 'standard-arena' ? <>
+      <Island x={80} y={50} w={46} /><Block x={80} y={39} w={17} color="grass" />
+      <Island x={48} y={24} w={32} color="ice" /><Block x={48} y={16} w={12} color="ice" />
+      <Island x={114} y={74} w={32} color="ice" /><Block x={114} y={66} w={12} color="ice" />
+    </> : <>
+      {Array.from({ length: 7 }, (_, i) =>
+        <Block key={i} x={113-i*11} y={39+i*5} h={8} w={22} color={i < 3 ? 'red' : 'blue'} />)}
+      <Pawn x={102} y={44} /><Pawn x={57} y={64} blue />
+      {mode === 'endless-duels' ? <path d="M66 24a14 14 0 0 1 27-4l-7-3m7 3 2-7M94 28a14 14 0 0 1-27 4l7 3m-7-3-2 7"
+        fill="none" stroke="#2868a8" strokeLinecap="round" strokeWidth="3" /> : <Fireball x={75} y={30} />}
+    </>}
+  </>;
+}
+
 function Scene({ id, mode }: { id: ModuleId; mode: string }) {
+  if (id === 'bedwars') return <Bedwars mode={mode} />;
   if (['hotkey-drill','quickbuy-drill','cps-drift'].includes(id)) return <FlatDrill id={id} mode={mode} />;
   if (id === 'parkour-trainer') return <Parkour mode={mode} />;
   if (id === 'bed-break') return <>

@@ -11,6 +11,9 @@ export interface ModePreview {
 }
 
 const labels: Record<string, readonly [string, string]> = {
+  'classic-rush': ['Classic Rush 1v1', 'Kaufe Wolle, überbrücke den kurzen Weg nach Rot und brich das Bett vor dem ersten Gegenangriff.'],
+  'standard-arena': ['Standard Arena 1v1', 'Sichere die Diamantinseln für Team-Upgrades. In der Mitte warten Smaragde für Rüstung und Perlen.'],
+  'endless-duels': ['Rematch / Endless Duels', 'Spiele mit einem Klick die nächste Runde oder aktiviere die automatische Serie im Zahnrad-Menü.'],
   'free-bridge': ['Freies Bauen', 'Baue rückwärts über die Kante. Finde deinen Rhythmus für Sneak, Platzieren und Loslassen.'],
   'paced-bridge': ['Metronom', 'Setze im Takt und beobachte, wie früh oder spät der nächste Block kommt.'],
   'target-race': ['Zeitlauf', 'Starte mit dem ersten Block. Wähle eine feste Distanz für das Rennen gegen deinen Bestzeit-Geist.'],

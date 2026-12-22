@@ -17,6 +17,7 @@ export interface TrainingRun {
   readonly progress: { elapsedMs: number; hits: number };
   sim: Mc189Simulation;
   done: boolean;
+  readonly autoRematch?: boolean;
   hasValidAttempt?: boolean;
   lastFailClip?: ReplayClip | null;
   lastFailReason?: string;
@@ -50,6 +51,9 @@ export class TrainingController<R extends TrainingRun> {
   private lastFrame = 0;
   private lastHud = 0;
   private inMenu = false;
+  rematchSeconds: number | null = null;
+  private rematchAt = 0;
+  private replayWritten = false;
   result?: SessionResult;
   persistResult = true;
   private startedAt = '';
@@ -92,6 +96,10 @@ export class TrainingController<R extends TrainingRun> {
     this.bridge = createInputBridge(inputManager, useAppStore.getState, canvas);
     const unsubscribe = inputManager.subscribe(event => {
       if (event.repeat) return;
+      if (this.rematchSeconds !== null) {
+        if (event.kind === 'down' && (event.code === 'Enter' || event.code === 'End')) this.finish();
+        return;
+      }
       if (this.inMenu) {
         if (event.kind === 'down' && (event.action === 'inventory' || event.code === 'KeyE')) this.dismissMenu();
         return;
@@ -151,6 +159,7 @@ export class TrainingController<R extends TrainingRun> {
   };
 
   pause = () => {
+    if (this.rematchSeconds !== null) return this.finish();
     if (this.inMenu) this.closeMenu();
     this.renderer?.pointerLock.release();
     if (this.phase === 'running') this.lockChanged(false);
@@ -181,6 +190,8 @@ export class TrainingController<R extends TrainingRun> {
       this.run = this.create(this.read);
       this.startedAt = new Date().toISOString();
     }
+    this.rematchSeconds = null;
+    this.result = undefined;
     this.saved = false;
     this.lastHud = this.lastFrame = performance.now();
     // Submit tick zero after dispatching the input. A busy GPU can delay the
@@ -223,6 +234,10 @@ export class TrainingController<R extends TrainingRun> {
 
   private lockChanged = (locked: boolean) => {
     if (this.inMenu || (locked && this.phase === 'running')) return;
+    // Releasing capture in finish() can synchronously re-enter this callback.
+    // Publish the completed session exactly once, after its result is ready.
+    if (!locked && this.phase !== 'running') return;
+    if (!locked && this.rematchSeconds !== null) return this.finish();
     if (locked) {
       this.error = '';
       if (this.replay?.active) {
@@ -232,6 +247,8 @@ export class TrainingController<R extends TrainingRun> {
       if (this.phase !== 'paused') {
         this.run.dispose();
         this.run = this.create(this.read);
+        this.result = undefined;
+        this.saved = false;
         this.startedAt = new Date().toISOString();
         soundEngine.play('start');
       }
@@ -256,11 +273,39 @@ export class TrainingController<R extends TrainingRun> {
 
   private frame = (now: number) => {
     if (this.phase !== 'running') return;
+    if (this.rematchSeconds !== null) {
+      const seconds = Math.max(0, Math.ceil((this.rematchAt - now) / 1000));
+      if (seconds === 0 && this.replayWritten) this.restart();
+      else if (seconds !== this.rematchSeconds) {
+        this.rematchSeconds = seconds;
+        this.notify();
+      }
+      this.frameId = requestAnimationFrame(this.frame);
+      return;
+    }
     this.bridge?.applyLook(this.run.sim);
     this.run.advance(Math.max(0, now - this.lastFrame));
     this.lastFrame = Math.max(now, this.lastFrame);
     this.render();
     const { elapsedMs, hits } = this.run.progress;
+    // Keep the original pointer lock. Browsers cannot reacquire it from a timer.
+    // A menu, a playlist or a failed write always returns to the ordinary summary.
+    if (this.run.done && this.run.autoRematch && this.persistResult && !this.inMenu && !currentStep()) {
+      const run = this.run;
+      const write = this.recordResult();
+      if (!write) return this.finish();
+      this.rematchSeconds = 6;
+      this.rematchAt = now + this.rematchSeconds * 1000;
+      this.replayWritten = false;
+      void write.then(ok => {
+        if (run !== this.run || !this.active || this.rematchSeconds === null) return;
+        if (!ok) this.finish();
+        else this.replayWritten = true;
+      });
+      this.notify();
+      this.frameId = requestAnimationFrame(this.frame);
+      return;
+    }
     if (this.run.done || reachedGoal(elapsedMs, hits)) return this.finish();
     if (now - this.lastHud >= 40) {
       this.lastHud = now;
@@ -277,23 +322,30 @@ export class TrainingController<R extends TrainingRun> {
       this.replay = null;
     }
     this.phase = 'finished';
+    this.rematchSeconds = null;
     cancelAnimationFrame(this.frameId);
     inputManager.setTrainingActive(false);
+    if (!this.result) this.recordResult();
     this.renderer?.pointerLock.release();
+    this.notify();
+  };
+
+  private recordResult() {
     const result = this.run.result(this.startedAt);
-    this.result = result;
     this.resultModuleId = result.moduleId;
     const valid = (this.run.hasValidAttempt ?? (result.metrics.totalAttempts > 0)) && result.durationMs > 0;
     this.saved = false;
+    soundEngine.play('end');
     if (this.persistResult && (valid || (currentStep() && result.durationMs > 0))) {
+      // A storage error must not discard a valid result from the live summary.
+      this.result = result;
       try {
-        record3dSession(result, this.run.recorder);
+        const write = record3dSession(result, this.run.recorder);
         this.saved = true;
+        return write;
       } catch {
         this.error = 'Ergebnis konnte nicht dauerhaft gespeichert werden. Browserspeicher prüfen.';
       }
     }
-    soundEngine.play('end');
-    this.notify();
-  };
+  }
 }

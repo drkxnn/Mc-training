@@ -5,9 +5,9 @@ import type { SavedReplay } from '../../core/storage/replayDb';
 export const speeds = [0.1, 0.25, 0.5, 1, 1.5, 2];
 
 export function timeLabel(tick: number) {
-  const tenths = Math.floor(tick / 2);
+  const ms = tick * TICK_MS;
   const two = (n: number) => String(n).padStart(2, '0');
-  return two(Math.floor(tenths / 600)) + ':' + two(Math.floor(tenths / 10) % 60) + '.' + tenths % 10;
+  return two(Math.floor(ms / 60000)) + ':' + two(Math.floor(ms / 1000) % 60) + '.' + two(Math.floor(ms / 10) % 100);
 }
 
 export class ReplayPlayer {
@@ -25,10 +25,10 @@ export class ReplayPlayer {
 
   bind(canvas: HTMLCanvasElement, notify: () => void) {
     this.notify = notify;
-    const { initialBlocks, frames, durationTicks, fov } = this.replay;
+    const { initialBlocks, frames, durationTicks, fixtures, fov } = this.replay;
     try {
-      this.renderer = new Mc189Renderer(canvas);
-      this.renderer.startReplay({ baseBlocks: initialBlocks, frames, startTick: 0, endTick: durationTicks },
+      this.renderer = new Mc189Renderer(canvas, { showHitboxes: this.replay.moduleId !== 'bedwars' });
+      this.renderer.startReplay({ baseBlocks: initialBlocks, frames, fixtures, startTick: 0, endTick: durationTicks },
         { controlled: true, fov });
       this.renderer.seekReplay(this.position);
     } catch (e) {

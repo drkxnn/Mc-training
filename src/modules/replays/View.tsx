@@ -4,10 +4,12 @@ import { getModuleById } from '../../core/registry/moduleRegistry';
 import { deleteReplay, getReplay, listReplayMetas, renameReplay, type ReplayMeta, type SavedReplay } from '../../core/storage/replayDb';
 import { ReplayPlayer, speeds, timeLabel } from './engine';
 import { ModuleViewport } from '../../ui/ModuleViewport';
+import { WalletStrip } from '../bedwars/Hud';
 
 const button = 'hub-btn small';
 const colors = { good: 'bg-green-600', mistake: 'bg-red-600', highlight: 'bg-blue-600' };
 const labels = { good: 'Stark', mistake: 'Fehler', highlight: 'Highlights' };
+const matchLabels = { bed: 'Betten', kill: 'Kills', death: 'Tode' };
 const name = (id: string) => getModuleById(id)?.name ?? id;
 
 export function Player({ replay, back, embedded = false }: { replay: SavedReplay; back: () => void; embedded?: boolean }) {
@@ -19,17 +21,26 @@ export function Player({ replay, back, embedded = false }: { replay: SavedReplay
   const { tick } = player;
   const { annotations, durationTicks } = replay;
   const frame = replay.frames[tick-1];
-  const visible = annotations.filter(a => !filter || a.category === filter);
+  const match = frame?.metrics?.bedwars;
+  const bedwars = replay.moduleId === 'bedwars';
+  const visible = annotations.filter(a => !filter || (bedwars ? a.matchEvent : a.category) === filter);
   return <section className="space-y-3 text-sm">
-    <button className={button} onClick={back}>{embedded ? 'Zurück zur Auswertung' : 'Zurück zur Bibliothek'}</button>
-    <h2 className="text-lg font-semibold">{replay.title}</h2>
-    <p>{name(replay.moduleId)} · {new Date(replay.createdAt).toLocaleString('de-DE')}{replay.truncated && ' · Letzte 5 Minuten'}</p>
+    <header className="flex flex-wrap items-center gap-3">
+      <button className={button} onClick={back}>{embedded ? 'Zurück zur Auswertung' : 'Zurück zur Bibliothek'}</button>
+      <h2 className="text-lg font-semibold">{replay.title}</h2>
+      <p className="subtle">{name(replay.moduleId)} · {new Date(replay.createdAt).toLocaleString('de-DE')}{replay.truncated && ' · Letzte 5 Minuten'}</p>
+    </header>
     <div className="replay-scene relative border border-neutral-400">
-      <canvas ref={canvas} aria-label="3D-Replay" className="block h-[50vh] min-h-64 w-full" />
-      <div className="pointer-events-none absolute left-2 top-2 bg-white/90 p-2 text-xs">
+      <canvas ref={canvas} aria-label="3D-Replay" className={'block min-h-64 w-full ' + (embedded ? 'h-[40vh]' : 'h-[50vh]')} />
+      <div className="pointer-events-none absolute left-2 top-2 rounded bg-white/90 p-2 text-xs text-neutral-900">
         Tick #{tick} {frame && <>· {frame.player.onGround ? 'Boden' : 'Luft'} {frame.player.isSneaking && '· Sneak'} {frame.player.isSprinting && '· Sprint'}
         <div>{frame.events.map(e => e.label).join(' · ')}</div></>}
       </div>
+      {match && <div className="bw-glass pointer-events-none absolute bottom-2 left-2 text-xs text-white">
+        <div className="mb-1">{Math.ceil(match.hp + match.absorption)} HP · Bett Blau {match.blueBed ? '✓' : '×'}
+          {' · '}Bett Rot {match.redBed ? '✓' : '×'}</div>
+        <WalletStrip wallet={match.resources} />
+      </div>}
       <Crosshair />
     </div>
     {player.error && <p role="alert">{player.error}</p>}
@@ -46,22 +57,24 @@ export function Player({ replay, back, embedded = false }: { replay: SavedReplay
       <input type="range" min={0} max={durationTicks} step={1} value={tick} aria-label="Replay spulen" className="block w-full"
         onChange={e => player.seek(e.target.valueAsNumber)} />
       <div className="relative mx-2 h-4">
-        {visible.map(a => <button key={a.id} aria-label={a.title + ' ' + timeLabel(a.tick)} title={a.title}
-          className={'absolute h-3 w-1 -translate-x-1/2 ' + colors[a.category]} style={{ left: 100*a.tick/durationTicks + '%' }}
+        {visible.map(a => <button key={a.id} aria-label={a.title + ' ' + timeLabel(a.tick)} title={a.title + ' · ' + timeLabel(a.tick)}
+          className={'absolute h-3 -translate-x-1/2 ' + (a.matchEvent === 'bed' ? 'w-3 rotate-45 bg-amber-500' :
+            (a.matchEvent ? 'w-3 rounded-full ' : 'w-1 ') + colors[a.category])} style={{ left: 100*a.tick/durationTicks + '%' }}
           onClick={() => player.seek(a.tick-20)} />)}
       </div>
     </div>
-    <h3 className="font-semibold">Lernmomente · Sprung eine Sekunde vor das Ereignis</h3>
-    <div className="flex flex-wrap gap-2">
-      {Object.entries({ '': 'Alle', ...labels }).map(([id,label]) => <button key={id} onClick={() => select(id)}
-        aria-pressed={id === filter} className={button + (id === filter ? ' bg-neutral-200 font-semibold' : '')}>{label}</button>)}
+    <div className="flex flex-wrap items-center gap-2">
+      <h3 className="mr-auto font-semibold">{bedwars ? 'Match-Ereignisse' : 'Lernmomente'} · Sprung eine Sekunde vor das Ereignis</h3>
+      {Object.entries({ '': 'Alle', ...(bedwars ? matchLabels : labels) }).map(([id,label]) => <button key={id} onClick={() => select(id)}
+        aria-pressed={id === filter} className={button + (id === filter ? ' primary' : '')}>{label}</button>)}
     </div>
     {!visible.length && <p>Keine passenden Zeitstempel.</p>}
     <ol className="max-h-80 overflow-y-auto">{visible.map(a => <li key={a.id}>
-      <button className="flex w-full flex-wrap items-center gap-2 border-b border-neutral-300 py-2 text-left hover:bg-neutral-100"
+      <button className="flex w-full flex-wrap items-center gap-2 border-b border-[var(--line)] py-2 text-left hover:bg-[var(--tint)]"
         onClick={() => player.seek(a.tick-20)}>
         <span className="font-mono">{timeLabel(a.tick)}</span>
-        <span className={'px-1 text-xs text-white ' + colors[a.category]}>{labels[a.category]}</span>
+        <span className={'px-1 text-xs ' + (a.matchEvent === 'bed' ? 'bg-amber-500 text-slate-950' : 'text-white ' + colors[a.category])}>
+          {a.matchEvent ? matchLabels[a.matchEvent] : labels[a.category]}</span>
         <strong>{a.title}</strong>{a.detail}
       </button>
     </li>)}</ol>
