@@ -6,7 +6,7 @@ import type { BlockState, VoxelWorld } from './world';
 const f = Math.fround;
 const speeds = {
   wood: TOOLS.woodToolSpeed, stone: TOOLS.stoneToolSpeed,
-  iron: TOOLS.ironToolSpeed, diamond: TOOLS.diamondToolSpeed,
+  iron: TOOLS.ironToolSpeed, gold: 12, diamond: TOOLS.diamondToolSpeed,
 };
 export type ToolType = 'hand' | 'shears' | `${'pickaxe' | 'axe'}_${keyof typeof speeds}`;
 export interface ToolLoadout {

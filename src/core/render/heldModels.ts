@@ -52,7 +52,11 @@ export class HeldModels {
     ]);
   }
 
-  private sword(root: THREE.Group) {
+  private sword(root: THREE.Group, item: 'sword' | 'wood_sword' | 'stone_sword' | 'iron_sword') {
+    const [shade, face, tip] = {
+      sword: [0x39819a, 0x8debe8, steel], wood_sword: [0x93532f, 0xd59860, 0xe9aa6d],
+      stone_sword: [0x596878, 0x929eab, 0xb9c2c8], iron_sword: [0x829eae, 0xcbe0eb, 0xeffbff],
+    }[item];
     // An asymmetric bevel keeps the cutting edge visible from both rest and parry.
     root.rotation.set(.16, -.9, 0);
     root.position.y = .12;
@@ -65,11 +69,11 @@ export class HeldModels {
       [edge, 0, 3.5, 0, 2.6, 2.25, 1.95],
       [accent, 0, 3.45, 0, 1.45, 1.35, 2.05],
       [edge, 0, 9.8, 0, 2.95, 12.25, .92],
-      [0x39819a, -.67, 9.75, 0, 1.1, 11.6, 1.02],
-      [0x8debe8, .38, 9.75, 0, 1, 11.6, 1.04],
+      [shade, -.67, 9.75, 0, 1.1, 11.6, 1.02],
+      [face, .38, 9.75, 0, 1, 11.6, 1.04],
       [0xe7fff7, 1.05, 9.75, 0, .45, 11.6, 1.02],
       [edge, 0, 16.4, 0, 1.9, 1, .9],
-      [steel, 0, 16, 0, 1.3, 1.15, 1.02],
+      [tip, 0, 16, 0, 1.3, 1.15, 1.02],
       [edge, 0, 17.4, 0, .9, 1, .88],
     ]);
   }
@@ -132,15 +136,20 @@ export class HeldModels {
     root.scale.setScalar(.1);
     switch (item) {
       case 'hand': this.arm(root); break;
-      case 'sword': this.sword(root); break;
+      case 'sword': case 'wood_sword': case 'stone_sword': case 'iron_sword': this.sword(root, item); break;
       case 'bow': return { root, draw: this.bow(root) };
-      case 'blocks': case 'tnt':
+      case 'blocks': case 'tnt': case 'wool': case 'endstone':
         root.position.y = .32;
         // The parent applies the first-person 45° yaw. Use a single block in local space.
         root.scale.setScalar(.8);
         if (item === 'tnt') this.solid(root, [
           [0xe34c38, 0, 0, 0, 1, 1, 1], [0xfff1de, 0, 0, 0, 1.01, .35, 1.01],
           [0x303743, 0, .54, 0, .18, .1, .18],
+        ]);
+        else if (item === 'wool' || item === 'endstone') this.solid(root, [
+          [item === 'wool' ? 0x347ae8 : 0xe7df96, 0, 0, 0, 1, 1, 1],
+          [item === 'wool' ? 0x275db6 : 0xc1b471, 0, -.34, 0, 1.002, .055, 1.002],
+          [item === 'wool' ? 0x64a2fc : 0xffefb1, 0, .39, 0, 1.002, .055, 1.002],
         ]);
         else this.solid(root, [
           [0xcfa36e, 0, 0, 0, 1, 1, 1],
@@ -182,6 +191,9 @@ export class HeldModels {
         break;
       case 'ender_pearl': case 'fireball': case 'snowball': case 'gapple': {
         const base = { ender_pearl: 0x127974, fireball: 0xff8127, snowball: 0xe3f6ff, gapple: gold }[item];
+        if (item === 'gapple') this.solid(root, [
+          [bark, 0, 8.5, 0, .8, 2, .8], [0x78ae45, .96, 9, 0, 2.3, 1.2, 1.4],
+        ]).rotation.z = .1;
         this.solid(root, [
           [base, 0, 4, 0, 5.5, 7.5, 5.5], [base, 0, 4, 0, 7.5, 5.5, 5.5],
           [base, 0, 4, 0, 5.5, 5.5, 7.5],

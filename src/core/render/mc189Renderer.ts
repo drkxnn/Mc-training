@@ -1,4 +1,6 @@
 import { Viewmodel } from './viewmodel';
+import { BedwarsMatch } from '../physics/mc189/bedwars/bedwarsMatch';
+import { BedwarsMeshes, type ArenaFixtures, type Outfit } from './bedwarsMeshes';
 import { ImpactParticles } from './impactParticles';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
@@ -147,6 +149,8 @@ function createModel(cube: THREE.BoxGeometry, edges: THREE.EdgesGeometry) {
   const wood = new THREE.MeshLambertMaterial({ color: 0x975e36 });
   const steel = new THREE.MeshLambertMaterial({ color: 0xc3e6ee });
   const guard = new THREE.MeshLambertMaterial({ color: 0x465668 });
+  const eyes = joint(head, 0, 3.8, 4.05);
+  for (const x of [-1.8, 1.8]) block(eyes, guard, x, 0, 0, 1, 1.5, .15);
   const fireball = joint(grip, 0, 0, 3);
   const flame = new THREE.MeshLambertMaterial({ color: 0xff8127, emissive: 0x802400, flatShading: true });
   const ball = new THREE.DodecahedronGeometry(3);
@@ -176,7 +180,8 @@ function createModel(cube: THREE.BoxGeometry, edges: THREE.EdgesGeometry) {
   return {
     root,
     update(entity: LivingEntityState, t: number, eye: Vec3, showBox: boolean, showExpanded: boolean,
-      dark: boolean, competitive: boolean) {
+      dark: boolean, competitive: boolean, outfit?: Outfit) {
+      eyes.visible = !!outfit;
       const pose = getInterpolatedEntity(entity, t);
       root.position.set(pose.x, pose.y, pose.z);
       const lerp = THREE.MathUtils.lerp, rad = Math.PI / 180;
@@ -244,7 +249,7 @@ function createModel(cube: THREE.BoxGeometry, edges: THREE.EdgesGeometry) {
       const nearest = closestZone(eye, pose);
       for (const zone of zoneNames) {
         const tint = zone === nearest ? (competitive ? 0x57ff72 : 0x43c66e) : competitive ? 0xff653e : 0x7ca4bf;
-        paint[zone].color.setHex(hurt ? 0xf33232 : tint);
+        paint[zone].color.setHex(hurt ? 0xf33232 : outfit?.[zone] ?? tint);
         paint[zone].emissive.copy(paint[zone].color).multiplyScalar(competitive ? .3 : 0);
       }
       ink.color.setHex(competitive ? 0x0b1020 : 0x2b2e33);
@@ -354,6 +359,7 @@ export class Mc189Renderer {
   private readonly selection = new LineSegments2(new LineSegmentsGeometry().fromEdgesGeometry(this.edges),
     new LineMaterial({ color: 0x080a0c, alphaToCoverage: true }));
   private readonly models = new Map<LivingEntityState, ReturnType<typeof createModel>>();
+  private fixtures?: BedwarsMeshes;
   private readonly observer: ResizeObserver;
   private viewportHeight = 1;
   private world?: VoxelWorld;
@@ -713,6 +719,7 @@ export class Mc189Renderer {
     this.tnt.sync(frame.primedTnt ?? [], partial);
     this.shots.sync(activeShots, partial, this.showProjectileTrails);
 
+    this.syncFixtures(r.world, frame.tick + partial);
     this.syncModels(r.world, activeEntities, partial);
     this.renderer.render(this.scene, this.camera);
     this.meter.frame();
@@ -790,16 +797,30 @@ export class Mc189Renderer {
       this.selection.matrix.copy(blockTransform(p, sim.world.getBlock(p.x, p.y, p.z)!, 0.004));
       this.selection.matrixWorldNeedsUpdate = true;
     }
+    this.syncFixtures(sim.world, sim.tickCount + t, sim instanceof BedwarsMatch
+      ? { bases: sim.map.bases, generators: sim.generators } : undefined);
     this.syncModels(sim.world, sim.entities, t);
     this.particles.update(sim.tickCount + t, this.camera);
     this.renderer.render(this.scene, this.camera);
-    this.viewmodel.update(sim, this.camera.aspect, item, bob);
-    this.viewmodel.render(this.renderer);
+    if (sim.player.alive) {
+      this.viewmodel.update(sim, this.camera.aspect, item, bob);
+      this.viewmodel.render(this.renderer);
+    }
     this.meter.frame();
     return target;
   }
 
-  private syncModels(world: VoxelWorld, entities: readonly LivingEntityState[], t: number) {
+  private syncFixtures(world: VoxelWorld, tick: number, data?: ArenaFixtures) {
+    if (data?.bases !== this.fixtures?.fixtures.bases) {
+      this.fixtures?.dispose();
+      this.fixtures = data && new BedwarsMeshes(data);
+      if (this.fixtures) this.scene.add(this.fixtures.group);
+    }
+    if (data) this.fixtures?.update(world, data.generators, tick, this.camera);
+  }
+
+  private syncModels(world: VoxelWorld, actors: readonly LivingEntityState[], t: number) {
+    const entities = this.fixtures ? [...actors.filter(e => e.alive), ...this.fixtures.vendors.keys()] : actors;
     this.horizon.mesh.position.copy(this.camera.position);
     this.guides?.resizeLabels(this.viewportHeight, this.camera.fov);
     this.shadows.begin(this.preset);
@@ -816,8 +837,10 @@ export class Mc189Renderer {
         this.models.set(entity, model);
         this.scene.add(model.root);
       }
-      model.update(entity, t, this.camera.position,
-        this.showHitboxes, this.showExpanded, this.dark, this.preset === 'competitive');
+      const vendor = this.fixtures?.vendors.get(entity);
+      const outfit = vendor ?? (this.fixtures && { head: 0xf3be91, torso: 0xe34954, legs: 0x742f44 });
+      model.update(entity, t, this.camera.position, !vendor && this.showHitboxes, !vendor && this.showExpanded,
+        this.dark, this.preset === 'competitive', outfit);
       const { x, y, z } = model.root.position;
       this.shadows.add(world, x, y, z, 1.15);
     }
@@ -844,6 +867,7 @@ export class Mc189Renderer {
     this.grid?.dispose();
     this.pointerLock.dispose();
     this.viewmodel.dispose();
+    this.fixtures?.dispose();
     this.particles.dispose();
     this.blocks.dispose();
     this.tnt.dispose();

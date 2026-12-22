@@ -194,6 +194,7 @@ test('seeded projectiles attribute explosion damage to either shooter and break 
     at(blue.actor, .5, -2.5);
     blue.inventory.armor = 'diamond';
     match.world.setBlock(1, 1, -2, { ...match.block }, true);
+    red.inventory.fireball = 1;
     match.launchFireball(red.actor);
     ticks(match, 8);
     assert.ok(blue.hp < 20 && blue.hp > 0);
@@ -215,6 +216,7 @@ test('fall damage bypasses physical armor, TNT has a 50 tick fuse and never deto
   assert.ok(match.sides.blue.hp < 17);
   at(match.player, .5, -17.5);
   match.player.pitch = 40;
+  match.sides.blue.inventory.tnt = 1;
   const tnt = match.placeAndPrimeTnt()!;
   ticks(match, 49);
   assert.equal(tnt.fuse, 1);

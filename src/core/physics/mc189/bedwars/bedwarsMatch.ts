@@ -2,7 +2,8 @@ import type { SmartBotSkill } from '../botAi';
 import { BEDWARS_FIREBALL_PROFILE } from '../constants';
 import { Mc189Simulation, type TickInput } from '../simulation';
 import { BEDWARS_TNT_FUSE_TICKS } from '../tnt';
-import { bedOwner, createBedwarsMap, opponent, TEAMS, VOID_Y, type ArenaId, type BedwarsMap, type Team } from './bedwarsMap';
+import { bedOwner, createBedwarsMap, inBase, opponent, TEAMS, VOID_Y, type ArenaId, type BedwarsMap, type Team } from './bedwarsMap';
+import { BLIND_TICKS, blockFor, equippedInput, tickEffects } from './bedwarsItems';
 import {
   CREDIT_TICKS, Fighter, makeGenerators, MAX_HP, RESOURCES, RESPAWN_TICKS, spawn, tickGenerators,
   type ForgeSpeed, type Generator, type Wallet,
@@ -22,6 +23,7 @@ type MatchAction =
   | { type: 'bed'; team: Team }
   | { type: 'death'; team: Team; killer: Team | null; final: boolean; void: boolean }
   | { type: 'respawn'; team: Team }
+  | { type: 'trap'; team: Team }
   | { type: 'win'; team: Team };
 export type MatchEvent = MatchAction & { tick: number };
 
@@ -70,6 +72,10 @@ export class BedwarsMatch extends Mc189Simulation {
       if (this.sides[owner].respawnAt !== null) this.finish(opponent(owner));
     });
     this.subscribe(event => {
+      if (event.type === 'blockPlaced') {
+        const key = blue.held;
+        if (key === 'wool' || key === 'wood' || key === 'ladder' || key === 'endstone') blue.inventory[key]--;
+      }
       if (event.type === 'attackHit') {
         blue.stats.swings++;
         blue.stats.hits++;
@@ -138,15 +144,72 @@ export class BedwarsMatch extends Mc189Simulation {
         side.resetActor(this.map.bases[team]);
         this.notify({ type: 'respawn', team });
       }
+      if (side.actor.alive) tickEffects(side, this.map.bases[team]);
+    }
+    for (const team of TEAMS) {
+      const owner = this.sides[team], enemy = this.sides[opponent(team)];
+      const { actor } = enemy;
+      if (owner.upgrades.trap && actor.alive && inBase(this.map.bases[team],
+        { x: actor.posX, y: actor.posY, z: actor.posZ })) {
+        owner.upgrades.trap = false;
+        enemy.trapTicks = BLIND_TICKS;
+        actor.blind = true;
+        actor.setSprinting(false);
+        this.notify({ type: 'trap', team });
+      }
     }
     tickGenerators(this.generators, this.sides, this.tickCount);
+  }
+
+  private ownerSide(owner: typeof this.player) {
+    return owner === this.player ? this.sides.blue : this.sides.red;
+  }
+
+  override placeAndPrimeTnt(time?: number, owner = this.player) {
+    const side = this.ownerSide(owner);
+    if (!owner.alive || !side.inventory.tnt) return null;
+    const tnt = super.placeAndPrimeTnt(time, owner);
+    if (tnt) side.inventory.tnt--;
+    return tnt;
+  }
+
+  override launchFireball(owner = this.player, time?: number) {
+    const side = this.ownerSide(owner);
+    if (!owner.alive || !side.inventory.fireball) return null;
+    const shot = super.launchFireball(owner, time);
+    if (shot) side.inventory.fireball--;
+    return shot;
+  }
+
+  override throwEnderPearl(owner = this.player, time?: number) {
+    const side = this.ownerSide(owner);
+    if (!owner.alive || !side.inventory.pearl) return null;
+    const shot = super.throwEnderPearl(owner, time);
+    if (shot) side.inventory.pearl--;
+    return shot;
+  }
+
+  override releaseBow() {
+    const { inventory } = this.sides.blue;
+    if (!inventory.bow || !inventory.arrows) {
+      this.cancelBowDraw();
+      return null;
+    }
+    const shot = super.releaseBow();
+    if (shot) inventory.arrows--;
+    return shot;
+  }
+
+  override look(dx: number, dy: number, sensitivity?: number) {
+    if (this.player.alive) super.look(dx, dy, sensitivity);
   }
 
   override stepTick(input?: TickInput) {
     if (this.winner) return;
     const controls = input ?? this.controls?.() ?? {};
     const side = this.sides.blue;
-    side.equip('sword');
-    super.stepTick(side.actor.alive ? { ...controls, heldItem: 'sword', hasteLevel: side.upgrades.haste } : {});
+    const material = blockFor(side, side.held);
+    if (material) this.block = material;
+    super.stepTick(side.actor.alive ? equippedInput(side, controls) : {});
   }
 }

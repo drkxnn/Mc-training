@@ -28,6 +28,30 @@ export function newInventory() {
   };
 }
 export type Inventory = ReturnType<typeof newInventory>;
+export const EQUIPMENT = [
+  'sword', 'wool', 'pickaxe', 'axe', 'shears', 'bow', 'gapple', 'fireball', 'pearl',
+  'wood', 'endstone', 'ladder', 'stick', 'tnt',
+] as const;
+export type Equipment = typeof EQUIPMENT[number];
+export function owns(inv: Inventory, item: Equipment) {
+  const value = inv[item];
+  return value !== 'none' && !!value;
+}
+
+export function assignSlot(side: Fighter, item: Equipment, slot?: number) {
+  if (!owns(side.inventory, item) || (slot !== undefined && (!Number.isInteger(slot) || slot < 1 || slot > 9))) return;
+  const slots = side.slots;
+  const current = slots.indexOf(item);
+  if (slot === undefined && current >= 0) return;
+  const preferred = EQUIPMENT.indexOf(item);
+  const free = (key: Equipment | null) => !key || !owns(side.inventory, key);
+  let dest = slot === undefined
+    ? (preferred < 9 && free(slots[preferred]) ? preferred : slots.findIndex(free))
+    : slot - 1;
+  if (dest < 0) dest = 8; // Other owned items remain available in the inventory.
+  if (current >= 0) slots[current] = slots[dest];
+  slots[dest] = item;
+}
 
 function downgrade(tier: ToolTier) {
   return tier === 'none' ? tier : TOOLS[Math.max(1, TOOLS.indexOf(tier) - 1)];
@@ -52,10 +76,22 @@ export class Fighter {
   respawnAt: number | null = null;
   lastHitTick = -Infinity;
   absorption = 0;
+  absorptionTicks = 0;
+  regenTicks = 0;
+  eatTicks = 0;
+  trapTicks = 0;
+  poolTicks = 0;
+  readonly slots: (Equipment | null)[] = ['sword', ...Array(8).fill(null)];
+  activeSlot = 1;
 
   constructor(readonly team: Team, readonly actor: LivingEntityState) {}
 
   get hp() { return Math.max(0, MAX_HP - this.actor.damageTaken); }
+
+  get held() {
+    const item = this.slots[this.activeSlot - 1];
+    return item && owns(this.inventory, item) ? item : null;
+  }
 
   equip(held: 'sword' | 'stick' | 'other') {
     const sword = held === 'sword';
@@ -78,8 +114,14 @@ export class Fighter {
     this.stats.deaths++;
     this.lastHitTick = -Infinity;
     this.absorption = 0;
+    this.absorptionTicks = this.regenTicks = this.eatTicks = this.trapTicks = this.poolTicks = 0;
+    this.actor.blind = false;
     const { armor, shears, pickaxe, axe } = this.inventory;
     Object.assign(this.inventory, newInventory(), { armor, shears, pickaxe: downgrade(pickaxe), axe: downgrade(axe) });
+    this.slots.fill(null);
+    this.slots[0] = 'sword';
+    this.activeSlot = 1;
+    for (const item of ['shears', 'pickaxe', 'axe'] as const) assignSlot(this, item);
   }
 
   resetActor(base: Base) {

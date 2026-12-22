@@ -25,7 +25,8 @@ export function useTraining<R extends TrainingRun>(controller: TrainingControlle
       });
     });
     return { start: controller.start, pause: controller.pause, resume: controller.start,
-      finish: controller.finish, showFail: controller.startFailReplay, stopFail: controller.stopFailReplay, dispose };
+      finish: controller.finish, dismissMenu: controller.dismissMenu,
+      showFail: controller.startFailReplay, stopFail: controller.stopFailReplay, dispose };
   });
   return canvas;
 }

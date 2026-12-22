@@ -131,7 +131,7 @@ export class VoxelMeshes {
   }
 
   blockColor(pos: Vec3, block: BlockState, placed = false) {
-    return placed ? colors.player_placed : block.goal ? 0x3fa85b :
+    return placed ? block.tint ?? colors.player_placed : block.goal ? 0x3fa85b :
       block.tint ?? (block.surface ? colors[block.surface] : this.color(pos, block));
   }
 
@@ -140,7 +140,7 @@ export class VoxelMeshes {
     const placed = this.world?.getSurface(pos.x, pos.y, pos.z) === 'player_placed';
     const color = this.blockColor(pos, block, placed);
     const face = new THREE.Color(color);
-    const neutral = !block.surface && !block.goal && !placed;
+    const neutral = !block.surface && !block.goal && !placed && !block.kind?.startsWith('bed_');
     const pattern = terrainPattern(block, placed, neutral && pos.y === 0 && color === 0xa8c0d4);
     this.tiles.setX(i, tileIndex(pattern));
     if (this.preset === 'mc-classic') {

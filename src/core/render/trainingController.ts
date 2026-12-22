@@ -25,6 +25,9 @@ export interface TrainingRun {
   advance(deltaMs: number): void;
   restartAttempt?(): void;
   onInput?(event: NormalizedInputEvent): void;
+  /** A live in-game menu temporarily releases mouse capture without freezing physics. */
+  readonly menuOpen?: boolean;
+  closeMenu?(): void;
   result(startedAt: string): SessionResult;
   dispose(): void;
 }
@@ -46,6 +49,7 @@ export class TrainingController<R extends TrainingRun> {
   private frameId = 0;
   private lastFrame = 0;
   private lastHud = 0;
+  private inMenu = false;
   result?: SessionResult;
   persistResult = true;
   private startedAt = '';
@@ -69,7 +73,7 @@ export class TrainingController<R extends TrainingRun> {
     return replayShortcutCode(useAppStore.getState().keybinds, this.extraReservedKeys);
   }
 
-  private read = () => this.bridge?.readInput() ?? {};
+  private read = () => this.inMenu ? {} : this.bridge?.readInput() ?? {};
 
   bind(canvas: HTMLCanvasElement, notify: () => void) {
     inputManager.start();
@@ -78,7 +82,7 @@ export class TrainingController<R extends TrainingRun> {
       this.renderer = new Mc189Renderer(canvas, {
         ...this.options,
         onLockChange: this.lockChanged,
-        onLockError: message => { this.error = message; notify(); },
+        onLockError: message => { this.error = message; this.pause(); notify(); },
       });
     } catch {
       this.error = '3D-Ansicht konnte nicht starten. Bitte WebGL 2 prüfen.';
@@ -88,6 +92,10 @@ export class TrainingController<R extends TrainingRun> {
     this.bridge = createInputBridge(inputManager, useAppStore.getState, canvas);
     const unsubscribe = inputManager.subscribe(event => {
       if (event.repeat) return;
+      if (this.inMenu) {
+        if (event.kind === 'down' && (event.action === 'inventory' || event.code === 'KeyE')) this.dismissMenu();
+        return;
+      }
       if (isRestartInput(event) && !this.replay?.active && this.phase !== 'idle') {
         this.restart();
         return;
@@ -110,7 +118,17 @@ export class TrainingController<R extends TrainingRun> {
         this.startFailReplay();
         return;
       }
-      if (this.phase === 'running' && !this.replay?.active) this.run.onInput?.(event);
+      if (this.phase === 'running' && !this.replay?.active) {
+        this.run.onInput?.(event);
+        if (this.run.menuOpen && this.renderer) {
+          this.inMenu = true;
+          this.run.sim.cancelBowDraw();
+          this.bridge?.restart();
+          this.renderer.pointerLock.enabled = false;
+          this.renderer.pointerLock.release();
+          this.notify();
+        }
+      }
     });
     this.render();
     return () => {
@@ -133,7 +151,24 @@ export class TrainingController<R extends TrainingRun> {
   };
 
   pause = () => {
+    if (this.inMenu) this.closeMenu();
     this.renderer?.pointerLock.release();
+    if (this.phase === 'running') this.lockChanged(false);
+  };
+
+  private closeMenu() {
+    this.inMenu = false;
+    this.run.closeMenu?.();
+    if (this.renderer) this.renderer.pointerLock.enabled = true;
+    this.bridge?.restart();
+  }
+
+  dismissMenu = () => {
+    if (!this.inMenu) return false;
+    this.closeMenu();
+    if (this.phase === 'running') void this.renderer?.pointerLock.request();
+    this.notify();
+    return true;
   };
 
   restart = () => {
@@ -187,6 +222,7 @@ export class TrainingController<R extends TrainingRun> {
   };
 
   private lockChanged = (locked: boolean) => {
+    if (this.inMenu || (locked && this.phase === 'running')) return;
     if (locked) {
       this.error = '';
       if (this.replay?.active) {
@@ -235,6 +271,7 @@ export class TrainingController<R extends TrainingRun> {
 
   finish = () => {
     if (!this.active) return;
+    if (this.inMenu) this.closeMenu();
     if (this.replay?.active) {
       this.renderer?.stopReplay();
       this.replay = null;

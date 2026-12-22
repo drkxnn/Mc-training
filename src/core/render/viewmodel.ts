@@ -64,7 +64,7 @@ export class HeldPose {
     this.rotateY((player.yaw - (this.lastYaw + t * (this.yaw - this.lastYaw))) * .1);
     const lower = 1 - (this.lastEquip + t * (this.equip - this.lastEquip));
     const arm = this.item === 'hand';
-    const blocking = this.item === 'sword' && player.isBlocking;
+    const blocking = this.item.endsWith('sword') && player.isBlocking;
     const drawing = this.item === 'bow' && player.isDrawingBow;
     this.stage = drawing ? bowStage(player.bowChargeTicks) : 0;
     this.charge = 0;

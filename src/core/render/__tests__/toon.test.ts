@@ -24,6 +24,7 @@ test('world reconstruction keeps placed wool distinct from the original defense'
 test('each viewmodel can be equipped and released without a WebGL context', () => {
   const view = new Viewmodel(), sim = new Mc189Simulation();
   for (const item of ['sword','bow','hand','blocks','shears','pickaxe','axe','ladder','water_bucket',
-    'empty_bucket','kb_stick','tnt','fireball','snowball','ender_pearl'] as const) view.update(sim, 1.7, item);
+    'empty_bucket','kb_stick','tnt','fireball','snowball','ender_pearl','gapple','wood_sword','stone_sword',
+    'iron_sword','wool','endstone'] as const) view.update(sim, 1.7, item);
   view.dispose();
 });

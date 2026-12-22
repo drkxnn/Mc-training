@@ -19,6 +19,7 @@ export interface GameDriver {
   resume(): void;
   finish(): void;
   dispose(): void;
+  dismissMenu?(): boolean;
   showFail?(): void;
   stopFail?(): void;
 }

@@ -108,6 +108,10 @@ function ActiveGame({ module, mode, children, preview = false, onExit, onFinish,
       if (e.code === 'Escape' && screen === 'game') {
         if (status.current.replay) return;
         e.preventDefault();
+        if (driver.current?.dismissMenu?.()) {
+          e.stopPropagation();
+          return;
+        }
         pause();
       } else if (screen === 'paused' && e.code === key) {
         e.preventDefault();
