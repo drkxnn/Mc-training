@@ -43,7 +43,7 @@ test('symmetric islands, complete bed shells, protected destinations and build b
 });
 
 test('both forges use the same tick clock and wallet, slow iron and configurable gem cadence', () => {
-  const match = new BedwarsMatch();
+  const match = new BedwarsMatch({ bot: false });
   ticks(match, 9);
   assert.equal(match.sides.blue.inventory.resources.iron, 0);
   ticks(match, 71);
@@ -52,17 +52,17 @@ test('both forges use the same tick clock and wallet, slow iron and configurable
     assert.deepEqual(side.inventory.resources, { iron: 8, gold: 1, diamond: 0, emerald: 0 });
     assert.deepEqual(side.stats.collected, side.inventory.resources);
   }
-  const slow = new BedwarsMatch({ speed: 'slow', generatorTicks: { diamond: 15 } });
+  const slow = new BedwarsMatch({ bot: false, speed: 'slow', generatorTicks: { diamond: 15 } });
   ticks(slow, 24);
   assert.equal(slow.sides.red.inventory.resources.iron, 0);
   slow.stepTick();
   assert.equal(slow.sides.red.inventory.resources.iron, 1);
   assert.equal(slow.generators.find(g => g.resource === 'diamond')!.count, 1);
-  assert.throws(() => new BedwarsMatch({ generatorTicks: { iron: 0 } }), RangeError);
+  assert.throws(() => new BedwarsMatch({ bot: false, generatorTicks: { iron: 0 } }), RangeError);
 });
 
 test('idle generators stack to 48/16/4/4 and walking through picks up each stack only once', () => {
-  const match = new BedwarsMatch();
+  const match = new BedwarsMatch({ bot: false });
   at(match.player, 3.5, -14.5);
   at(match.sides.red.actor, -2.5, 14.5);
   const diamond = match.generators.find(g => g.resource === 'diamond')!;
@@ -85,7 +85,7 @@ test('idle generators stack to 48/16/4/4 and walking through picks up each stack
 
 test('mc189 melee uses equipped sword and sharpness before reduction, then armor, protection and absorption', () => {
   function damage(armor: 'leather' | 'iron' | 'diamond', sharpness = false, protection = 0, absorption = 0) {
-    const match = new BedwarsMatch();
+    const match = new BedwarsMatch({ bot: false });
     const { blue, red } = match.sides;
     at(blue.actor, .5, -1.5);
     at(red.actor, .5, 1);
@@ -106,13 +106,13 @@ test('mc189 melee uses equipped sword and sharpness before reduction, then armor
 });
 
 test('own bed resists mining, defense must be removed before both enemy halves break and alert once', () => {
-  const own = new BedwarsMatch();
+  const own = new BedwarsMatch({ bot: false });
   own.player.pitch = 24;
   ticks(own, 60, { attackHeld: true });
   assert.equal(own.target.type, 'BLOCK');
   assert.equal(own.sides.blue.bedAlive, true);
   assert.equal(own.breaking.progress, undefined);
-  const match = new BedwarsMatch({ defense: true });
+  const match = new BedwarsMatch({ bot: false, defense: true });
   const events: MatchEvent[] = [];
   match.onMatchEvent(e => events.push(e));
   at(match.player, .5, 12.5);
@@ -128,7 +128,7 @@ test('own bed resists mining, defense must be removed before both enemy halves b
 });
 
 test('death resets consumables and downgrades tools, spectator cannot act, respawn at exactly 5 s', () => {
-  const match = new BedwarsMatch();
+  const match = new BedwarsMatch({ bot: false });
   const { blue } = match.sides;
   Object.assign(blue.inventory, { armor: 'iron', sword: 'iron', shears: true, pickaxe: 'diamond', axe: 'wood', wool: 32, pearl: 1 });
   blue.upgrades.protection = 1;
@@ -157,7 +157,7 @@ test('death resets consumables and downgrades tools, spectator cannot act, respa
 
 test('void credit includes tick 200 and expires on 201, wallet transfer covers all resources', () => {
   for (const age of [CREDIT_TICKS, CREDIT_TICKS + 1]) {
-    const match = new BedwarsMatch();
+    const match = new BedwarsMatch({ bot: false });
     const { blue, red } = match.sides;
     applyDamage(red.actor, 1, match.profile, false, blue.actor);
     ticks(match, age - 1);
@@ -174,7 +174,7 @@ test('void credit includes tick 200 and expires on 201, wallet transfer covers a
 });
 
 test('no bed means immediate final kill and the match clock stops', () => {
-  const match = new BedwarsMatch();
+  const match = new BedwarsMatch({ bot: false });
   const { blue, red } = match.sides;
   const head = match.map.bases.blue.bed[1];
   match.world.removeBlock(head.x, head.y, head.z);
@@ -188,7 +188,7 @@ test('no bed means immediate final kill and the match clock stops', () => {
 
 test('seeded projectiles attribute explosion damage to either shooter and break only placed cover', () => {
   function run() {
-    const match = new BedwarsMatch({ seed: 248 });
+    const match = new BedwarsMatch({ bot: false, seed: 248 });
     const { blue, red } = match.sides;
     at(red.actor, .5, 2.5);
     at(blue.actor, .5, -2.5);
@@ -207,7 +207,7 @@ test('seeded projectiles attribute explosion damage to either shooter and break 
 });
 
 test('fall damage bypasses physical armor, TNT has a 50 tick fuse and never detonates the bed', () => {
-  const match = new BedwarsMatch();
+  const match = new BedwarsMatch({ bot: false });
   at(match.player, .5, -8, 10);
   match.player.onGround = false;
   match.world.setBlock(0, 0, -8);

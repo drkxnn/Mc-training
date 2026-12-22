@@ -6,7 +6,7 @@ import { VoxelMeshes } from '../../core/render/voxelMeshes';
 import { BedwarsControls } from './controls';
 
 test('normal input opens the correct NPC, selects purchased gear, and never buys beyond reach', () => {
-  const match = new BedwarsMatch();
+  const match = new BedwarsMatch({ bot: false });
   const ui = new BedwarsControls(match);
   match.player.yaw = 90;
   ui.onInput({ kind: 'down', code: 'Mouse2', action: 'useItem' });
@@ -31,7 +31,7 @@ test('normal input opens the correct NPC, selects purchased gear, and never buys
 });
 
 test('team colors survive placed rendering and generator labels use the simulation clock', () => {
-  const match = new BedwarsMatch();
+  const match = new BedwarsMatch({ bot: false });
   const meshes = new VoxelMeshes();
   const pos = match.map.bases.red.bed[0];
   const blue = teamWool('blue'), red = teamWool('red');

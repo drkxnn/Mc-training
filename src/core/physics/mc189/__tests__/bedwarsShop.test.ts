@@ -15,7 +15,7 @@ function ticks(m: BedwarsMatch, n: number, input?: TickInput) {
 }
 
 test('catalog, exact wallet debits, insufficient funds, shift-buy and hotbar assignment are team symmetric', () => {
-  const match = new BedwarsMatch();
+  const match = new BedwarsMatch({ bot: false });
   assert.equal(PRODUCT_IDS.length, 23);
   for (const side of Object.values(match.sides)) {
     const { inventory: inv } = side;
@@ -35,7 +35,7 @@ test('catalog, exact wallet debits, insufficient funds, shift-buy and hotbar ass
 });
 
 test('both NPCs support an unobstructed ray and inclusive 4.5 reach, no buying through walls or after death', () => {
-  const match = new BedwarsMatch();
+  const match = new BedwarsMatch({ bot: false });
   const { blue } = match.sides;
   funded(blue);
   blue.actor.yaw = 90;
@@ -57,7 +57,7 @@ test('both NPCs support an unobstructed ray and inclusive 4.5 reach, no buying t
 });
 
 test('permanent gear, tools and sword upgrades reject duplicates and downgrades without charging', () => {
-  const match = new BedwarsMatch();
+  const match = new BedwarsMatch({ bot: false });
   const { blue } = match.sides;
   funded(blue);
   function purchase(id: ProductId) { return buy(match.map, blue, id).ok; }
@@ -84,7 +84,7 @@ test('permanent gear, tools and sword upgrades reject duplicates and downgrades 
 });
 
 test('team upgrades have progressive costs, real damage, haste and a local heal pool', () => {
-  const match = new BedwarsMatch();
+  const match = new BedwarsMatch({ bot: false });
   const { blue } = match.sides;
   funded(blue);
   const buyOne = (id: ProductId) => assert.equal(buy(match.map, blue, id).ok, true);
@@ -115,7 +115,7 @@ test('team upgrades have progressive costs, real damage, haste and a local heal 
 });
 
 test('trap warns once, slows, blinds and expires, then can be bought again', () => {
-  const match = new BedwarsMatch();
+  const match = new BedwarsMatch({ bot: false });
   const { blue, red } = match.sides;
   funded(red);
   assert.ok(buy(match.map, red, 'trap').ok);
@@ -137,7 +137,7 @@ test('trap warns once, slows, blinds and expires, then can be bought again', () 
 });
 
 test('apple requires uninterrupted eating, grants two extra hearts and regenerates exactly four HP', () => {
-  const match = new BedwarsMatch();
+  const match = new BedwarsMatch({ bot: false });
   const { blue } = match.sides;
   funded(blue);
   buy(match.map, blue, 'gapple', false, 3);
@@ -158,7 +158,7 @@ test('apple requires uninterrupted eating, grants two extra hearts and regenerat
 });
 
 test('held stock is authoritative, failed placements and cancelled bow draws do not spend items', () => {
-  const match = new BedwarsMatch();
+  const match = new BedwarsMatch({ bot: false });
   const { blue } = match.sides;
   funded(blue);
   blue.activeSlot = 2;
@@ -187,7 +187,7 @@ test('held stock is authoritative, failed placements and cancelled bow draws do 
 });
 
 test('real utility use consumes only accepted launches and primed TNT', () => {
-  const match = new BedwarsMatch();
+  const match = new BedwarsMatch({ bot: false });
   const { blue } = match.sides;
   funded(blue);
   buy(match.map, blue, 'tnt');

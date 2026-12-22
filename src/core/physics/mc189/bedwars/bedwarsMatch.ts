@@ -1,4 +1,5 @@
 import type { SmartBotSkill } from '../botAi';
+import { BedwarsBotAi } from './bedwarsBotAi';
 import { BEDWARS_FIREBALL_PROFILE } from '../constants';
 import { Mc189Simulation, type TickInput } from '../simulation';
 import { BEDWARS_TNT_FUSE_TICKS } from '../tnt';
@@ -14,6 +15,8 @@ export interface MatchOptions {
   speed?: ForgeSpeed;
   defense?: boolean;
   skill?: SmartBotSkill;
+  /** Disable only for an externally controlled red actor, e.g. isolated rule tests. */
+  bot?: boolean;
   seed?: number;
   generatorTicks?: Partial<Wallet>;
   readInput?: () => TickInput;
@@ -32,6 +35,7 @@ export class BedwarsMatch extends Mc189Simulation {
   readonly map: BedwarsMap;
   readonly sides: Record<Team, Fighter>;
   readonly generators: Generator[];
+  readonly macro?: BedwarsBotAi;
   winner: Team | null = null;
   private readonly controls?: () => TickInput;
   private readonly observers = new Set<(event: MatchEvent) => void>();
@@ -40,13 +44,18 @@ export class BedwarsMatch extends Mc189Simulation {
     const map = createBedwarsMap(options.arena, options.defense);
     const blue = new Fighter('blue', spawn(map.bases.blue));
     const red = new Fighter('red', spawn(map.bases.red));
+    const macro = options.bot === false ? undefined : new BedwarsBotAi(options.skill ?? 'advanced');
     super({
       world: map.world, player: blue.actor, entities: [red.actor], seed: options.seed,
       tntProfile: { fuseTicks: BEDWARS_TNT_FUSE_TICKS, breakPlacedBlocks: true, selfDamage: 2 },
       fireballProfile: BEDWARS_FIREBALL_PROFILE,
-      smartBotSkill: options.skill, botActive: () => false,
+      smartBotAi: !!macro, smartBotSkill: macro?.skill,
+      botActive: () => !!macro?.smart && red.actor.alive && red.hp > 0,
+      botSpeed: () => red.trapTicks ? .7 : 1,
+      entityInput: () => macro?.movement ?? {},
     });
     this.map = map;
+    this.macro = macro;
     this.sides = { blue, red };
     this.controls = options.readInput;
     this.generators = makeGenerators(map, options.speed ?? 'fast', options.generatorTicks);
@@ -121,6 +130,10 @@ export class BedwarsMatch extends Mc189Simulation {
       this.breaking.tick(this.world, actor, undefined, {}, false, false);
     }
     side.die();
+    if (team === 'red') {
+      this.macro?.resetLife();
+      this.botAi?.reset(actor);
+    }
     actor.damageTaken = MAX_HP;
     this.notify({ type: 'death', team, killer, final: !bedAlive, void: fell });
     if (!bedAlive) return this.finish(opponent(team));
@@ -136,6 +149,7 @@ export class BedwarsMatch extends Mc189Simulation {
   }
 
   private afterTick() {
+    this.macro?.act(this);
     for (const team of TEAMS) {
       const side = this.sides[team];
       if (side.actor.alive && (side.hp <= 0 || side.actor.posY < VOID_Y)) this.die(side);
@@ -207,6 +221,7 @@ export class BedwarsMatch extends Mc189Simulation {
   override stepTick(input?: TickInput) {
     if (this.winner) return;
     const controls = input ?? this.controls?.() ?? {};
+    this.macro?.plan(this);
     const side = this.sides.blue;
     const material = blockFor(side, side.held);
     if (material) this.block = material;

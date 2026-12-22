@@ -9,6 +9,7 @@ type Model = { root: THREE.Group; draw?: (stage: number, charge: number) => void
 // Original voxel artwork. Bake solid parts into one colored mesh per moving piece.
 // Model coordinates below describe the artwork, independently of the Java pose.
 export class HeldModels {
+  constructor(private readonly redWool = false) {}
   private readonly models = new Map<Item, Model>();
   private readonly cube = new THREE.BoxGeometry().toNonIndexed();
   private readonly paint = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
@@ -147,9 +148,9 @@ export class HeldModels {
           [0x303743, 0, .54, 0, .18, .1, .18],
         ]);
         else if (item === 'wool' || item === 'endstone') this.solid(root, [
-          [item === 'wool' ? 0x347ae8 : 0xe7df96, 0, 0, 0, 1, 1, 1],
-          [item === 'wool' ? 0x275db6 : 0xc1b471, 0, -.34, 0, 1.002, .055, 1.002],
-          [item === 'wool' ? 0x64a2fc : 0xffefb1, 0, .39, 0, 1.002, .055, 1.002],
+          [item === 'endstone' ? 0xe7df96 : this.redWool ? 0xe34954 : 0x347ae8, 0, 0, 0, 1, 1, 1],
+          [item === 'endstone' ? 0xc1b471 : this.redWool ? 0xab273b : 0x275db6, 0, -.34, 0, 1.002, .055, 1.002],
+          [item === 'endstone' ? 0xffefb1 : this.redWool ? 0xff6873 : 0x64a2fc, 0, .39, 0, 1.002, .055, 1.002],
         ]);
         else this.solid(root, [
           [0xcfa36e, 0, 0, 0, 1, 1, 1],

@@ -18,7 +18,7 @@ export interface TntProfile {
 }
 
 export type TntEvent =
-  | { type: 'tntPrimed'; id: number; position: Vec3; fuse: number }
+  | { type: 'tntPrimed'; id: number; position: Vec3; fuse: number; ownerId?: number }
   | ({ type: 'tntExploded'; id: number; position: Vec3; jumpDeltaTicks: number | null }
     & ReturnType<typeof applyExplosion>);
 

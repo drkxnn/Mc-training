@@ -100,7 +100,8 @@ export interface BotPose {
   prevSwingProgress?: number;
   sneakAmount?: number;
   prevSneakAmount?: number;
-  heldItem?: 'hand' | 'sword' | 'kb_stick' | 'bow' | 'fireball';
+  heldItem?: 'hand' | 'sword' | 'kb_stick' | 'bow' | 'fireball' | 'gapple' | 'ender_pearl'
+    | 'wool' | 'blocks' | 'endstone' | 'pickaxe' | 'axe' | 'shears' | 'tnt';
 }
 
 declare module './entities' {
@@ -406,7 +407,7 @@ export class Mc189Simulation {
     this.primedTnt.push(tnt);
     this.tntOwners.set(tnt, owner);
     const position = { x: tnt.posX, y: tnt.posY, z: tnt.posZ };
-    this.emit({ type: 'tntPrimed', id: tnt.id, position, fuse: tnt.fuse }, time);
+    this.emit({ type: 'tntPrimed', id: tnt.id, position, fuse: tnt.fuse, ownerId: owner.id }, time);
     return tnt;
   }
 
@@ -463,7 +464,8 @@ export class Mc189Simulation {
   }
 
   private emit(action: Action, inputTimeMs?: number) {
-    if (action.type === 'blockPlaced' || action.type === 'waterPlaced' || action.type === 'tntPrimed')
+    if (action.type === 'blockPlaced' || action.type === 'waterPlaced'
+      || (action.type === 'tntPrimed' && action.ownerId === this.player.id))
       this.swingTick = this.tickCount;
     const event = { ...action, tick: this.tickCount, timeMs: this.tickCount * TICK_MS, inputTimeMs };
     for (const listener of this.listeners) listener(event);

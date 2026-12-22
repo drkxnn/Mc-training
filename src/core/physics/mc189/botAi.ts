@@ -97,6 +97,10 @@ export class BotAi {
     return { level, mode, escape, incoming, escapeUntil, pauseUntil, blockUntil, burst };
   }
 
+  reset(bot: LivingEntityState) {
+    this.states.delete(bot);
+  }
+
   /** Only accepted player attacks count. Rejected clicks and fall damage cannot start a combo. */
   tookHit(bot: LivingEntityState, tick: number) {
     const s = this.state(bot);

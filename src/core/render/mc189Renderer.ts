@@ -1,4 +1,5 @@
 import { Viewmodel } from './viewmodel';
+import { HeldModels } from './heldModels';
 import { BedwarsMatch } from '../physics/mc189/bedwars/bedwarsMatch';
 import { BedwarsMeshes, type ArenaFixtures, type Outfit } from './bedwarsMeshes';
 import { ImpactParticles } from './impactParticles';
@@ -145,6 +146,10 @@ function createModel(cube: THREE.BoxGeometry, edges: THREE.EdgesGeometry) {
   const right = limbs(-1), left = limbs(1);
 
   const grip = joint(right.arm, -1, -8);
+  const toolGrip = joint(grip, 0, 0, 2.5);
+  toolGrip.rotation.x = Math.PI / 2;
+  toolGrip.scale.setScalar(8);
+  let tools: HeldModels | undefined;
   const sword = joint(grip, 0, 0), stick = joint(grip, 0, 0), bow = joint(grip, 0, 0);
   const wood = new THREE.MeshLambertMaterial({ color: 0x975e36 });
   const steel = new THREE.MeshLambertMaterial({ color: 0xc3e6ee });
@@ -215,6 +220,15 @@ function createModel(cube: THREE.BoxGeometry, edges: THREE.EdgesGeometry) {
       stick.visible = item === 'kb_stick';
       bow.visible = item === 'bow';
       fireball.visible = item === 'fireball';
+      toolGrip.visible = item !== 'hand' && !sword.visible && !stick.visible && !bow.visible && !fireball.visible;
+      if (toolGrip.visible) {
+        tools ??= new HeldModels(true);
+        const model = tools.get(item);
+        if (model.root.parent !== toolGrip) {
+          toolGrip.clear();
+          toolGrip.add(model.root);
+        }
+      }
       if (bow.visible) {
         const draw = entity.isDrawingBow ? 5 : 0;
         strings.forEach((string, i) => {
@@ -259,6 +273,7 @@ function createModel(cube: THREE.BoxGeometry, edges: THREE.EdgesGeometry) {
     },
     dispose() {
       root.removeFromParent();
+      tools?.dispose();
       ink.dispose();
       ball.dispose();
       facets.dispose();
@@ -787,7 +802,7 @@ export class Mc189Renderer {
     if (this.world !== sim.world) this.syncWorld(sim.world);
     const bob = updateCamera(this.camera, sim, fov);
     const t = sim.renderPartialTicks;
-    this.showBreaking(sim.world, sim.breaking.progress);
+    this.showBreaking(sim.world, sim.breaking.progress ?? (sim instanceof BedwarsMatch ? sim.macro?.breaking.progress : undefined));
     this.tnt.sync(sim.primedTnt, t);
     this.shots.sync(sim.projectiles, t, this.showProjectileTrails);
     const target = getMouseOver(sim.world, sim.player, sim.entities, sim.creative, sim.profile, t, sim.projectiles);
