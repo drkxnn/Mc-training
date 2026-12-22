@@ -1,7 +1,7 @@
 import { BOW, CAMERA, MOVEMENT } from './constants';
 import type { LivingEntityState } from './entities';
 import type { ProjectileState } from './projectiles';
-import { clamp, cos, DEG_TO_RAD, sin } from './math';
+import { clamp, cos, DEG_TO_RAD, sin, wrapAngleTo180 } from './math';
 
 const f = Math.fround;
 function lerpFloat(a: number, b: number, t: number) {
@@ -60,7 +60,7 @@ export function getInterpolatedPose(e: LivingEntityState | ProjectileState, part
   const lerp = (a: number, b: number) => t === 1 ? b : a + (b - a) * t;
   return {
     x: lerp(e.prevPosX, e.posX), y: lerp(e.prevPosY, e.posY), z: lerp(e.prevPosZ, e.posZ),
-    yaw: t === 1 ? f(e.yaw) : lerpFloat(e.prevYaw, e.yaw, t),
+    yaw: t === 1 ? f(e.yaw) : f(e.prevYaw + f(wrapAngleTo180(e.yaw - e.prevYaw) * t)),
     pitch: t === 1 ? f(e.pitch) : lerpFloat(e.prevPitch, e.pitch, t),
   };
 }

@@ -1,5 +1,5 @@
 import {
-  attackEntity, BEDWARS_FIREBALL_PROFILE, getMouseOver, ICE, LivingEntityState,
+  attackEntity, BEDWARS_FIREBALL_PROFILE, getMouseOver, ICE, LivingEntityState, wrapAngleTo180,
   Mc189Simulation, onUpdateWalkingPlayer, PACKED_ICE, SLIME, SOLID_BLOCK, VoxelWorld, WATER,
   BED_FOOT, BED_HEAD, BLAST_GLASS, ENDSTONE, OBSIDIAN, WOOD_PLANKS, WOOL, ladderBlock, terrain,
   type SmartBotSkill, type BlockState, type MovementInput,
@@ -59,7 +59,7 @@ function steer(e: LivingEntityState, bot: Bot, sim: Mc189Simulation, tick: numbe
   const distance = Math.hypot(dx, dz);
   const speed = bot.baiting && tick % 50 >= 40 ? -bot.speed : bot.speed;
   if (bot.type === 'bridge_runner') return { yaw: bot.spawn.yaw, moveForward: speed, sprint: speed >= 0.9 };
-  e.yaw = Math.atan2(-dx, dz) * 180 / Math.PI;
+  e.yaw += wrapAngleTo180(Math.atan2(-dx, dz) * 180 / Math.PI - e.yaw);
   e.pitch = Math.atan2(e.posY - player.posY + 0.35, distance) * 180 / Math.PI;
   const strafe = (tick % 32 < 16 ? 1 : -1) * speed;
   switch (bot.type) {

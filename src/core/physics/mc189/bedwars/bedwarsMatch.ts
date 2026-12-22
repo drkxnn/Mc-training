@@ -1,4 +1,4 @@
-import { BotAi, type SmartBotSkill } from '../botAi';
+import { BotAi, smartProfile, type SmartBotSkill } from '../botAi';
 import { BedwarsBotAi } from './bedwarsBotAi';
 import { BEDWARS_FIREBALL_PROFILE } from '../constants';
 import { Mc189Simulation, type TickInput } from '../simulation';
@@ -9,6 +9,8 @@ import {
   CREDIT_TICKS, Fighter, makeGenerators, MAX_HP, RESOURCES, RESPAWN_TICKS, spawn, tickGenerators,
   type ForgeSpeed, type Generator, type Wallet,
 } from './bedwarsState';
+
+const combatProfile = { ...smartProfile, externalNavigation: true };
 
 export interface MatchOptions {
   arena?: ArenaId;
@@ -53,16 +55,16 @@ export class BedwarsMatch extends Mc189Simulation {
       world: map.world, player: blue.actor, entities: [red.actor], seed: options.seed,
       tntProfile: { fuseTicks: BEDWARS_TNT_FUSE_TICKS, breakPlacedBlocks: true, selfDamage: 2 },
       fireballProfile: BEDWARS_FIREBALL_PROFILE,
-      smartBotAi: !!macro, smartBotSkill: macro?.skill,
+      smartBotAi: !!macro && combatProfile, smartBotSkill: macro?.skill,
       botActive: () => !!macro?.smart && red.actor.alive && red.hp > 0,
       botSpeed: () => red.trapTicks ? .7 : 1,
-      entityInput: () => macro?.movement ?? {},
+      entityInput: () => macro?.movement ?? {}, followInputLook: true,
     });
     this.map = map;
     this.macro = macro;
     if (options.blueSkill) {
       this.blueMacro = new BedwarsBotAi(options.blueSkill, 'blue');
-      this.blueCombat = new BotAi(undefined, ((options.seed ?? 1) ^ 0x156fe9ab) || 1, options.blueSkill);
+      this.blueCombat = new BotAi(combatProfile, ((options.seed ?? 1) ^ 0x156fe9ab) || 1, options.blueSkill);
     }
     this.sides = { blue, red };
     this.controls = options.readInput;

@@ -85,6 +85,30 @@ test('rush trades and first-to-10 stops on losses, endless continues across plat
   assert.ok(!endless.done && endless.result('').metrics.custom?.endless);
 });
 
+test('sprint interruption uses a visible block, independent stock and physical high ground on both lanes', () => {
+  for (const w of [1, 2] as const) for (const skill of ['advanced', 'sweat', 'pro'] as const) {
+    for (const blockLimit of [0, 1]) {
+      const run = new FightRun({ ...defaults, width: w, smartBotSkill: skill, blockLimit },
+        () => ({ moveForward: 1, sprint: true }));
+      const actor = run.sim.entities[0];
+      let high = 1;
+      for (let t = 0; t < 53; t++) { run.advance(50); high = Math.max(high, actor.posY); }
+      const expected = skill === 'advanced' ? 0 : blockLimit;
+      assert.equal(run.botBlocks, expected);
+      assert.equal(run.remaining, blockLimit);
+      const placement = run.recorder.captureFullRun()!.frames.find(f => f.blockDeltas.length);
+      assert.equal(!!placement, !!expected);
+      if (placement) {
+        assert.ok(high > 2);
+        assert.equal(placement.entities[0].animation?.heldItem, 'wool');
+        assert.equal(placement.entities[0].animation?.swingProgress, 1 / 6);
+        assert.equal(placement.blockDeltas[0].current?.kind, 'wool');
+      }
+      run.dispose();
+    }
+  }
+});
+
 test('timed mode preserves elapsed ticks across resets and excludes the unfinished round', () => {
   const run = new FightRun({ ...defaults, mode: 'timed' }, () => ({}));
   for (let i = 0; i < 1199; i++) run.advance(50);

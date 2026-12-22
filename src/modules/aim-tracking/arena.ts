@@ -36,11 +36,13 @@ export function createAimSimulation(config: AimTrackingConfig, readInput: () => 
   let direction = random() < 0.5 ? -1 : 1;
   let nextFlip = interval();
   let againstWall = false;
+  let lastFlip = -Infinity;
 
   // Steer only via movement input. The same 20 TPS travel and collision code
   // handles the player, inertia after a direction change, and knockback.
   function steer(e: LivingEntityState, tick: number): MovementInput {
-    if (tick >= nextFlip || (e.isCollidedHorizontally && !againstWall)) {
+    if (tick >= nextFlip || (e.isCollidedHorizontally && !againstWall && tick - lastFlip >= 4)) {
+      lastFlip = tick;
       direction *= -1;
       nextFlip = tick + interval();
     }
@@ -49,13 +51,13 @@ export function createAimSimulation(config: AimTrackingConfig, readInput: () => 
     const distance = Math.hypot(dx, dz);
     if (distance > 0.001) {
       const yaw = Math.atan2(-dx, dz) * 180 / Math.PI;
-      e.yaw += wrapAngleTo180(yaw - e.yaw);
+      e.yaw += clamp(wrapAngleTo180(yaw - e.yaw), -22, 22);
     }
     const seconds = tick * TICK_MS / 1000;
     const desired = profile.distance + Math.sin(seconds * profile.rate) * profile.amplitude;
     // A small inward bias compensates for tangential drift during a circle.
     const forward = clamp((distance - desired) * profile.gain + 0.1, -1, 1);
-    return { moveForward: forward, moveStrafe: direction * (distance > 5 ? 0.35 : 1) };
+    return { moveForward: forward, moveStrafe: tick === lastFlip ? 0 : direction * (distance > 5 ? 0.35 : 1) };
   }
 
   const enemyKnockback = config.enemyKnockback ?? false;

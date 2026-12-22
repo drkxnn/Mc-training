@@ -309,6 +309,9 @@ function applyEntityPose(target: LivingEntityState, pose: RecordedEntityPose) {
   target.pitch = pose.pitch;
   target.prevYaw = pose.prevYaw;
   target.prevPitch = pose.prevPitch;
+  // Replay poses already contain head angles. Clear any live rig offsets
+  // when a pooled actor is reused for a different frame or recording.
+  target.headYaw = target.headPitch = target.prevHeadYaw = target.prevHeadPitch = undefined;
   target.isSneaking = pose.isSneaking;
   target.isSprinting = pose.isSprinting;
   target.isBlocking = pose.isBlocking;

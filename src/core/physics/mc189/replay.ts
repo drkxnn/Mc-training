@@ -405,6 +405,7 @@ function describePhysicsEvent(e: PhysicsEvent): RecordedTickEvent | null {
   switch (e.type) {
     case 'tick':
     case 'botSwing':
+    case 'botHit':
       return null;
     case 'sneakEdgeClamp':
       return { tick: e.tick, kind: 'sneakEdgeClamp', label: 'Kante (Sneak-Clamp)' };
@@ -467,6 +468,7 @@ export class TickRecorder {
   private readonly boxes?: TickRecorderOptions['targetBoxes'];
   private lastTick = -1;
   private lastEntities?: readonly RecordedEntityPose[];
+  private lastPlayer?: { pose: RecordedEntityPose; events: RecordedTickEvent[] };
   private metrics: ReplayMetrics = {};
   private readonly rollingEnabled: boolean;
   private readonly maxRollingTicks: number;
@@ -503,6 +505,7 @@ export class TickRecorder {
     this.knownBlocks = new Map();
     this.lastTick = -1;
     this.lastEntities = undefined;
+    this.lastPlayer = undefined;
     this.metrics = {};
     this.pendingDeltas = [];
     this.pendingEvents = [];
@@ -557,6 +560,17 @@ export class TickRecorder {
 
     // Counterattacks can run after the recorder's tick listener. Both buffers
     // share this tick's pose, so retain the first arm frame even on a final hit.
+    if (event.type === 'botHit') {
+      if (event.tick === this.lastTick && this.lastPlayer && event.target === sim.player) {
+        const { pose, events } = this.lastPlayer;
+        const { hurtTime, hurtResistantTime } = sim.player;
+        Object.assign(pose, { hurtTime, hurtResistantTime });
+        if (hurtTime > this.prevHurtTime)
+          events.push({ tick: event.tick, kind: 'playerHurt', label: 'Gegentreffer' });
+        this.prevHurtTime = hurtTime;
+      }
+      return;
+    }
     if (event.type === 'botSwing') {
       if (event.tick === this.lastTick) {
         const bot = event.entity;
@@ -612,6 +626,7 @@ export class TickRecorder {
         blockDeltas: this.pendingDeltas,
         events: this.pendingEvents,
       };
+      this.lastPlayer = { pose: frame.player, events: this.pendingEvents };
       this.pendingDeltas = [];
       this.pendingEvents = [];
       this.metrics = {};

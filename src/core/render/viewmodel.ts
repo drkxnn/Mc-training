@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { bowCharge, clamp, sin, type Mc189Simulation, type ViewBob } from '../physics/mc189';
+import { bowCharge, clamp, sin, wrapAngleTo180, type Mc189Simulation, type ViewBob } from '../physics/mc189';
 import type { Item } from '../ui/hotbar';
 import { HeldModels } from './heldModels';
 
@@ -51,7 +51,7 @@ export class HeldPose {
       this.lastPitch = this.pitch;
       this.lastYaw = this.yaw;
       this.pitch = f(this.pitch + (player.pitch - this.pitch) * .5);
-      this.yaw = f(this.yaw + (player.yaw - this.yaw) * .5);
+      this.yaw = f(this.yaw + wrapAngleTo180(player.yaw - this.yaw) * .5);
     }
   }
 
@@ -61,7 +61,7 @@ export class HeldPose {
     this.matrix.identity();
     // HeldItemRenderer.java:94-99,271. Only the hand trails the mouse, never the camera.
     this.rotateX((player.pitch - (this.lastPitch + t * (this.pitch - this.lastPitch))) * .1);
-    this.rotateY((player.yaw - (this.lastYaw + t * (this.yaw - this.lastYaw))) * .1);
+    this.rotateY(wrapAngleTo180(player.yaw - (this.lastYaw + t * (this.yaw - this.lastYaw))) * .1);
     const lower = 1 - (this.lastEquip + t * (this.equip - this.lastEquip));
     const arm = this.item === 'hand';
     const blocking = this.item.endsWith('sword') && player.isBlocking;

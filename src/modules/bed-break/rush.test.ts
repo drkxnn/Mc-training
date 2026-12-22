@@ -37,6 +37,24 @@ for (const spawnMode of ['distance', 'high_island'] as const) {
   });
 }
 
+test('the defender flanks a solid shell to reach the miner on the far side', () => {
+  for (const defense of ['wool', 'wood', 'triple', 'butterfly', 'obsidian'] as const) {
+    const run = new BedRun({ ...trainingDefaults, spawnMode: undefined, defense,
+      mode: 'block-in-pressure', botDelaySec: 0 }, () => ({}));
+    const { player, entities: [bot] } = run.sim;
+    player.posZ = player.prevPosZ = 7.5;
+    player.yaw = 180;
+    let lateral = 0;
+    while (run.ticks < 120 && !run.attempts) {
+      run.advance(50);
+      lateral = Math.max(lateral, Math.abs(bot.posX - .5));
+    }
+    assert.equal(run.feedback, 'Bot-Treffer');
+    assert.ok(lateral > 1.5);
+    run.dispose();
+  }
+});
+
 test('seven physical defenses and a fresh random draw each attempt', () => {
   const cases = [
     ['wool','wool'], ['planks','wood_planks'], ['wood','wood_planks','wool'],

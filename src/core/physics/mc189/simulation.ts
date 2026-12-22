@@ -48,6 +48,7 @@ export type LandingEvent =
 type Action =
   | { type: 'tick'; target: MouseOver }
   | { type: 'botSwing'; entity: LivingEntityState }
+  | { type: 'botHit'; target: LivingEntityState }
   | ({ type: 'sneakEdgeClamp'; entity: LivingEntityState } & EdgeClamp)
   | LandingEvent | TntEvent | BlockBroken | PlacementResult | AttackEvent | ProjectileEvent
   | { type: 'sprintPacket'; packet: SprintPacket }
@@ -83,6 +84,9 @@ export interface SimulationOptions extends ToolLoadout {
   smartBotSkill?: BotSkillInput | ((entity: LivingEntityState) => BotSkillInput);
   botActive?: (entity: LivingEntityState, tick: number) => boolean;
   botSpeed?: (entity: LivingEntityState) => number;
+  /** A mode may redirect legal inputs (e.g. to flank a bed) without moving an actor. */
+  botSteering?: (entity: LivingEntityState, input: MovementInput, tick: number) => MovementInput;
+  followInputLook?: boolean;
   entityInput?: (entity: LivingEntityState, tick: number) => MovementInput;
   seed?: number;
 }
@@ -213,6 +217,8 @@ export class Mc189Simulation {
   private readonly readInput?: SimulationOptions['readInput'];
   readonly botAi?: BotAi;
   private readonly botActive?: SimulationOptions['botActive'];
+  private readonly botSteering?: SimulationOptions['botSteering'];
+  private readonly followInputLook: boolean;
   private readonly botGuards = new WeakSet<LivingEntityState>();
   private readonly botSpeed?: SimulationOptions['botSpeed'];
   private readonly entityInput?: SimulationOptions['entityInput'];
@@ -267,6 +273,8 @@ export class Mc189Simulation {
     this.block = options.block ?? SOLID_BLOCK;
     this.readInput = options.readInput;
     this.entityInput = options.entityInput;
+    this.botSteering = options.botSteering;
+    this.followInputLook = !!options.followInputLook;
     // Bare physics actors and scripted targets have no melee role. Explicit
     // profiles can opt any entity in, including an unarmed opponent.
     const automatic = options.smartBotAi === undefined && options.smartBotSkill === undefined;
@@ -357,6 +365,10 @@ export class Mc189Simulation {
   throwEnderPearl(owner = this.player, time?: number) {
     if (owner === this.player && this.creative) return null;
     return this.shots.shoot('ender_pearl', owner, 0, time, this.spawnDelay(owner));
+  }
+
+  recordBotHit(target: LivingEntityState) {
+    this.emit({ type: 'botHit', target });
   }
 
   swingBotArm(bot: LivingEntityState) {
@@ -778,7 +790,8 @@ export class Mc189Simulation {
       e.prevHeadPitch = e.headPitch ?? e.pitch;
       if (this.botAi && (this.botActive?.(e, this.tickCount) ?? true)) {
         e.heldItem ??= e.knockbackLevel ? 'kb_stick' : 'sword';
-        const steering = this.botAi.input(this, e);
+        const aim = this.botAi.input(this, e);
+        const steering = this.botSteering?.(e, aim, this.tickCount) ?? aim;
         // SwordItem.java:72-78. ClientPlayerEntity.java:545-548 applies the
         // normal item slowdown in stepLivingMovement, including while strafing.
         e.isBlocking = !e.isDrawingBow && e.heldItem === 'sword' && !!steering.useItem;
@@ -801,7 +814,7 @@ export class Mc189Simulation {
         const input = this.entityInput?.(e, this.tickCount) ?? {};
         const scripted = input.yaw !== undefined || input.pitch !== undefined || e.yaw !== yaw || e.pitch !== pitch;
         this.move(e, input);
-        updateBotPose(e, p, scripted ? 'scripted' : 'free');
+        updateBotPose(e, p, this.followInputLook ? 'smart' : scripted ? 'scripted' : 'free');
       }
     }
     this.shots.tick();

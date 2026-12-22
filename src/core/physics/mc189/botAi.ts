@@ -12,6 +12,8 @@ export interface BotAiProfile {
   strafe: boolean;
   hitSelect: boolean;
   obstacleDelay?: number;
+  /** A separate path planner handles ledges and takes back control between trades. */
+  externalNavigation?: boolean;
 }
 export const smartProfile: Readonly<BotAiProfile> = Object.freeze({
   turnDegrees: 22, jumpResetChance: .45, wTapTicks: 2, sprint: true, strafe: true, hitSelect: true,
@@ -71,6 +73,7 @@ class Decision {
   side = 0;
   changeAt = 0;
   edgeUntil = 0;
+  pressureAt = 0;
   pressing = false;
 }
 /** One controller per world. Replacements get fresh state, even in multi-bot scenarios. */
@@ -154,10 +157,15 @@ export class BotAi {
     const dx = seen.x + seen.vx * age - bot.posX - bot.motionX * 3 + Math.sin(wave) * skill.noise;
     const dz = seen.z + seen.vz * age - bot.posZ - bot.motionZ * 3 + Math.cos(wave) * skill.noise;
     const dy = bot.posY + bot.eyeHeight - (seen.y + 1.42 + Math.sin(wave * .7) * .1);
-    const turn = wrapAngleTo180(Math.atan2(-dx, dz) * 180 / Math.PI - bot.yaw);
+    let turn = wrapAngleTo180(Math.atan2(-dx, dz) * 180 / Math.PI - bot.yaw);
+    // Nearly antipodal observations can alternate sides from aim noise.
+    // Finish the initial turn instead of reversing acceleration each tick.
+    if (!profile.externalNavigation && Math.abs(turn) > 177 && Math.abs(state.yawRate) > 1 && turn * state.yawRate < 0)
+      turn = Math.sign(state.yawRate) * (360 - Math.abs(turn));
     const tilt = Math.atan2(dy, Math.hypot(dx, dz)) * 180 / Math.PI - bot.pitch;
     const limit = profile.turnDegrees * skill.turn;
     const steer = (rate: number, error: number, max: number) => {
+      if (!profile.externalNavigation && Math.abs(error) < .06 && Math.abs(rate) < .06) return 0;
       const desired = clamp(error * skill.tracking, -max, max);
       return rate + clamp((desired - rate) * .62, -max * .32, max * .32);
     };
@@ -193,7 +201,9 @@ export class BotAi {
     }
     const gap = distance + (seen.vz - 2 * bot.motionZ) * cos - (seen.vx - 2 * bot.motionX) * sin;
     if (gap > 3.02) state.pressing = true;
-    if (gap < 2.8) state.pressing = false;
+    // Allow an extra tick of braking after a sideways correction on a
+    // narrow lane. Otherwise the remaining sprint momentum overshoots.
+    if (gap < (!profile.externalNavigation && tick < state.edgeUntil ? 2.9 : 2.8)) state.pressing = false;
     if (distance > 2.7) state.backReady = true;
     if (distance < 2.55 && state.backReady && !recovering && facing && !tapping && !holding) {
       state.backUntil = tick + 2;
@@ -204,8 +214,10 @@ export class BotAi {
     let strafe = recovering || tick < state.edgeUntil || distance > 3.6 ? 0 : state.side;
     if (holding && distance > 3.05) strafe = 0;
     if (escaping) {
-      forward = state.escape === 'back' || state.escape === 'hitselect' ? -1 : 0;
-      strafe = state.escape === 'strafe' || state.escape === 'jump' && profile.strafe ? state.side : 0;
+      const pivot = !profile.externalNavigation && state.escape === 'back' && profile.strafe &&
+        tick > state.lastTaken && tick + 1 >= state.escapeUntil;
+      forward = !pivot && (state.escape === 'back' || state.escape === 'hitselect') ? -1 : 0;
+      strafe = pivot || state.escape === 'strafe' || state.escape === 'jump' && profile.strafe ? state.side : 0;
     }
 
     // Project inertia first. Sample along the path so even a one-cell hole stops a strafe.
@@ -235,8 +247,12 @@ export class BotAi {
         !ground(px - cos * .8, pz - sin * .8)) {
         const offset = (px - Math.floor(px) - .5) * cos + (pz - Math.floor(pz) - .5) * sin;
         const bias = Math.sin(state.phase) > 0 ? 1 : -1;
-        const direction = bias * offset < .12 ? bias : 0;
-        if (ground(px + direction * cos * .32, pz + direction * sin * .32)) strafe = direction;
+        const ready = profile.externalNavigation || (tick >= state.pressureAt && tick >= state.edgeUntil);
+        const direction = ready && bias * offset < .12 ? bias : 0;
+        if (ground(px + direction * cos * .32, pz + direction * sin * .32)) {
+          strafe = direction;
+          if (direction) state.pressureAt = tick + 10;
+        }
       }
       const cx = Number(!!ground(px+.32, pz)) - Number(!!ground(px-.32, pz));
       const cz = Number(!!ground(px, pz+.32)) - Number(!!ground(px, pz-.32));
@@ -255,9 +271,10 @@ export class BotAi {
     // A sprint jump requires a continuous landing lane. Narrow bridges favor
     // grounded sprinting, where a last-moment change of direction is possible.
     const clearRun = () => {
+      const margin = profile.externalNavigation ? .6 : 1.05;
       for (let d = .5; d <= 4.5; d += .5) {
         const x = bot.posX - sin * d, z = bot.posZ + cos * d;
-        if (!ground(x, z) || !ground(x + cos * .6, z + sin * .6) || !ground(x - cos * .6, z - sin * .6))
+        if (!ground(x, z) || !ground(x + cos * margin, z + sin * margin) || !ground(x - cos * margin, z - sin * margin))
           return false;
         for (let h = 1; h <= 3; h++)
           if (world.getBlock(Math.floor(x), floor + h, Math.floor(z))?.solid) return false;

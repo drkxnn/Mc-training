@@ -1,4 +1,5 @@
 import { loadout } from '../../core/ui/hotbar';
+import { BridgeTactics } from './bridgeTactics';
 import { soundEngine } from '../../core/audio/soundEngine';
 import {
   type SmartBotSkill, attackEntity, clamp, getMouseOver, LivingEntityState, Mc189Simulation, onUpdateWalkingPlayer,
@@ -38,6 +39,8 @@ export class FightRun extends RoundRun {
   readonly durations = new Average();
   private lastAttack = -Infinity;
   private blockedTicks = 0;
+  private tactics!: BridgeTactics;
+  get botBlocks() { return this.tactics.placed; }
 
   constructor(readonly config: FightConfig, read: () => TickInput) {
     super('bridge-fight', read);
@@ -70,13 +73,20 @@ export class FightRun extends RoundRun {
     this.slot = 'sword';
     this.lastAttack = -Infinity;
     this.lastDistance = undefined;
-    return new Mc189Simulation({
+    const tactics = new BridgeTactics(this.config.smartBotSkill ?? 'advanced', this.config.blockLimit);
+    this.tactics = tactics;
+    const sim: Mc189Simulation = new Mc189Simulation({
       world, player, entities: [opponent], smartBotAi: this.config.smartBotAi && {
         ...smartProfile, obstacleDelay: bot === 'blocker' ? 10 : 2,
       },
       smartBotSkill: this.config.smartBotSkill, profile: { simulatedPingMs: this.ping },
       entityInput: (entity, tick) => this.steer(entity, tick),
+      botSteering: (entity, input, tick) => tactics.steer(sim, entity, input, tick),
     });
+    if (sim.botAi) sim.subscribe(e => {
+      if (e.type === 'tick') tactics.act(sim, opponent);
+    });
+    return sim;
   }
 
   onInput(e: Pick<NormalizedInputEvent, 'action' | 'kind'>) {
@@ -114,7 +124,7 @@ export class FightRun extends RoundRun {
     const { sim } = this;
     const { player, entities: [bot], tickCount } = sim;
     if (sim.botAi) {
-      if (this.config.bot === 'blocker' && bot.isCollidedHorizontally) return;
+      if (bot.heldItem !== 'sword' || (this.config.bot === 'blocker' && bot.isCollidedHorizontally)) return;
       if (sim.botAi.attack(sim, bot)) {
         this.incoming++;
         soundEngine.play('miss');

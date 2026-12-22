@@ -158,6 +158,7 @@ export function attackEntity(
   if (!profile.clientSideAttackSlowdownDuringHurtTime && result.type === 'attackHit') {
     applyAttackerHitSlowdown(a, profile);
   }
+  if (result.type === 'attackHit') sim?.recordBotHit(target);
   return hitDistance === undefined ? result : { ...result, hitDistance };
 }
 

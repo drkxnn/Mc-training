@@ -1,4 +1,5 @@
 import { loadout } from '../../core/ui/hotbar';
+import { BedInterceptor } from './intercept';
 import {
   type SmartBotSkill, attackEntity, clamp, wrapAngleTo180, BLAST_GLASS, blockDamagePerTick, ENDSTONE, getMouseOver, HORIZONTAL, LivingEntityState,
   Mc189Simulation, OBSIDIAN, onUpdateWalkingPlayer, TICK_MS, VoxelWorld, WOOD_PLANKS, WOOL,
@@ -153,11 +154,13 @@ export class BedRun extends RoundRun {
     bot.isPlayer = true;
     bot.heldItem = 'sword';
     const routeToBridge = () => player.posZ < -6 && Math.abs(bot.posX - .5) > .7;
+    const interceptor = new BedInterceptor();
     return new Mc189Simulation({
       player, world, entities: this.pressure ? [bot] : [], block: WOOL,
       profile: { simulatedPingMs: this.ping }, efficiencyLevel: this.config.efficiency, hasteLevel: this.config.haste,
       smartBotAi: this.config.smartBotAi, smartBotSkill: this.config.smartBotSkill,
       botActive: (_, tick) => this.checkStart(tick, player) && !routeToBridge(),
+      botSteering: (actor, input, tick) => interceptor.steer(world, actor, player, input, tick),
       entityInput: (_, tick) => {
         if (!this.checkStart(tick, player)) return {};
         // Enter the narrow spawn bridge through its mouth, never across the void.

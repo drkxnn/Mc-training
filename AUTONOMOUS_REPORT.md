@@ -7,7 +7,7 @@
 - Unter `src/core/physics/mc189/` liegen `simulation.ts` und `botAi.ts`. Im Unterordner `bedwars/` liegen `bedwarsMatch.ts`, `bedwarsMap.ts`, `bedwarsShop.ts`, `bedwarsBotAi.ts`, `bedwarsStrategy.ts`, `bedwarsNavigation.ts` und `bedwarsPath.ts`.
 - Darstellung über `src/core/render/mc189Renderer.ts`, `src/ui/TrainingViewport.tsx`, `src/core/ui/GameStage.tsx` und `src/modules/bedwars/Hud.tsx`. Einstellungen in `src/core/storage/appStore.ts`. Kein Code geändert.
 
-## Phase 1 · BedWars
+## Phase 1 · BedWars · `2d35a06`
 
 Messung über `node --import tsx scripts/bedwarsBenchmark.ts` (optional `--details`). 96 Spiele mit je höchstens 5.400 Ticks bei 20 Hz. Acht Paarungen auf Classic und Standard, sechs Seeds mit Seitenwechsel, beim Spiegelduell sechs weitere Seeds. Vorher mit unveränderter Strategie, erweitert um den zweiten Controller. Die neun bisherigen Bot-Tests bestanden dabei unverändert.
 
@@ -40,3 +40,11 @@ Drei Runden mit 85, 96 und 96 Abschlüssen. In Runde 1 brachen Bots an versetzte
 Grenze der Stichprobe: In den 96 direkten Rush-Duellen der letzten Runde wurde kein Diamant geholt. Ein Abstecher im Respawn-Fenster blieb dort wirkungslos. Im separaten Standard-Test gegen einen ruhigen Gegner (Seed 42) erster Diamant bei 30,00 s, zwei eingesammelt und für Schutz I ausgegeben. Die Siegquoten sind Stichproben, keine Garantie.
 
 `npm run test:physics` 351 + 5 bestanden (Vitest 0,895 s), `npx tsc --noEmit` und `npm run build` jeweils Exit 0.
+
+## Phase 2 · Smart-Bots und Replays
+
+- Kürzeste Yaw-Interpolation in Kamera und Hand, stabilere Kehrtwenden und Strafe-Wechsel, letzter Seitenschritt beim Combo-Ausstieg. BedWars nutzt seine eigene Navigation. Bot-Blick, Blockpose, Werkzeug und Treffer werden tickgenau gespeichert, auch wenn der Gegentreffer nach dem Recorder eintrifft.
+- Sweat und Pro unterbrechen Sprints in Bridge-Fight mit einem geprüften, bezahlten Block und springen darauf. Ein Verteidiger umläuft die Bettdeckung. Aim-Tracking behält seine drei Bewegungsprofile mit kontrolliertem Richtungswechsel.
+- Bewegtes Ziel, 24 Seeds × 180 Ticks je Stufe. Treffer vorher und nachher 105 / 134 / 148 / 174 / 186 (Beginner bis Pro). Keine Reichweite über 3,0. Auf 1-/2-Block-Brücken 48.000 Ticks ohne Sturz. Direkte Wechsel der seitlichen Bewegungsrichtung über 0,01 Blöcke/Tick von 666 auf 136, davon auf der breiteren Brücke 70 auf 93.
+- BedWars-Kontrollmessung nach Blick- und Kampfanpassung ohne weitere Makro-Optimierung: 96/96 Finals, 3,17 % Stillstand (A/S/P 2,30 / 3,87 / 4,03 %), ein Void ohne frischen Treffer in 192 Einsätzen. Pro gegen Advanced 11/12, Advanced gegen Casual 9/12, Casual gegen Beginner 8/12. Erster Bettbruch 34,90 s, Diamant 97,53 s in nur 2 Spielen.
+- Ein Bremsabstandsfehler und ein fehlender Replay-Ereignisfall im Build jeweils im ersten Korrekturlauf behoben. `npm run test:physics` 357 + 5 bestanden, `npx tsc --noEmit` und `npm run build` jeweils Exit 0.
