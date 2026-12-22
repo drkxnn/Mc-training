@@ -56,7 +56,8 @@ export function starters(): WarmupPlaylist[] {
 
 export function validStep(s: PlaylistStep) {
   return s && typeof s.id === 'string' && !!s.id && typeof s.label === 'string' && !!s.label.trim()
-    && (s.moduleId === 'custom-scenarios' ? typeof s.subMode === 'string' && !!s.subMode :
+    && typeof s.moduleId === 'string' && typeof s.subMode === 'string'
+    && (s.moduleId === 'custom-scenarios' ? !!s.subMode :
       Object.hasOwn(modes, s.moduleId) && modes[s.moduleId].includes(s.subMode))
     && ['durationSec', 'targetCount', 'manual'].includes(s.goalType)
     && Number.isInteger(s.goalValue) && s.goalValue >= (s.goalType === 'manual' ? 0 : 1)

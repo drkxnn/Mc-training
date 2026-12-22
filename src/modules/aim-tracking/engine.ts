@@ -1,3 +1,4 @@
+import { RecentTimingEvents } from '../../core/analytics/recentTimingEvents';
 import { playlistConfig, currentStep, reachedGoal } from '../../core/playlists/runtime';
 import { soundEngine } from '../../core/audio/soundEngine';
 import { inputManager, isRestartInput } from '../../core/input/inputManager';
@@ -7,7 +8,7 @@ import {
 import { Mc189Renderer } from '../../core/render/mc189Renderer';
 import { useAppStore } from '../../core/storage/appStore';
 import { record3dSession } from '../../core/storage/replayDraft';
-import type { ModuleId, SessionResult, TimingEvent } from '../../core/types';
+import type { ModuleId, SessionResult } from '../../core/types';
 import { createAimSimulation, spacingDistance, WALL } from './arena';
 import { useAimTrackingConfigStore } from './configStore';
 import type { AimTrackingConfig, AimTrackingPhase, AimTrackingSnapshot, AimTrackingSummary } from './types';
@@ -60,7 +61,7 @@ export class AimTrackingEngine {
   private distanceWeightedSum = 0;
   private clickHits = 0;
   private clickMisses = 0;
-  private rawEvents: TimingEvent[] = [];
+  private readonly eventHistory = new RecentTimingEvents(MAX_STORED_EVENTS);
   private summary: AimTrackingSummary | null = null;
 
   public subscribe(listener: AimTrackingListener) {
@@ -231,7 +232,7 @@ export class AimTrackingEngine {
     this.currentDistance = spacingDistance(this.sim);
     this.inOptimalSpacing = inZone(this.currentDistance);
     this.onTarget = true;
-    this.rawEvents = [];
+    this.eventHistory.clear();
     this.summary = null;
   }
 
@@ -248,8 +249,8 @@ export class AimTrackingEngine {
       this.clickMisses++;
       soundEngine.play('miss', { volumeScale: 0.45 });
     }
-    this.rawEvents.push({
-      id: 'aim-' + (this.rawEvents.length + 1),
+    this.eventHistory.push({
+      id: 'aim-' + (this.eventHistory.total + 1),
       timestamp: event.inputTimeMs ?? performance.now(),
       action: 'attack', code: useAppStore.getState().keybinds.attack,
       deltaMs: round1(distance * 100),
@@ -356,7 +357,7 @@ export class AimTrackingEngine {
             ...(isEndless ? { endless: true } : {}),
           },
         },
-        events: this.rawEvents.slice(-MAX_STORED_EVENTS),
+        events: this.eventHistory.snapshot(),
         notes: `${this.runConfig.strafeProfile} · Aim ${timeOnTargetPercent.toFixed(1)}% · Spacing ${spacingPercent.toFixed(1)}% · Combined ${combinedPercent.toFixed(1)}%`,
       };
       record3dSession(session, this.recorder);

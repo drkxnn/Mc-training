@@ -26,6 +26,7 @@ export class TargetBoxMeshes {
   private readonly cube = new THREE.BoxGeometry();
   private readonly edgeGeometry = new THREE.EdgesGeometry(this.cube);
   private readonly models = new Map<string, TargetBoxModel>();
+  private readonly activeIds = new Set<string>();
   private defaultEdge = DEFAULT_EDGE_COLOR;
   private competitive = false;
   private boxes: readonly RenderTargetBox[] = [];
@@ -42,7 +43,9 @@ export class TargetBoxMeshes {
 
   sync(boxes: readonly RenderTargetBox[]) {
     this.boxes = boxes;
-    const activeIds = new Set(boxes.map((b) => b.id));
+    const { activeIds } = this;
+    activeIds.clear();
+    for (const box of boxes) activeIds.add(box.id);
     for (const [id, model] of this.models) {
       if (activeIds.has(id)) continue;
       this.releaseModel(model);
@@ -102,6 +105,8 @@ export class TargetBoxMeshes {
   dispose() {
     for (const model of this.models.values()) this.releaseModel(model);
     this.models.clear();
+    this.activeIds.clear();
+    this.boxes = [];
     this.cube.dispose();
     this.edgeGeometry.dispose();
   }

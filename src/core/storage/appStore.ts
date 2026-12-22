@@ -1,6 +1,7 @@
 import { isTrainingSession, normalizeSession, sessionModuleId, splitLegacyId } from './sessionIdentity';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import { localPersistence } from './localPersistence';
 import type { DrillBlueprintV1 } from '../scenarios/schema';
 import { validateScenarioHeadless } from '../scenarios/validator';
 import { activeStep, completeStep, readPlaylists, starters, type PlaylistRun, type WarmupPlaylist } from '../playlists/model';
@@ -18,6 +19,7 @@ import type {
   ModeOptions,
   ModuleStatsSummary,
   SessionResult,
+  TimingEvent,
 } from '../types';
 
 export const STORAGE_KEY = 'mc-trainer:v1';
@@ -240,25 +242,45 @@ export function restartBinding({ restartRun, ...bindings }: KeybindConfig) {
   return [...'RTFGHJKLZXVBNMYUIOPQWASDEC'].map(k => 'Key' + k).find(k => !occupied.has(k))!;
 }
 
-function isValidSessionResult(raw: unknown): raw is SessionResult {
-  if (!isRecord(raw)) return false;
-  if (typeof raw.id !== 'string' || raw.id.length === 0) return false;
-  if (typeof raw.moduleId !== 'string' || raw.moduleId.length === 0) return false;
-  if (typeof raw.startedAt !== 'string' || typeof raw.endedAt !== 'string') return false;
-  if (typeof raw.durationMs !== 'number' || !Number.isFinite(raw.durationMs)) return false;
-  if (typeof raw.score !== 'number' || !Number.isFinite(raw.score)) return false;
-  if (!isRecord(raw.metrics)) return false;
-  const m = raw.metrics;
-  if (
-    typeof m.accuracyPercent !== 'number' ||
-    typeof m.bestStreak !== 'number' ||
-    typeof m.totalAttempts !== 'number' ||
-    typeof m.hits !== 'number' ||
-    typeof m.misses !== 'number'
-  ) {
-    return false;
+function scalarFields(value: unknown): SessionResult['metrics']['custom'] {
+  if (!isRecord(value)) return undefined;
+  return Object.fromEntries(Object.entries(value).filter((entry): entry is [string, string | number | boolean] =>
+    typeof entry[1] === 'string' || typeof entry[1] === 'boolean' || Number.isFinite(entry[1])));
+}
+
+function isTimingEvent(value: unknown): value is TimingEvent {
+  return isRecord(value) && typeof value.id === 'string' && typeof value.code === 'string' &&
+    Number.isFinite(value.timestamp) && Number.isFinite(value.deltaMs) &&
+    (value.expectedAt === undefined || Number.isFinite(value.expectedAt)) &&
+    (value.action === null || typeof value.action === 'string' && Object.hasOwn(DEFAULT_KEYBINDS, value.action)) &&
+    typeof value.outcome === 'string' && ['perfect', 'good', 'early', 'late', 'miss'].includes(value.outcome);
+}
+
+function readSessions(raw: unknown[]) {
+  const valid: SessionResult[] = [];
+  for (const item of raw) {
+    if (!isRecord(item) || typeof item.id !== 'string' || !item.id ||
+      typeof item.moduleId !== 'string' || !item.moduleId ||
+      typeof item.startedAt !== 'string' || typeof item.endedAt !== 'string' ||
+      typeof item.durationMs !== 'number' || !Number.isFinite(item.durationMs) || item.durationMs < 0 ||
+      typeof item.score !== 'number' || !Number.isFinite(item.score) || !isRecord(item.metrics)) continue;
+    const { accuracyPercent, bestStreak, totalAttempts, hits, misses, avgDeltaMs, custom } = item.metrics;
+    if (typeof accuracyPercent !== 'number' || typeof bestStreak !== 'number' || typeof totalAttempts !== 'number' ||
+      typeof hits !== 'number' || typeof misses !== 'number' ||
+      ![accuracyPercent, bestStreak, totalAttempts, hits, misses].every(Number.isFinite)) continue;
+    valid.push(normalizeSession({
+      id: item.id, moduleId: item.moduleId, startedAt: item.startedAt, endedAt: item.endedAt,
+      score: item.score, durationMs: item.durationMs,
+      ...(item.diagnostic === true && { diagnostic: true }),
+      ...(typeof item.notes === 'string' && { notes: item.notes }),
+      metrics: { accuracyPercent, bestStreak, totalAttempts, hits, misses,
+        avgDeltaMs: typeof avgDeltaMs === 'number' && Number.isFinite(avgDeltaMs) ? avgDeltaMs : null,
+        ...(isRecord(custom) && { custom: scalarFields(custom) }) },
+      ...(Array.isArray(item.events) && { events: item.events.filter(isTimingEvent).map(event =>
+        event.meta === undefined ? event : { ...event, meta: scalarFields(event.meta) }) }),
+    }));
   }
-  return true;
+  return recentSessions(valid);
 }
 
 export type BackupImportResult =
@@ -282,19 +304,12 @@ export function parseBackupJson(rawJson: string):
   if (parsed.schemaVersion !== 1) {
     return {
       ok: false,
-      error: `Nicht unterstützte Schema-Version: ${String(parsed.schemaVersion ?? 'unbekannt')} (erwartet: 1).`,
+      error: `Nicht unterstützte Schema-Version: ${typeof parsed.schemaVersion === 'number' ? parsed.schemaVersion : 'unbekannt'} (erwartet: 1).`,
     };
   }
 
   if (!Array.isArray(parsed.sessions)) {
     return { ok: false, error: 'Feld "sessions" fehlt oder ist kein Array.' };
-  }
-
-  const validSessions: SessionResult[] = [];
-  for (const item of parsed.sessions) {
-    if (isValidSessionResult(item)) {
-      validSessions.push(normalizeSession(item));
-    }
   }
 
   const payload: AppBackupPayload = {
@@ -303,7 +318,7 @@ export function parseBackupJson(rawJson: string):
     settings: sanitizeSettings(parsed.settings),
     modeOptions: readModeOptions(parsed.modeOptions),
     keybinds: sanitizeKeybinds(parsed.keybinds),
-    sessions: recentSessions(validSessions),
+    sessions: readSessions(parsed.sessions),
     scenarios: readScenarios(parsed.scenarios),
     playlists: readPlaylists(parsed.playlists),
   };
@@ -590,7 +605,10 @@ export const useAppStore = create<AppStoreState>()(
     }),
     {
       name: STORAGE_KEY,
-      version: 1,
+      ...localPersistence(1),
+      // Version zero used the same field names. The merge below validates every
+      // field and adds defaults before Zustand persists the upgraded profile.
+      migrate: raw => raw,
       partialize: (state) => ({
         settings: state.settings,
         modeOptions: state.modeOptions,
@@ -602,7 +620,7 @@ export const useAppStore = create<AppStoreState>()(
       merge: (persistedState, currentState) => {
         const raw = isRecord(persistedState) ? persistedState : {};
         const rawSessions = Array.isArray(raw.sessions)
-          ? recentSessions(raw.sessions.filter(isValidSessionResult).map(normalizeSession))
+          ? readSessions(raw.sessions)
           : currentState.sessions;
 
         return {

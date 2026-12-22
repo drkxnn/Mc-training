@@ -25,7 +25,7 @@ export function useTraining<R extends TrainingRun>(controller: TrainingControlle
         canReplay: !!controller.run.lastFailClip,
       });
     });
-    return { start: controller.start, pause: controller.pause, resume: controller.start,
+    return { usesPointerLock: true, start: controller.start, pause: controller.pause, resume: controller.start,
       finish: controller.finish, dismissMenu: controller.dismissMenu,
       showFail: controller.startFailReplay, stopFail: controller.stopFailReplay, dispose };
   });

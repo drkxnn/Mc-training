@@ -90,6 +90,7 @@ export function updateCamera(camera: THREE.PerspectiveCamera, sim: Mc189Simulati
 
 const zones = { head: [1.35, 1.8], torso: [.675, 1.35], legs: [0, .675] } as const;
 const zoneNames = Object.keys(zones) as (keyof typeof zones)[];
+const redOutfit: Outfit = { head: 0xf3be91, torso: 0xe34954, legs: 0x742f44 };
 
 // Partition the physical, axis-aligned player hitbox, independent of cosmetic yaw.
 export function closestZone(eye: Vec3, feet: Vec3) {
@@ -145,6 +146,7 @@ function createModel(cube: THREE.BoxGeometry, edges: THREE.EdgesGeometry) {
     return { arm, leg };
   }
   const right = limbs(-1), left = limbs(1);
+  const legs = [right.leg, left.leg];
 
   const grip = joint(right.arm, -1, -8);
   const toolGrip = joint(grip, 0, 0, 2.5);
@@ -208,7 +210,7 @@ function createModel(cube: THREE.BoxGeometry, edges: THREE.EdgesGeometry) {
       const amount = entity.limbSwingAmount ?? 0;
       const stride = (entity.limbSwing ?? 0) - amount * (1 - t);
       const walk = Math.cos(stride * .6662) * lerp(entity.prevLimbSwingAmount ?? 0, amount, t);
-      for (const { leg } of [right, left]) {
+      for (const leg of legs) {
         leg.position.y = -12 + 3 * sneak;
         leg.position.z = -.1 - 3.9 * sneak;
       }
@@ -380,6 +382,7 @@ export class Mc189Renderer {
     new LineMaterial({ color: 0x080a0c, alphaToCoverage: true }));
   private readonly models = new Map<LivingEntityState, ReturnType<typeof createModel>>();
   private fixtures?: BedwarsMeshes;
+  private readonly visibleActors: LivingEntityState[] = [];
   private readonly observer: ResizeObserver;
   private viewportHeight = 1;
   private world?: VoxelWorld;
@@ -398,6 +401,10 @@ export class Mc189Renderer {
     player: LivingEntityState;
     entities: Map<number, LivingEntityState>;
     projectiles: Map<number, ProjectileState>;
+    activeEntities: LivingEntityState[];
+    activeShots: ProjectileState[];
+    seen: Set<number>;
+    fixtures?: ArenaFixtures;
     sim: Mc189Simulation;
     tickFloat: number;
     appliedIndex: number;
@@ -558,6 +565,10 @@ export class Mc189Renderer {
       player,
       entities: new Map(),
       projectiles: new Map(),
+      activeEntities: [],
+      activeShots: [],
+      seen: new Set(),
+      fixtures: clip.fixtures && { bases: clip.fixtures.bases, generators: clip.fixtures.generators.map(g => ({ ...g })) },
       sim,
       tickFloat: 0,
       appliedIndex: -1,
@@ -573,8 +584,9 @@ export class Mc189Renderer {
     };
 
     this.syncWorld(world);
+    const replay = this.replayState;
     this.renderReplayFrame(true);
-    if (!options.controlled) this.replayState.rafId = requestAnimationFrame(this.replayLoop);
+    if (replay === this.replayState && replay.playing) replay.rafId = requestAnimationFrame(this.replayLoop);
   }
 
   seekReplay(tick: number) {
@@ -612,7 +624,7 @@ export class Mc189Renderer {
     r.lastEmittedTick = -1;
     this.syncWorld(world);
     this.renderReplayFrame(true);
-    r.rafId = requestAnimationFrame(this.replayLoop);
+    if (r === this.replayState && r.playing) r.rafId = requestAnimationFrame(this.replayLoop);
   }
 
   stopReplay() {
@@ -639,8 +651,9 @@ export class Mc189Renderer {
       } else {
         this.syncWorld(new VoxelWorld());
         this.shots.sync([], 0, false);
-        for (const model of this.models.values()) model.dispose();
-        this.models.clear();
+        this.syncFixtures(r.world, 0);
+        this.targetBoxes.sync([]);
+        this.syncModels(r.world, [], 0);
       }
       r.onExit?.();
     }
@@ -658,7 +671,7 @@ export class Mc189Renderer {
       r.playing = false;
     }
     this.renderReplayFrame();
-    if (r.playing) {
+    if (r === this.replayState && r.playing) {
       r.rafId = requestAnimationFrame(this.replayLoop);
     }
   };
@@ -700,10 +713,11 @@ export class Mc189Renderer {
     r.sim.renderPartialTicks = partial;
 
     // Update entities by id
-    const seenEntityIds = new Set<number>();
-    const activeEntities: LivingEntityState[] = [];
+    const { seen, activeEntities, activeShots } = r;
+    seen.clear();
+    activeEntities.length = 0;
     for (const ep of frame.entities) {
-      seenEntityIds.add(ep.id);
+      seen.add(ep.id);
       let ent = r.entities.get(ep.id);
       if (!ent) {
         ent = new LivingEntityState(ep.x, ep.y, ep.z);
@@ -712,15 +726,13 @@ export class Mc189Renderer {
       applyEntityPose(ent, ep);
       activeEntities.push(ent);
     }
-    for (const id of [...r.entities.keys()]) {
-      if (!seenEntityIds.has(id)) r.entities.delete(id);
-    }
+    for (const id of r.entities.keys()) if (!seen.has(id)) r.entities.delete(id);
 
     // Update projectiles by id
-    const seenShotIds = new Set<number>();
-    const activeShots: ProjectileState[] = [];
+    seen.clear();
+    activeShots.length = 0;
     for (const pp of frame.projectiles) {
-      seenShotIds.add(pp.id);
+      seen.add(pp.id);
       let shot = r.projectiles.get(pp.id);
       if (!shot || shot.type !== pp.type) {
         shot = new ProjectileState(pp.id, pp.type, r.player, pp.x, pp.y, pp.z);
@@ -729,9 +741,7 @@ export class Mc189Renderer {
       applyProjectilePose(shot, pp);
       activeShots.push(shot);
     }
-    for (const id of [...r.projectiles.keys()]) {
-      if (!seenShotIds.has(id)) r.projectiles.delete(id);
-    }
+    for (const id of r.projectiles.keys()) if (!seen.has(id)) r.projectiles.delete(id);
 
     const state = frames[Math.max(0, worldIndex)].metrics?.bedwars;
     if (state) {
@@ -746,11 +756,12 @@ export class Mc189Renderer {
     this.tnt.sync(frame.primedTnt ?? [], partial);
     this.shots.sync(activeShots, partial, this.showProjectileTrails);
 
-    const fixtures = r.clip.fixtures;
-    this.syncFixtures(r.world, r.tickFloat, fixtures && {
-      bases: fixtures.bases,
-      generators: fixtures.generators.map((g, i) => ({ ...g, count: state?.generatorCounts[i] ?? g.count })),
-    });
+    if (r.fixtures && r.clip.fixtures) {
+      for (let i = 0; i < r.fixtures.generators.length; i++) {
+        r.fixtures.generators[i].count = state?.generatorCounts[i] ?? r.clip.fixtures.generators[i].count;
+      }
+    }
+    this.syncFixtures(r.world, r.tickFloat, r.fixtures);
     this.syncModels(r.world, activeEntities, partial);
     this.renderer.render(this.scene, this.camera);
     if (state && r.player.alive) {
@@ -786,7 +797,7 @@ export class Mc189Renderer {
     if (!block) return;
     // A second frame expands and changes from red to green across ten server stages.
     this.cracks.material.color.setHSL(stage / 27, 1, 0.5);
-    this.cracks.matrix.copy(blockTransform(p, block, 0.018 + stage * 0.012));
+    blockTransform(p, block, 0.018 + stage * 0.012, this.cracks.matrix);
     this.cracks.matrixWorldNeedsUpdate = this.cracks.visible = true;
   }
 
@@ -829,7 +840,7 @@ export class Mc189Renderer {
     this.selection.visible = this.selection.material.visible && !this.grid && target.type === 'BLOCK';
     if (target.type === 'BLOCK') {
       const p = target.blockPos;
-      this.selection.matrix.copy(blockTransform(p, sim.world.getBlock(p.x, p.y, p.z)!, 0.004));
+      blockTransform(p, sim.world.getBlock(p.x, p.y, p.z)!, 0.004, this.selection.matrix);
       this.selection.matrixWorldNeedsUpdate = true;
     }
     this.syncFixtures(sim.world, sim.tickCount + t, sim instanceof BedwarsMatch
@@ -855,7 +866,10 @@ export class Mc189Renderer {
   }
 
   private syncModels(world: VoxelWorld, actors: readonly LivingEntityState[], t: number) {
-    const entities = this.fixtures ? [...actors.filter(e => e.alive), ...this.fixtures.vendors.keys()] : actors;
+    const entities = this.visibleActors;
+    entities.length = 0;
+    for (const actor of actors) if (!this.fixtures || actor.alive) entities.push(actor);
+    if (this.fixtures) for (const vendor of this.fixtures.vendors.keys()) entities.push(vendor);
     this.horizon.mesh.position.copy(this.camera.position);
     this.guides?.resizeLabels(this.viewportHeight, this.camera.fov);
     this.shadows.begin(this.preset);
@@ -873,7 +887,7 @@ export class Mc189Renderer {
         this.scene.add(model.root);
       }
       const vendor = this.fixtures?.vendors.get(entity);
-      const outfit = vendor ?? (this.fixtures && { head: 0xf3be91, torso: 0xe34954, legs: 0x742f44 });
+      const outfit = vendor ?? (this.fixtures && redOutfit);
       model.update(entity, t, this.camera.position, !vendor && this.showHitboxes, !vendor && this.showExpanded,
         this.dark, this.preset === 'competitive', outfit);
       const { x, y, z } = model.root.position;
@@ -912,6 +926,7 @@ export class Mc189Renderer {
     this.ghost.dispose();
     for (const model of this.models.values()) model.dispose();
     this.models.clear();
+    this.visibleActors.length = 0;
     this.cube.dispose();
     this.edges.dispose();
     this.cracks.material.dispose();

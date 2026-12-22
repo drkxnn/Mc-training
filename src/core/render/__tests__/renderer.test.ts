@@ -157,6 +157,7 @@ test('contact shadows use the nearest solid top, ignore water and fade over void
   assert.equal(shadowGround(world, -.5, 2, .5), -1);
   assert.equal(shadowGround(world, -.5, 12, .5), undefined);
   assert.equal(shadowGround(world, .5, 2, .5), undefined);
+  assert.equal(shadowGround(world, .5, Number.MAX_VALUE, .5), undefined);
 });
 
 test('lock acquisition, Escape, fullscreen exit, fallback, blur and disposal release only the owned canvas', async () => {

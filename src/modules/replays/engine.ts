@@ -24,30 +24,47 @@ export class ReplayPlayer {
   constructor(readonly replay: SavedReplay) {}
 
   bind(canvas: HTMLCanvasElement, notify: () => void) {
-    this.notify = notify;
-    const { initialBlocks, frames, durationTicks, fixtures, fov } = this.replay;
-    try {
-      this.renderer = new Mc189Renderer(canvas, { showHitboxes: this.replay.moduleId !== 'bedwars' });
-      this.renderer.startReplay({ baseBlocks: initialBlocks, frames, fixtures, startTick: 0, endTick: durationTicks },
-        { controlled: true, fov });
-      this.renderer.seekReplay(this.position);
-    } catch (e) {
-      this.error = '3D-Wiedergabe fehlgeschlagen. WebGL 2 prüfen. ' + String(e);
-      notify();
-    }
+    let active = true;
     const doc = canvas.ownerDocument;
-    const pauseOnExit = () => {
-      if (!doc.fullscreenElement && this.playing) this.toggle();
-    };
-    doc.addEventListener('fullscreenchange', pauseOnExit);
-    doc.addEventListener('keydown', this.key);
+    const pause = () => { if (this.playing) this.toggle(); };
+    const pauseOnExit = () => { if (!doc.fullscreenElement) pause(); };
+    const visibility = () => { if (doc.hidden) pause(); };
+    // Match the training canvas lifecycle. StrictMode's discarded mount must
+    // never allocate a second WebGL renderer on the same canvas.
+    queueMicrotask(() => {
+      if (!active) return;
+      const { initialBlocks, frames, durationTicks, fixtures, fov } = this.replay;
+      this.notify = notify;
+      this.error = '';
+      try {
+        this.renderer = new Mc189Renderer(canvas, { showHitboxes: this.replay.moduleId !== 'bedwars' });
+        this.renderer.startReplay({ baseBlocks: initialBlocks, frames, fixtures, startTick: 0, endTick: durationTicks },
+          { controlled: true, fov });
+        if (this.position) this.renderer.seekReplay(this.position);
+      } catch (e) {
+        this.renderer?.dispose();
+        this.renderer = undefined;
+        this.error = '3D-Wiedergabe fehlgeschlagen. WebGL 2 prüfen. ' + String(e);
+        notify();
+        return;
+      }
+      doc.addEventListener('fullscreenchange', pauseOnExit);
+      doc.addEventListener('visibilitychange', visibility);
+      doc.defaultView?.addEventListener('blur', pause);
+      doc.addEventListener('keydown', this.key);
+    });
     return () => {
+      if (!active) return;
+      active = false;
       doc.removeEventListener('fullscreenchange', pauseOnExit);
+      doc.removeEventListener('visibilitychange', visibility);
+      doc.defaultView?.removeEventListener('blur', pause);
       doc.removeEventListener('keydown', this.key);
       cancelAnimationFrame(this.frameId);
       this.playing = false;
       this.renderer?.dispose();
       this.renderer = undefined;
+      this.notify = () => {};
     };
   }
 
@@ -61,6 +78,7 @@ export class ReplayPlayer {
   };
 
   toggle = () => {
+    if (!this.renderer) return;
     if (this.playing) {
       this.playing = false;
       cancelAnimationFrame(this.frameId);
@@ -74,6 +92,7 @@ export class ReplayPlayer {
   };
 
   seek(tick: number) {
+    if (!Number.isFinite(tick)) return;
     this.playing = false;
     cancelAnimationFrame(this.frameId);
     this.position = Math.max(0, Math.min(this.replay.durationTicks, Math.floor(tick)));

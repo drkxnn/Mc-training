@@ -1,3 +1,4 @@
+import { RecentTimingEvents } from '../../core/analytics/recentTimingEvents';
 import { DrillClock } from '../../core/input/drillClock';
 import { playlistConfig, currentStep, reachedGoal } from '../../core/playlists/runtime';
 import { soundEngine } from '../../core/audio/soundEngine';
@@ -9,7 +10,6 @@ import type {
   ModuleId,
   NormalizedInputEvent,
   SessionResult,
-  TimingEvent,
   TimingOutcome,
 } from '../../core/types';
 import { actionToSlotNumber, useHotkeyDrillConfigStore } from './configStore';
@@ -297,7 +297,7 @@ export class HotkeyDrillEngine {
   private validationError: string | null = null;
 
   private hitReactionTimes: number[] = [];
-  private rawEvents: TimingEvent[] = [];
+  private readonly eventHistory = new RecentTimingEvents(MAX_STORED_EVENTS);
   private transitionMap = new Map<string, TransitionAccumulator>();
   private errorMap = new Map<string, ErrorAccumulator>();
   private slotPerfMap = new Map<HotbarSlotNumber, SlotPerfStats>();
@@ -411,7 +411,7 @@ export class HotkeyDrillEngine {
     this.lastFeedback = null;
     this.summary = null;
     this.hitReactionTimes = [];
-    this.rawEvents = [];
+    this.eventHistory.clear();
     this.transitionMap.clear();
     this.errorMap.clear();
     this.seedSlotPerfFromHistory();
@@ -686,8 +686,8 @@ export class HotkeyDrillEngine {
       this.currentSlot = prompt.expectedSlot;
     }
 
-    this.rawEvents.push({
-      id: `evt-${this.rawEvents.length + 1}`,
+    this.eventHistory.push({
+      id: `evt-${this.eventHistory.total + 1}`,
       timestamp: event.timestamp,
       expectedAt: prompt.promptedAtPerf,
       deltaMs: reactionMs,
@@ -761,8 +761,8 @@ export class HotkeyDrillEngine {
       });
     }
 
-    this.rawEvents.push({
-      id: `evt-${this.rawEvents.length + 1}`,
+    this.eventHistory.push({
+      id: `evt-${this.eventHistory.total + 1}`,
       timestamp: event.timestamp,
       expectedAt: prompt.promptedAtPerf,
       deltaMs: reactionMs,
@@ -1145,7 +1145,7 @@ export class HotkeyDrillEngine {
             ...(runMeta.isEndless ? { endless: true } : {}),
           },
         },
-        events: this.rawEvents.slice(-MAX_STORED_EVENTS),
+        events: this.eventHistory.snapshot(),
         notes: noteParts.join(' · '),
       };
 

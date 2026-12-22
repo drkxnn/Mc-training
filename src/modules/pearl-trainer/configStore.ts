@@ -1,6 +1,7 @@
 import { migrateLimits } from '../../core/storage/endlessMigration';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import { localPersistence } from '../../core/storage/localPersistence';
 import type {
   FlickTimerSec,
   HotbarSlotConfig,
@@ -282,7 +283,7 @@ export const usePearlTrainerConfigStore = create<PearlTrainerConfigStoreState>()
     }),
     {
       name: PEARL_TRAINER_STORAGE_KEY,
-      version: 2,
+      ...localPersistence(2),
       migrate: raw => ({ config: sanitizePearlTrainerConfig(migrateLimits('pearl-trainer', raw)) }),
       partialize: (state) => ({ config: state.config }),
       merge: (persisted, current) => {

@@ -1,6 +1,7 @@
 import { migrateLimits } from '../../core/storage/endlessMigration';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import { localPersistence } from '../../core/storage/localPersistence';
 import type {
   BedWarsSlotRole,
   ErrorMode,
@@ -237,7 +238,7 @@ export const useHotkeyDrillConfigStore = create<HotkeyDrillConfigStoreState>()(
     }),
     {
       name: HOTKEY_DRILL_STORAGE_KEY,
-      version: 2,
+      ...localPersistence(2),
       migrate: raw => ({ config: sanitizeConfig(migrateLimits('hotkey-drill', raw)) }),
       partialize: (state) => ({ config: state.config }),
       merge: (persisted, current) => {

@@ -1,6 +1,7 @@
 import { migrateLimits } from '../../core/storage/endlessMigration';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import { localPersistence } from '../../core/storage/localPersistence';
 import {
   BEDWARS_FIREBALL_PROFILE,
   VANILLA_FIREBALL_PROFILE,
@@ -284,7 +285,7 @@ export const useProjectileAimConfigStore = create<ProjectileAimConfigStoreState>
     }),
     {
       name: PROJECTILE_AIM_STORAGE_KEY,
-      version: 2,
+      ...localPersistence(2),
       migrate: raw => ({ config: sanitizeProjectileAimConfig(migrateLimits('projectile-aim', raw)) }),
       partialize: (state) => ({ config: state.config }),
       merge: (persisted, current) => {

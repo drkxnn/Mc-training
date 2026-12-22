@@ -1,3 +1,4 @@
+import { RecentTimingEvents } from '../../core/analytics/recentTimingEvents';
 import { DrillClock } from '../../core/input/drillClock';
 import { playlistConfig, currentStep, reachedGoal } from '../../core/playlists/runtime';
 import { soundEngine } from '../../core/audio/soundEngine';
@@ -7,7 +8,6 @@ import type {
   ModuleId,
   NormalizedInputEvent,
   SessionResult,
-  TimingEvent,
 } from '../../core/types';
 import { useCpsConfigStore } from './configStore';
 import type {
@@ -34,20 +34,38 @@ function round1(v: number): number {
   return Math.round(v * 10) / 10;
 }
 
-function computeStdDev(values: readonly number[]): number | null {
-  if (values.length < 2) return null;
-  const mean = values.reduce((a, b) => a + b, 0) / values.length;
-  const variance = values.reduce((acc, v) => acc + (v - mean) * (v - mean), 0) / values.length;
-  return round1(Math.sqrt(variance));
-}
+// The detailed click samples remain available in the final summary. Updating
+// the 50 Hz HUD must have the same cost on click 36,000 as on click 10.
+class ClickStats {
+  private intervals = 0;
+  private meanInterval = 0;
+  private squaredDeviation = 0;
+  private drift = 0;
+  private clicks = 0;
+  maxDriftPx = 0;
+  hitsInside = 0;
 
-function computeStabilityPercent(intervals: readonly number[]): number {
-  if (intervals.length < 2) return 100;
-  const mean = intervals.reduce((a, b) => a + b, 0) / intervals.length;
-  if (mean <= 0) return 0;
-  const stdDev = computeStdDev(intervals) ?? 0;
-  const cv = stdDev / mean;
-  return round1(clamp((1 - cv) * 100, 0, 100));
+  add({ driftPx, intervalMs, insideTarget }: CpsClickSample) {
+    this.clicks++;
+    this.drift += driftPx;
+    this.maxDriftPx = Math.max(this.maxDriftPx, driftPx);
+    if (insideTarget) this.hitsInside++;
+    if (intervalMs === null) return;
+    // Welford's update for the population variance of the click intervals.
+    const delta = intervalMs - this.meanInterval;
+    this.meanInterval += delta / ++this.intervals;
+    this.squaredDeviation += delta * (intervalMs - this.meanInterval);
+  }
+
+  get avgDriftPx() { return this.clicks ? round1(this.drift / this.clicks) : 0; }
+  get intervalStdDevMs() {
+    return this.intervals < 2 ? null : round1(Math.sqrt(Math.max(0, this.squaredDeviation / this.intervals)));
+  }
+  get stabilityPercent() {
+    if (this.intervals < 2) return 100;
+    if (this.meanInterval <= 0) return 0;
+    return round1(clamp((1 - (this.intervalStdDevMs ?? 0) / this.meanInterval) * 100, 0, 100));
+  }
 }
 
 export type CpsListener = (snapshot: CpsSnapshot) => void;
@@ -69,6 +87,7 @@ export class CpsEngine {
 
   // CPS Stability state
   private clickSamples: CpsClickSample[] = [];
+  private stats = new ClickStats();
   private peakCps = 0;
   private targetX = ARENA_WIDTH / 2;
   private targetY = ARENA_HEIGHT / 2;
@@ -81,7 +100,7 @@ export class CpsEngine {
   private cursorY: number | null = null;
   private pointerInsideTargetEl = false;
 
-  private rawEvents: TimingEvent[] = [];
+  private readonly eventHistory = new RecentTimingEvents(MAX_STORED_EVENTS);
   private summary: CpsSummary | null = null;
   private attached = false;
 
@@ -156,17 +175,8 @@ export class CpsEngine {
     const currentCps = this.computeSlidingCps(now);
     const avgCps =
       cpsElapsedMs > 150 ? round1((this.clickSamples.length / cpsElapsedMs) * 1000) : 0;
-    const intervals = this.clickSamples
-      .map((s) => s.intervalMs)
-      .filter((v): v is number => v !== null);
-    const liveStabilityPercent = computeStabilityPercent(intervals);
-
-    const drifts = this.clickSamples.map((s) => s.driftPx);
-    const liveAvgDriftPx =
-      drifts.length > 0 ? round1(drifts.reduce((a, b) => a + b, 0) / drifts.length) : 0;
-    const liveMaxDriftPx = drifts.length > 0 ? round1(Math.max(...drifts)) : 0;
-
-    const insideCount = this.clickSamples.filter((s) => s.insideTarget).length;
+    const { stabilityPercent: liveStabilityPercent, avgDriftPx: liveAvgDriftPx,
+      maxDriftPx: liveMaxDriftPx, hitsInside: insideCount } = this.stats;
     const liveTargetHitPercent =
       cfg.cpsMovingTarget && this.clickSamples.length > 0
         ? round1((insideCount / this.clickSamples.length) * 100)
@@ -237,7 +247,8 @@ export class CpsEngine {
 
   private resetInternalState(): void {
     this.clickSamples = [];
-    this.rawEvents = [];
+    this.stats = new ClickStats();
+    this.eventHistory.clear();
     this.summary = null;
     this.peakCps = 0;
     this.anchorX = null;
@@ -330,14 +341,15 @@ export class CpsEngine {
     };
 
     this.clickSamples.push(sample);
+    this.stats.add(sample);
 
     const curCps = this.computeSlidingCps(now);
     if (curCps > this.peakCps) {
       this.peakCps = curCps;
     }
 
-    this.rawEvents.push({
-      id: `cps-${this.rawEvents.length + 1}`,
+    this.eventHistory.push({
+      id: `cps-${this.eventHistory.total + 1}`,
       timestamp: now,
       deltaMs: intervalMs ?? 0,
       action: this.activeConfig.cpsButton,
@@ -356,7 +368,7 @@ export class CpsEngine {
     if (this.phase !== 'running' || this.clock.paused) return;
     const now = this.clock.now();
     if (currentStep('cps-drift')) {
-      const hits = this.activeConfig.cpsMovingTarget ? this.clickSamples.filter(c => c.insideTarget).length : this.clickSamples.length;
+      const hits = this.activeConfig.cpsMovingTarget ? this.stats.hitsInside : this.clickSamples.length;
       if (reachedGoal(now - this.runStartedAtPerf, hits)) return this.finishCpsRun();
     }
     const dtSec = Math.min(0.1, Math.max(0, (now - this.lastFramePerf) / 1000));
@@ -422,18 +434,7 @@ export class CpsEngine {
     this.lastDurationMs = durationMs;
     const totalClicks = this.clickSamples.length;
     const avgCps = durationMs > 0 && totalClicks > 0 ? round1((totalClicks / durationMs) * 1000) : 0;
-    const intervals = this.clickSamples
-      .map((s) => s.intervalMs)
-      .filter((v): v is number => v !== null);
-    const intervalStdDevMs = computeStdDev(intervals);
-    const stabilityScorePercent = computeStabilityPercent(intervals);
-
-    const drifts = this.clickSamples.map((s) => s.driftPx);
-    const avgDriftPx =
-      drifts.length > 0 ? round1(drifts.reduce((a, b) => a + b, 0) / drifts.length) : 0;
-    const maxDriftPx = drifts.length > 0 ? round1(Math.max(...drifts)) : 0;
-
-    const hitsInside = this.clickSamples.filter((s) => s.insideTarget).length;
+    const { intervalStdDevMs, stabilityPercent: stabilityScorePercent, avgDriftPx, maxDriftPx, hitsInside } = this.stats;
     const targetHitPercent =
       this.activeConfig.cpsMovingTarget && totalClicks > 0
         ? round1((hitsInside / totalClicks) * 100)
@@ -475,7 +476,7 @@ export class CpsEngine {
             ...(isEndless ? { endless: true } : {}),
           },
         },
-        events: this.rawEvents.slice(-MAX_STORED_EVENTS),
+        events: this.eventHistory.snapshot(),
         notes: `${sessionMode} · ${avgCps.toFixed(1)} CPS · Drift ${avgDriftPx.toFixed(1)}px`,
       };
       useAppStore.getState().addSession(session);

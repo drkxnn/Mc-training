@@ -41,10 +41,12 @@ export function bindEditor(canvas: HTMLCanvasElement, model: BlueprintEditor, st
   terrain.syncWorld(world);
   const ray = new THREE.Raycaster();
   const pointer = new THREE.Vector2();
+  const cameraDirection = new THREE.Vector3();
   const keys = new Set<string>();
   const doc = canvas.ownerDocument;
   let hover = false, dirty = true, label = '', flyDistance = 10;
-  orbit.addEventListener('change', () => { dirty = true; });
+  const changed = () => { dirty = true; };
+  orbit.addEventListener('change', changed);
   let press: { x: number; y: number; button: number; pointer: number; dragged: boolean } | undefined;
 
   function resize() {
@@ -144,7 +146,7 @@ export function bindEditor(canvas: HTMLCanvasElement, model: BlueprintEditor, st
       markers.preview(model, world);
       return tell('Außerhalb des Baurasters');
     }
-    const forward = camera.getWorldDirection(new THREE.Vector3());
+    const forward = camera.getWorldDirection(cameraDirection);
     // Place actors looking horizontally in the camera direction. A high
     // orbit angle should not force them to stare down at their own feet.
     const look = { yaw: Math.round(Math.atan2(-forward.x, forward.z) * 180 / Math.PI), pitch: 0 };
@@ -180,7 +182,10 @@ export function bindEditor(canvas: HTMLCanvasElement, model: BlueprintEditor, st
       }
       return;
     }
-    if (e.code === 'Escape') return model.choose(model.tool);
+    if (e.code === 'Escape') {
+      resetInput();
+      return model.choose(model.tool);
+    }
     if (e.code === 'KeyF') { fit(); dirty = true; return; }
     if (e.code === 'KeyQ' || e.code === 'KeyE') {
       const by = e.code === 'KeyQ' ? -45 : 45;
@@ -190,7 +195,7 @@ export function bindEditor(canvas: HTMLCanvasElement, model: BlueprintEditor, st
     if (model.cameraMode !== 'fly' || !['KeyW','KeyS','KeyA','KeyD','ShiftLeft','ShiftRight','Space'].includes(e.code)) return;
     if (e.code === 'Space' && e.target instanceof HTMLButtonElement) return;
     e.preventDefault();
-    keys.add(e.code);
+    if (!e.repeat) keys.add(e.code);
   };
   const keyUp = (e: KeyboardEvent) => keys.delete(e.code);
   function updatePointer(e: PointerEvent) {
@@ -214,7 +219,7 @@ export function bindEditor(canvas: HTMLCanvasElement, model: BlueprintEditor, st
     if (!orbit.enabled && press.dragged) {
       camera.rotation.y -= e.movementX * .004;
       camera.rotation.x = THREE.MathUtils.clamp(camera.rotation.x - e.movementY * .004, -1.55, 1.55);
-      orbit.target.copy(camera.position).addScaledVector(camera.getWorldDirection(new THREE.Vector3()), flyDistance);
+      orbit.target.copy(camera.position).addScaledVector(camera.getWorldDirection(cameraDirection), flyDistance);
     }
   }
   function pointerUp(e: PointerEvent) {
@@ -231,6 +236,7 @@ export function bindEditor(canvas: HTMLCanvasElement, model: BlueprintEditor, st
   doc.addEventListener('keydown', keyDown, opts);
   doc.addEventListener('keyup', keyUp, opts);
   window.addEventListener('blur', resetInput, opts);
+  doc.addEventListener('visibilitychange', resetInput, opts);
   canvas.addEventListener('pointerdown', pointerDown, opts);
   canvas.addEventListener('pointermove', pointerMove, opts);
   canvas.addEventListener('pointerleave', leave, opts);
@@ -277,6 +283,7 @@ export function bindEditor(canvas: HTMLCanvasElement, model: BlueprintEditor, st
     events.abort();
     cancelAnimationFrame(frameId);
     observer.disconnect();
+    orbit.removeEventListener('change', changed);
     orbit.dispose();
     terrain.dispose();
     markers.dispose();

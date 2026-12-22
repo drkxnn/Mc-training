@@ -27,13 +27,16 @@ export class TrajectoryMeshes {
   private readonly sphere = new THREE.SphereGeometry(1, 12, 10);
   private readonly ringGeo = new THREE.RingGeometry(0.75, 1.15, 20);
   private readonly models = new Map<string, TrajectoryModel>();
+  private readonly activeIds = new Set<string>();
 
   constructor() {
     this.ringGeo.rotateX(-Math.PI / 2);
   }
 
   sync(trajectories: readonly RenderTrajectory[]) {
-    const activeIds = new Set(trajectories.map((t) => t.id));
+    const { activeIds } = this;
+    activeIds.clear();
+    for (const trajectory of trajectories) activeIds.add(trajectory.id);
     for (const [id, model] of this.models) {
       if (activeIds.has(id)) continue;
       this.releaseModel(model);
@@ -76,14 +79,23 @@ export class TrajectoryMeshes {
 
       const count = item.points.length;
       if (count >= 2) {
-        const coords = new Float32Array(count * 3);
+        // Replacing an uploaded attribute leaves its old WebGL buffer outside
+        // geometry.dispose(). Grow geometrically and release the old geometry first.
+        let positions = model.lineGeometry.getAttribute('position');
+        if (!positions || positions.count < count) {
+          if (positions) {
+            model.lineGeometry.dispose();
+            model.line.geometry = model.lineGeometry = new THREE.BufferGeometry();
+          }
+          const capacity = Math.max(64, 2 ** Math.ceil(Math.log2(count)));
+          positions = new THREE.BufferAttribute(new Float32Array(capacity * 3), 3).setUsage(THREE.DynamicDrawUsage);
+          model.lineGeometry.setAttribute('position', positions);
+        }
         for (let i = 0; i < count; i++) {
           const pt = item.points[i];
-          coords[i * 3] = pt.x;
-          coords[i * 3 + 1] = pt.y;
-          coords[i * 3 + 2] = pt.z;
+          positions.setXYZ(i, pt.x, pt.y, pt.z);
         }
-        model.lineGeometry.setAttribute('position', new THREE.BufferAttribute(coords, 3));
+        positions.needsUpdate = true;
         model.lineGeometry.setDrawRange(0, count);
         model.line.visible = true;
       } else {
@@ -124,6 +136,7 @@ export class TrajectoryMeshes {
   dispose() {
     for (const model of this.models.values()) this.releaseModel(model);
     this.models.clear();
+    this.activeIds.clear();
     this.sphere.dispose();
     this.ringGeo.dispose();
   }

@@ -24,12 +24,12 @@ function defaultColor(pos: Vec3, block: BlockState) {
 }
 
 function key(p: Vec3) {
-  return [p.x, p.y, p.z].join(',');
+  return `${p.x},${p.y},${p.z}`;
 }
 
-export function blockTransform(p: Vec3, block: BlockState, padding = 0) {
+export function blockTransform(p: Vec3, block: BlockState, padding = 0, target = new THREE.Matrix4()) {
   const b = block.bounds;
-  return new THREE.Matrix4().makeScale(
+  return target.makeScale(
     b.maxX - b.minX + padding, b.maxY - b.minY + padding, b.maxZ - b.minZ + padding,
   ).setPosition(
     p.x + (b.minX + b.maxX) / 2, p.y + (b.minY + b.maxY) / 2, p.z + (b.minZ + b.maxZ) / 2,
@@ -55,6 +55,10 @@ export class VoxelMeshes {
   private readonly ladderMap = voxelTexture('ladder');
   private readonly waterMap = voxelTexture('water');
   private readonly neutral = new THREE.Color(0x9ca8b5);
+  private readonly faceColor = new THREE.Color();
+  private readonly inkColor = new THREE.Color();
+  private readonly transform = new THREE.Matrix4();
+  private readonly point = new THREE.Vector3();
   private preset: GraphicPreset = 'modern-clean';
   private dark = false;
   private readonly edgeMaterial = new THREE.LineBasicMaterial({
@@ -126,8 +130,7 @@ export class VoxelMeshes {
     // Dynamic arena bounds would otherwise require a full scan on each placement.
     this.faces.frustumCulled = this.lines.frustumCulled = false;
     this.group.add(this.faces, this.lines);
-    this.cells.forEach((_, i) => this.write(i));
-    this.updateCounts();
+    this.writeAll();
   }
 
   blockColor(pos: Vec3, block: BlockState, placed = false) {
@@ -139,7 +142,7 @@ export class VoxelMeshes {
     const { pos, block } = this.cells[i];
     const placed = this.world?.getSurface(pos.x, pos.y, pos.z) === 'player_placed';
     const color = this.blockColor(pos, block, placed);
-    const face = new THREE.Color(color);
+    const face = this.faceColor.setHex(color);
     const neutral = !block.surface && !block.goal && !placed && !block.kind?.startsWith('bed_');
     const pattern = terrainPattern(block, placed, neutral && pos.y === 0 && color === 0xa8c0d4);
     this.tiles.setX(i, tileIndex(pattern));
@@ -153,30 +156,47 @@ export class VoxelMeshes {
     this.faces.setColorAt(i, face);
     // Contrast against the actual face color, including custom arena palettes.
     const luminance = .2126 * face.r + .7152 * face.g + .0722 * face.b;
-    const ink = new THREE.Color(luminance < .075 ? 0x8495ad : placed ? 0x3a3530 : 0x2b2e33);
+    const ink = this.inkColor.setHex(luminance < .075 ? 0x8495ad : placed ? 0x3a3530 : 0x2b2e33);
     const vertices = this.edges.attributes.position.count;
     for (let j = 0; j < vertices; j++) this.strokes.setXYZ(i * vertices + j, ink.r, ink.g, ink.b);
   }
 
-  private markColors() {
-    if (!this.faces.instanceColor) return;
-    for (const attr of [this.faces.instanceColor, this.strokes, this.tiles]) {
-      attr.clearUpdateRanges();
-      attr.needsUpdate = true;
-    }
+  private markAll(attr: THREE.BufferAttribute) {
+    // Keep an explicit range even if a single cell changes before the next draw.
+    const size = attr === this.positions || attr === this.strokes ? this.edges.attributes.position.count * 3 : attr.itemSize;
+    attr.clearUpdateRanges();
+    if (this.cells.length) attr.addUpdateRange(0, this.cells.length * size);
+    attr.needsUpdate = true;
   }
 
-  private write(i: number) {
+  private markColors() {
+    if (this.faces.instanceColor) this.markAll(this.faces.instanceColor);
+    this.markAll(this.strokes);
+    this.markAll(this.tiles);
+  }
+
+  private writeAll() {
+    // One upload on a map change. A separate range per attribute per block
+    // would otherwise queue thousands of entries before the first draw.
+    for (let i = 0; i < this.cells.length; i++) this.write(i, false);
+    this.markColors();
+    this.markAll(this.faces.instanceMatrix);
+    this.markAll(this.positions);
+    this.updateCounts();
+  }
+
+  private write(i: number, incremental = true) {
     const { pos, block } = this.cells[i];
-    const transform = blockTransform(pos, block);
+    const transform = blockTransform(pos, block, 0, this.transform);
     this.faces.setMatrixAt(i, transform);
     this.writeColor(i);
     const edge = this.edges.attributes.position;
-    const point = new THREE.Vector3();
+    const point = this.point;
     for (let j = 0; j < edge.count; j++) {
       point.fromBufferAttribute(edge, j).applyMatrix4(transform);
       this.positions.setXYZ(i * edge.count + j, point.x, point.y, point.z);
     }
+    if (!incremental) return;
     for (const attr of [this.faces.instanceMatrix, this.faces.instanceColor!, this.tiles, this.positions, this.strokes]) {
       const size = attr === this.positions || attr === this.strokes ? edge.count * 3 : attr.itemSize;
       attr.addUpdateRange(i * size, size);
@@ -263,8 +283,7 @@ export class VoxelMeshes {
     if (this.cells.length > this.capacity) {
       this.allocate(2 ** Math.ceil(Math.log2(this.cells.length + 1)));
     } else {
-      this.cells.forEach((_, i) => this.write(i));
-      this.updateCounts();
+      this.writeAll();
     }
     this.unsubscribe = world.subscribe((pos, block) => {
       if (block) this.addBlockMesh(pos, block);

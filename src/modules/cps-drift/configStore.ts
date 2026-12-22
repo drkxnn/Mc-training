@@ -1,6 +1,7 @@
 import { migrateLimits } from '../../core/storage/endlessMigration';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import { localPersistence } from '../../core/storage/localPersistence';
 import type {
   CpsButtonChoice,
   CpsDurationSec,
@@ -65,7 +66,7 @@ export const useCpsConfigStore = create<CpsConfigStoreState>()(
     }),
     {
       name: CPS_STORAGE_KEY,
-      version: 2,
+      ...localPersistence(2),
       migrate: raw => ({ config: sanitizeConfig(migrateLimits('cps-drift', raw)) }),
       partialize: (state) => ({ config: state.config }),
       merge: (persisted, current) => {

@@ -115,6 +115,7 @@ export class InputManager {
     window.addEventListener('wheel', this.handleWheel, { passive: false, capture: true });
     window.addEventListener('contextmenu', this.handleContextMenu, { capture: true });
     window.addEventListener('blur', this.handleWindowBlur);
+    window.document?.addEventListener('visibilitychange', this.handleVisibility);
   }
 
   public stop(): void {
@@ -129,6 +130,7 @@ export class InputManager {
     window.removeEventListener('wheel', this.handleWheel, { capture: true });
     window.removeEventListener('contextmenu', this.handleContextMenu, { capture: true });
     window.removeEventListener('blur', this.handleWindowBlur);
+    window.document?.removeEventListener('visibilitychange', this.handleVisibility);
     this.cancelCapture();
     this.clearPressed();
   }
@@ -139,6 +141,7 @@ export class InputManager {
 
   public setTrainingActive(active: boolean): void {
     this.trainingActive = active;
+    if (!active) this.clearPressed();
   }
 
   public setOptions(partial: Partial<InputManagerOptions>): void {
@@ -290,6 +293,7 @@ export class InputManager {
   private handleKeyDown = (e: KeyboardEvent): void => {
     if (this.overlayActive) return;
     const code = e.code || e.key;
+    if (code === 'Escape') this.clearPressed();
 
     if (this.activeCapture) {
       e.preventDefault();
@@ -306,7 +310,8 @@ export class InputManager {
       return;
     }
 
-    if (this.options.ignoreKeyRepeat && e.repeat) {
+    // A held key can resume repeating after focus returns, without a new press.
+    if (e.repeat && (this.options.ignoreKeyRepeat || !this.pressedCodes.has(code))) {
       return;
     }
 
@@ -314,9 +319,8 @@ export class InputManager {
       e.preventDefault();
     }
 
-    const wasPressed = this.pressedCodes.has(code);
-    this.pressedCodes.add(code);
-    if (!wasPressed) {
+    if (code !== 'Escape' && !this.pressedCodes.has(code)) {
+      this.pressedCodes.add(code);
       this.notifyPressedChange();
     }
 
@@ -410,6 +414,10 @@ export class InputManager {
     if (this.activeCapture || (this.trainingActive && this.options.preventContextMenuDuringTraining)) {
       e.preventDefault();
     }
+  };
+
+  private handleVisibility = (): void => {
+    if (window.document.hidden) this.clearPressed();
   };
 
   private handleWindowBlur = (): void => {

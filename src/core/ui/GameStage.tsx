@@ -68,9 +68,8 @@ function ActiveGame({ module, mode, children, preview = false, onExit, onFinish,
     connect(game: GameDriver) {
       driver.current = game;
       if (status.current.error) return;
-      // Pointer lock needs the click's activation before fullscreen consumes it.
       game.start();
-      requestFullscreen(stage.current);
+      if (!game.usesPointerLock) requestFullscreen(stage.current);
     },
     report(next: GameStatus) {
       if (done.current) return;
@@ -87,6 +86,8 @@ function ActiveGame({ module, mode, children, preview = false, onExit, onFinish,
       } else if (next.phase === 'paused' && (previous.phase !== 'paused' || previous.replay)) {
         change('paused');
       } else if (next.phase === 'running' && previous.phase !== 'running') {
+        // Fullscreen consumes the gesture, including the fallback if raw input was rejected.
+        if (driver.current?.usesPointerLock) requestFullscreen(stage.current);
         change('game');
       }
     },
@@ -99,7 +100,8 @@ function ActiveGame({ module, mode, children, preview = false, onExit, onFinish,
 
   useLayoutEffect(() => {
     function pause() {
-      if (screen !== 'game' || done.current || status.current.replay) return;
+      if (screen !== 'game' || done.current) return;
+      if (status.current.replay) return driver.current?.stopFail?.();
       driver.current?.pause();
       change('paused');
     }
@@ -139,7 +141,7 @@ function ActiveGame({ module, mode, children, preview = false, onExit, onFinish,
     setError('');
     change('game');
     driver.current?.resume();
-    requestFullscreen(stage.current);
+    if (!driver.current?.usesPointerLock) requestFullscreen(stage.current);
   }
   function finish() {
     if (!driver.current || status.current.phase === 'idle' || status.current.phase === 'failed') onExit();

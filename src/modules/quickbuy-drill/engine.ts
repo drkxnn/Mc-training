@@ -1,3 +1,4 @@
+import { RecentTimingEvents } from '../../core/analytics/recentTimingEvents';
 import { DrillClock } from '../../core/input/drillClock';
 import { playlistConfig, currentStep, reachedGoal } from '../../core/playlists/runtime';
 import { soundEngine } from '../../core/audio/soundEngine';
@@ -8,7 +9,6 @@ import type {
   ModuleId,
   NormalizedInputEvent,
   SessionResult,
-  TimingEvent,
   TimingOutcome,
 } from '../../core/types';
 import {
@@ -217,7 +217,7 @@ export class QuickbuyDrillEngine {
 
   private itemDurationsMs: number[] = [];
   private slotAccMap = new Map<number, SlotAcc>();
-  private rawEvents: TimingEvent[] = [];
+  private readonly eventHistory = new RecentTimingEvents(MAX_STORED_EVENTS);
   private lastFeedback: QuickbuyFeedback | null = null;
   private summary: QuickbuySummary | null = null;
 
@@ -359,7 +359,7 @@ export class QuickbuyDrillEngine {
     this.elapsedMs = 0;
     this.itemDurationsMs = [];
     this.slotAccMap.clear();
-    this.rawEvents = [];
+    this.eventHistory.clear();
     this.lastFeedback = null;
     this.summary = null;
 
@@ -618,8 +618,8 @@ export class QuickbuyDrillEngine {
 
     this.recordSlotLatency(slotIndex, itemId, req.itemName, reactionMs);
 
-    this.rawEvents.push({
-      id: `qb-${this.rawEvents.length + 1}`,
+    this.eventHistory.push({
+      id: `qb-${this.eventHistory.total + 1}`,
       timestamp: event.timestamp,
       deltaMs: reactionMs,
       action: event.action,
@@ -714,8 +714,8 @@ export class QuickbuyDrillEngine {
       }
     }
 
-    this.rawEvents.push({
-      id: `qb-${this.rawEvents.length + 1}`,
+    this.eventHistory.push({
+      id: `qb-${this.eventHistory.total + 1}`,
       timestamp: event.timestamp,
       deltaMs: Math.max(0, round1(event.timestamp - this.itemPromptedAtPerf)),
       action: event.action,
@@ -921,7 +921,7 @@ export class QuickbuyDrillEngine {
             ...(this.runConfig.ordersCount === 0 ? { endless: true } : {}),
           },
         },
-        events: this.rawEvents.slice(-MAX_STORED_EVENTS),
+        events: this.eventHistory.snapshot(),
         notes: `${this.completedOrders.length} Listen · ${
           this.runConfig.hotkeyAssign ? 'Hotkey-Assign' : 'Klick'
         } · Ø ${avgItemMs !== null ? `${avgItemMs.toFixed(0)} ms/Item` : '–'}`,

@@ -24,7 +24,6 @@ export interface TrainingRun {
   getGhostPose?(): GhostFrame | null;
   getTargetBoxes?(): readonly RenderTargetBox[];
   advance(deltaMs: number): void;
-  restartAttempt?(): void;
   onInput?(event: NormalizedInputEvent): void;
   /** A live in-game menu temporarily releases mouse capture without freezing physics. */
   readonly menuOpen?: boolean;
@@ -183,13 +182,15 @@ export class TrainingController<R extends TrainingRun> {
   restart = () => {
     if (this.replay?.active) return;
     if (!this.active) return this.start();
+    // A checkpoint retry belongs to a run. The global shortcut starts a new
+    // run, including its counters, recorder and input delays, on the same canvas.
+    if (this.inMenu) this.closeMenu();
     this.bridge?.restart();
-    this.run.restartAttempt?.();
-    if (!this.run.restartAttempt || this.run.done) {
-      this.run.dispose();
-      this.run = this.create(this.read);
-      this.startedAt = new Date().toISOString();
-    }
+    this.run.dispose();
+    this.run = this.create(this.read);
+    this.startedAt = new Date().toISOString();
+    this.error = this.resultModuleId = '';
+    this.replayWritten = false;
     this.rematchSeconds = null;
     this.result = undefined;
     this.saved = false;

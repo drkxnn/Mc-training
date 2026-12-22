@@ -1,6 +1,7 @@
 import { migrateLimits } from '../../core/storage/endlessMigration';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import { localPersistence } from '../../core/storage/localPersistence';
 import type {
   QuickbuyDrillConfig,
   QuickbuyItemDefinition,
@@ -201,7 +202,7 @@ export const useQuickbuyConfigStore = create<QuickbuyConfigStoreState>()(
     }),
     {
       name: QUICKBUY_STORAGE_KEY,
-      version: 2,
+      ...localPersistence(2),
       migrate: raw => ({ config: sanitizeConfig(migrateLimits('quickbuy-drill', raw)) }),
       partialize: (state) => ({ config: state.config }),
       merge: (persisted, current) => {

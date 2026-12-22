@@ -14,6 +14,7 @@ export interface RunOutcome {
   durationMs?: number;
 }
 export interface GameDriver {
+  usesPointerLock: boolean;
   start(): void;
   pause(): void;
   resume(): void;
@@ -108,6 +109,7 @@ export function useDrill<S extends Snapshot>(engine: Engine<S>, setup: () => voi
       });
     });
     return {
+      usesPointerLock: !engine.clock,
       start,
       pause() {
         if (engine.clock) {

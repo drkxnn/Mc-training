@@ -1,6 +1,7 @@
 import { migrateLimits } from '../../core/storage/endlessMigration';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import { localPersistence } from '../../core/storage/localPersistence';
 import {
   loadGhostTrackFromStorage, saveGhostTrackToStorage, type GhostTrack,
 } from '../../core/physics/mc189';
@@ -14,9 +15,8 @@ export const defaults: BridgeConfig = {
 };
 
 function getBrowserStorage() {
-  return typeof globalThis !== 'undefined' && 'localStorage' in globalThis
-    ? globalThis.localStorage
-    : null;
+  try { return typeof window === 'undefined' ? null : window.localStorage; }
+  catch { return null; }
 }
 
 export function bridgeGhostKey(axis: BridgeConfig['axis'], distance: BridgeConfig['distance']) {
@@ -39,7 +39,7 @@ export const useBridgeConfig = create<{
   update: patch => set(s => ({ config: { ...s.config, ...patch } })),
 }), {
   name: 'mc-trainer:bridge-rhythm:v2',
-  version: 1,
+  ...localPersistence(1),
   migrate: raw => ({ config: { ...defaults, ...migrateLimits('bridge-rhythm', raw) } }),
   merge(raw, current) {
     const c = (raw as Partial<typeof current> | undefined)?.config;

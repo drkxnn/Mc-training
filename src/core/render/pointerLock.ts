@@ -25,8 +25,13 @@ export class CanvasPointerLock {
     this.doc.addEventListener('fullscreenchange', this.fullscreenChanged);
     this.doc.addEventListener('pointerlockerror', this.failed);
     this.doc.addEventListener('keydown', this.keyDown);
+    this.doc.addEventListener('visibilitychange', this.visibilityChanged);
     this.doc.defaultView?.addEventListener('blur', this.release);
   }
+
+  private visibilityChanged = () => {
+    if (this.doc.hidden) this.release();
+  };
 
   private fullscreenChanged = () => {
     // Browsers may consume Escape without dispatching a keydown.
@@ -63,7 +68,7 @@ export class CanvasPointerLock {
   };
 
   request = async () => {
-    if (this.disposed || !this.enabled || this.pending || this.locked) return;
+    if (this.disposed || this.doc.hidden || !this.enabled || this.pending || this.locked) return;
     if (!this.canvas.requestPointerLock) {
       this.handlers.onLockError?.('Dieser Browser unterstützt Pointer Lock nicht.');
       return;
@@ -86,7 +91,13 @@ export class CanvasPointerLock {
       } else {
         await request;
       }
-      if (attempt !== this.attempt) return;
+      if (attempt !== this.attempt) {
+        // The permission prompt may resolve after blur or a detached canvas.
+        // Leave an already remounted owner of the same element alone.
+        if (!this.pending && !this.locked && (!this.disposed || !this.canvas.isConnected) &&
+          this.doc.pointerLockElement === this.canvas) this.doc.exitPointerLock();
+        return;
+      }
       this.awaitingPromise = false;
       if (this.doc.pointerLockElement === this.canvas) this.changed();
     } catch {
@@ -109,12 +120,14 @@ export class CanvasPointerLock {
   };
 
   dispose() {
+    if (this.disposed) return;
     this.disposed = true;
     this.canvas.removeEventListener('click', this.request);
     this.doc.removeEventListener('pointerlockchange', this.changed);
     this.doc.removeEventListener('fullscreenchange', this.fullscreenChanged);
     this.doc.removeEventListener('pointerlockerror', this.failed);
     this.doc.removeEventListener('keydown', this.keyDown);
+    this.doc.removeEventListener('visibilitychange', this.visibilityChanged);
     this.doc.defaultView?.removeEventListener('blur', this.release);
     this.release();
   }

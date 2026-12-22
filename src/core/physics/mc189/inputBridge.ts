@@ -10,7 +10,7 @@ type SettingsSource = () => { settings: Pick<AppSettings, 'mcSensitivity'>; keyb
 export function createInputBridge(manager: InputSource, getState: SettingsSource, canvas?: Element) {
   const doc = canvas?.ownerDocument;
   let disposed = false;
-  const active = () => !disposed && (!canvas || doc?.pointerLockElement === canvas);
+  const active = () => !disposed && !doc?.hidden && (!canvas || doc?.pointerLockElement === canvas);
   const suppressed = new Set<string>();
   let attack: number[] = [], use: number[] = [];
   let dx = 0, dy = 0;
@@ -56,6 +56,7 @@ export function createInputBridge(manager: InputSource, getState: SettingsSource
   if (canvas) reset();
   doc?.addEventListener('mousemove', move);
   doc?.addEventListener('pointerlockchange', lockChanged);
+  doc?.addEventListener('visibilitychange', lockChanged);
   doc?.defaultView?.addEventListener('blur', reset);
 
   return {
@@ -98,6 +99,7 @@ export function createInputBridge(manager: InputSource, getState: SettingsSource
       unsubscribe();
       doc?.removeEventListener('mousemove', move);
       doc?.removeEventListener('pointerlockchange', lockChanged);
+      doc?.removeEventListener('visibilitychange', lockChanged);
       doc?.defaultView?.removeEventListener('blur', reset);
       reset();
     },

@@ -1,3 +1,4 @@
+import { RecentTimingEvents } from '../../core/analytics/recentTimingEvents';
 import { held, pearlBar } from '../../core/ui/hotbar';
 import { playlistConfig, currentStep, reachedGoal } from '../../core/playlists/runtime';
 import { soundEngine } from '../../core/audio/soundEngine';
@@ -29,7 +30,6 @@ import type {
   ModuleId,
   NormalizedInputEvent,
   SessionResult,
-  TimingEvent,
 } from '../../core/types';
 import {
   blockColorForPearlArena,
@@ -144,7 +144,8 @@ export class PearlTrainerRun {
   bestStreak = 0;
 
   readonly throws: ThrowRecord[] = [];
-  readonly rawEvents: TimingEvent[] = [];
+  private readonly eventHistory = new RecentTimingEvents(MAX_STORED_EVENTS);
+  get rawEvents() { return this.eventHistory.snapshot(); }
   lastDiagnosis: ThrowDiagnosis | null = null;
   postThrowTrail: PostThrowTrail | null = null;
   statusBanner: string | null = null;
@@ -170,6 +171,11 @@ export class PearlTrainerRun {
   private obstacleRoundSeed = 0;
 
   private unsubscribeSim?: () => void;
+  private unsubscribePreview?: () => void;
+  private preview?: {
+    posX: number; posY: number; posZ: number; eyeHeight: number; yaw: number; pitch: number;
+    trajectory: ReturnType<typeof predictEnderPearlTrajectory>;
+  };
   private readonly readRawInput: () => TickInput;
   private readonly random: () => number;
   private readonly seed?: number;
@@ -355,6 +361,19 @@ export class PearlTrainerRun {
     }
   }
 
+  private predictArc() {
+    // Smooth rendering often samples the same launch pose many times. A mouse
+    // turn can change it even before the next tick, so tick count is no cache key.
+    const { posX, posY, posZ, eyeHeight, yaw, pitch } = this.sim.player;
+    const prev = this.preview;
+    if (prev && prev.posX === posX && prev.posY === posY && prev.posZ === posZ &&
+      prev.eyeHeight === eyeHeight && prev.yaw === yaw && prev.pitch === pitch) return prev.trajectory;
+    this.unsubscribePreview ??= this.sim.world.subscribe(() => { this.preview = undefined; });
+    const trajectory = predictEnderPearlTrajectory(this.sim, MAX_PEARL_FLIGHT_TICKS);
+    this.preview = { posX, posY, posZ, eyeHeight, yaw, pitch, trajectory };
+    return trajectory;
+  }
+
   /**
    * Produces 3D trajectories for Mc189Renderer:
    * - Live 1.8.9 Arc-Preview (strictly via predictEnderPearlTrajectory) when Practice + enabled
@@ -404,7 +423,7 @@ export class PearlTrainerRun {
       this.attemptState === 'aiming' &&
       !this.done
     ) {
-      const predicted = predictEnderPearlTrajectory(this.sim, MAX_PEARL_FLIGHT_TICKS);
+      const predicted = this.predictArc();
       let impactColor = 0xef4444; // miss / void
       if (predicted.impact) {
         const hitTarget = targetAt(this.scenario, predicted.impact.blockPos);
@@ -458,6 +477,8 @@ export class PearlTrainerRun {
   }
 
   private clearAttempt() {
+    this.unsubscribePreview?.();
+    this.unsubscribePreview = this.preview = undefined;
     this.unsubscribeSim?.();
     this.unsubscribeSim = undefined;
     this.recorder.dispose();
@@ -881,7 +902,7 @@ export class PearlTrainerRun {
     };
     this.throws.push(record);
 
-    this.rawEvents.push({
+    this.eventHistory.push({
       id: `pearl-${record.attemptIndex}`,
       timestamp: record.timestampMs,
       action: 'useItem',
@@ -1058,7 +1079,7 @@ export class PearlTrainerRun {
             ...(avgMissDeviationBlocks !== null ? { avgMissDeviationBlocks } : {}),
           },
         },
-        events: this.rawEvents.slice(-MAX_STORED_EVENTS),
+        events: this.eventHistory.snapshot(),
         notes,
       };
       record3dSession(session, this.recorder);
@@ -1174,10 +1195,16 @@ export class PearlTrainerEngine {
     const { keybinds } = useAppStore.getState();
 
     if (isRestartInput(event) && !this.replay?.active && this.phase !== 'idle') {
+      if (this.phase === 'finished') return this.start();
       this.bridge?.restart();
+      this.run.dispose();
+      this.run = this.createRun(this.runConfig);
+      this.startedAtIso = new Date().toISOString();
+      this.summary = null;
       this.lastHudNotifyPerf = this.lastFramePerf = performance.now();
-      this.manualReset();
-      if (this.phase !== 'running') this.start();
+      if (this.phase === 'paused') this.start();
+      else queueMicrotask(() => { if (this.phase === 'running') this.renderCurrentFrame(); });
+      this.notify();
       return;
     }
 

@@ -57,7 +57,12 @@ const fadeHeight = 10;
 
 export function shadowGround(world: VoxelWorld, x: number, feet: number, z: number) {
   const bx = Math.floor(x), bz = Math.floor(z);
-  for (let y = Math.floor(feet); y >= feet - fadeHeight - 1; y--) {
+  // A damaged replay can contain a height so large that decrementing it no
+  // longer changes the float. Limit the search by distance in all cases.
+  const floor = Math.floor(feet);
+  for (let depth = 0; depth <= fadeHeight + 1; depth++) {
+    const y = floor - depth;
+    if (y < feet - fadeHeight - 1) break;
     const block = world.getBlock(bx, y, bz);
     if (!block?.solid) continue;
     const b = block.bounds;

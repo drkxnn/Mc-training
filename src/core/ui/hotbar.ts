@@ -1,8 +1,9 @@
 import type { TickInput } from '../physics/mc189';
 
-export type Item = 'hand' | 'sword' | 'blocks' | 'bow' | 'ender_pearl' | 'snowball' | 'fireball'
-  | 'wool' | 'endstone' | 'wood_sword' | 'stone_sword' | 'iron_sword'
-  | 'shears' | 'pickaxe' | 'axe' | 'kb_stick' | 'ladder' | 'water_bucket' | 'empty_bucket' | 'tnt' | 'gapple';
+export const HOTBAR_ITEMS = ['hand', 'sword', 'blocks', 'bow', 'ender_pearl', 'snowball', 'fireball',
+  'wool', 'endstone', 'wood_sword', 'stone_sword', 'iron_sword',
+  'shears', 'pickaxe', 'axe', 'kb_stick', 'ladder', 'water_bucket', 'empty_bucket', 'tnt', 'gapple'] as const;
+export type Item = typeof HOTBAR_ITEMS[number];
 export interface Hotbar {
   items: readonly Item[];
   active: number; // one-based

@@ -38,6 +38,37 @@ function advanceTicks(run: PearlTrainerRun, count: number) {
   for (let i = 0; i < count; i++) run.advance(TICK_MS);
 }
 
+test('stationary arc previews share a prediction until look, launch pose, terrain or attempt changes', () => {
+  const run = new PearlTrainerRun(makeConfig({
+    mode: 'progressive-platforms', runMode: 'practice', showArcPreview: true,
+  }), () => ({}), { seed: 42 });
+  const arc = () => run.getRenderTrajectories()[0];
+  const { player, world } = run.sim;
+  player.yaw = player.pitch = 0;
+  const first = arc();
+  for (let i = 0; i < 80; i++) assert.equal(arc().points, first.points);
+  run.sim.look(1, 0, .5);
+  const turned = arc();
+  assert.notEqual(turned.points, first.points);
+  player.posX += .05;
+  const moved = arc();
+  assert.notEqual(moved.points, turned.points);
+  const { x, y, z } = moved.points[2];
+  const at = [Math.floor(x), Math.floor(y), Math.floor(z)] as const;
+  world.setBlock(...at);
+  const blocked = arc();
+  assert.ok(blocked.impactPos);
+  assert.ok(blocked.points.length < moved.points.length);
+  assert.deepEqual(blocked.impactPos, predictEnderPearlTrajectory(run.sim).impact?.pos);
+  world.removeBlock(...at);
+  assert.deepEqual(arc().points, moved.points);
+  assert.notEqual(arc().points, moved.points);
+  const old = arc();
+  run.manualReset();
+  assert.notEqual(arc().points, old.points);
+  run.dispose();
+});
+
 test('block slot places on a wall in every mode, even with clutch scoring off, and resets both meshes and world', () => {
   for (const mode of ['progressive-platforms', 'void-clutch', 'obstacle-arc'] as const) {
     const config = makeConfig({

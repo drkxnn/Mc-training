@@ -1,3 +1,4 @@
+import { RecentTimingEvents } from '../../core/analytics/recentTimingEvents';
 import { held, projectileBar } from '../../core/ui/hotbar';
 import { playlistConfig, currentStep, reachedGoal } from '../../core/playlists/runtime';
 import { soundEngine } from '../../core/audio/soundEngine';
@@ -29,7 +30,6 @@ import type {
   ModuleId,
   NormalizedInputEvent,
   SessionResult,
-  TimingEvent,
 } from '../../core/types';
 import {
   aimAngles,
@@ -152,7 +152,8 @@ export class ProjectileAimRun {
   readonly hitSamples: HitSample[] = [];
   private totalHitDistance = 0;
   private totalReactionMs = 0;
-  readonly rawEvents: TimingEvent[] = [];
+  private readonly eventHistory = new RecentTimingEvents(MAX_STORED_EVENTS);
+  get rawEvents() { return this.eventHistory.snapshot(); }
   underchargeNotice: string | null = null;
   lastFeedback: string | null = null;
 
@@ -987,8 +988,8 @@ export class ProjectileAimRun {
     this.hitSamples.push(sample);
     this.totalHitDistance += sample.distanceBlocks;
     this.totalReactionMs += sample.reactionMs;
-    this.rawEvents.push({
-      id: `proj-${this.rawEvents.length + 1}`,
+    this.eventHistory.push({
+      id: `proj-${this.eventHistory.total + 1}`,
       timestamp: sample.timeMs,
       action: sample.kind === 'deflect' ? 'attack' : 'useItem',
       code: sample.kind === 'deflect' ? 'Mouse0' : 'Mouse2',
@@ -1137,7 +1138,7 @@ export class ProjectileAimRun {
               : {}),
           },
         },
-        events: this.rawEvents.slice(-MAX_STORED_EVENTS),
+        events: this.eventHistory.snapshot(),
         notes,
       };
       record3dSession(session, this.recorder);
