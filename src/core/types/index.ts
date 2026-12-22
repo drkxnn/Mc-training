@@ -162,9 +162,13 @@ export interface CrosshairSettings {
   outline: boolean;
 }
 
+export type GraphicPreset = 'mc-classic' | 'modern-clean' | 'flat-toon' | 'competitive' | 'warm-stylized';
+
 export interface AppSettings {
   theme: 'light' | 'dark';
-  spatialDepth: 'flat' | 'balanced' | 'strong';
+  graphicPreset: GraphicPreset;
+  blockOutlineThickness: number;
+  showParticles: boolean;
   showRangeGuides: boolean;
   audio: AudioSettings;
   preventContextMenuDuringTraining: boolean;

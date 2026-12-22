@@ -1,141 +1,164 @@
 import * as THREE from 'three';
-import { bowCharge, type Mc189Simulation, type ViewBob } from '../physics/mc189';
+import { bowCharge, clamp, sin, type Mc189Simulation, type ViewBob } from '../physics/mc189';
 import type { Item } from '../ui/hotbar';
+import { HeldModels } from './heldModels';
 
-const wood = 0xb3743d, steel = 0xa6c5d8, gold = 0xf2bd4b;
+const f = Math.fround, pi = f(Math.PI), rad = Math.PI / 180;
+
+// ItemRenderer.java:237-246. The model changes later than the start of the use action.
+export function bowStage(ticks: number) {
+  return ticks >= 18 ? 3 : ticks > 13 ? 2 : ticks > 0 ? 1 : 0;
+}
+
+/** All transforms below are post-multiplied in HeldItemRenderer order. */
+export class HeldPose {
+  readonly matrix = new THREE.Matrix4();
+  private readonly op = new THREE.Matrix4();
+  private sim?: Mc189Simulation;
+  private tick = 0;
+  private equip = 1;
+  private lastEquip = 1;
+  private pitch = 0;
+  private lastPitch = 0;
+  private yaw = 0;
+  private lastYaw = 0;
+  item: Item = 'hand';
+  stage = 0;
+  charge = 0;
+
+  private translate(x: number, y: number, z: number) { this.matrix.multiply(this.op.makeTranslation(x, y, z)); }
+  private rotateX(deg: number) { this.matrix.multiply(this.op.makeRotationX(deg * rad)); }
+  private rotateY(deg: number) { this.matrix.multiply(this.op.makeRotationY(deg * rad)); }
+  private rotateZ(deg: number) { this.matrix.multiply(this.op.makeRotationZ(deg * rad)); }
+
+  private advance(sim: Mc189Simulation, next: Item) {
+    const { tickCount, player } = sim;
+    if (sim !== this.sim || tickCount < this.tick || tickCount === 0) {
+      this.sim = sim;
+      this.tick = tickCount;
+      this.item = next;
+      this.lastEquip = this.equip = 1;
+      this.lastPitch = this.pitch = player.pitch;
+      this.lastYaw = this.yaw = player.yaw;
+    }
+    // HeldItemRenderer.java:448-469. Advance once per tick, independent of render FPS.
+    for (; this.tick < tickCount; this.tick++) {
+      this.lastEquip = this.equip;
+      const goal = this.item === next ? 1 : 0;
+      this.equip = f(this.equip + clamp(f(goal - this.equip), -f(.4), f(.4)));
+      if (this.equip < f(.1)) this.item = next;
+      // ClientPlayerEntity.java:481-484
+      this.lastPitch = this.pitch;
+      this.lastYaw = this.yaw;
+      this.pitch = f(this.pitch + (player.pitch - this.pitch) * .5);
+      this.yaw = f(this.yaw + (player.yaw - this.yaw) * .5);
+    }
+  }
+
+  update(sim: Mc189Simulation, next: Item) {
+    this.advance(sim, next);
+    const { player, renderPartialTicks: t } = sim;
+    this.matrix.identity();
+    // HeldItemRenderer.java:94-99,271. Only the hand trails the mouse, never the camera.
+    this.rotateX((player.pitch - (this.lastPitch + t * (this.pitch - this.lastPitch))) * .1);
+    this.rotateY((player.yaw - (this.lastYaw + t * (this.yaw - this.lastYaw))) * .1);
+    const lower = 1 - (this.lastEquip + t * (this.equip - this.lastEquip));
+    const arm = this.item === 'hand';
+    const blocking = this.item === 'sword' && player.isBlocking;
+    const drawing = this.item === 'bow' && player.isDrawingBow;
+    this.stage = drawing ? bowStage(player.bowChargeTicks) : 0;
+    this.charge = 0;
+    // LivingEntity.java:932-937,982-994,1554-1560. A normal swing takes six ticks.
+    const age = sim.tickCount - sim.swingTick + t;
+    const progress = !drawing && age >= 0 && age < 6 ? f(age / 6) : 0;
+    const root = f(f(Math.sqrt(progress)) * pi);
+    const arc = sin(root), round = sin(f(progress * progress) * pi);
+
+    // HeldItemRenderer.java:179-203,205-210,228-238. The trainer keeps the
+    // swing rotation during a block-hit while the hand stays in the guard pose.
+    if (!drawing && !blocking) {
+      this.translate((arm ? -.3 : -.4) * arc, (arm ? .4 : .2) * sin(root * 2),
+        (arm ? -.4 : -.2) * sin(progress * pi));
+    }
+    this.translate(arm ? .64000005 : .56, (arm ? -.6 : -.52) - .6 * lower, -.71999997);
+    this.rotateY(45);
+    if (arm) {
+      this.rotateY(arc * 70);
+      this.rotateZ(round * -20);
+      this.translate(-1, 3.6, 3.5);
+      this.rotateZ(120);
+      this.rotateX(200);
+      this.rotateY(-135);
+      this.translate(5.6, 0, 0);
+      return;
+    }
+    this.rotateY(round * -20);
+    this.rotateZ(arc * -20);
+    this.rotateX(arc * -80);
+    this.matrix.multiply(this.op.makeScale(.4, .4, .4));
+    if (blocking) {
+      // HeldItemRenderer.java:263-268. Blend out guard rotation by the swing
+      // arc so the two -80° rotations cannot tip the blade behind the wrist.
+      this.translate(-.5, .2, 0);
+      const guard = 1 - arc;
+      this.rotateY(30 * guard);
+      this.rotateX(-80 * guard);
+      this.rotateY(60 * guard);
+    } else if (drawing) {
+      // HeldItemRenderer.java:240-261
+      this.rotateZ(-18);
+      this.rotateY(-12);
+      this.rotateX(-8);
+      this.translate(-.9, .2, 0);
+      const ticks = Math.max(0, player.bowChargeTicks - 1 + t);
+      const power = this.charge = bowCharge(ticks);
+      const shake = power > .1 ? sin((ticks - .1) * 1.3) * (power - .1) * .01 : 0;
+      this.translate(0, shake, power * .1);
+      this.matrix.multiply(this.op.makeScale(1, 1, 1 + power * .2));
+    }
+  }
+}
+
 export class Viewmodel {
-  private scene = new THREE.Scene();
-  private ambient = new THREE.AmbientLight(0xffffff, 1.95);
-  private camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.01, 10);
-  private grip = new THREE.Group();
-  private sway = new THREE.Group();
-  private cube = new THREE.BoxGeometry();
-  private ball = new THREE.DodecahedronGeometry(0.21);
-  private edges = new THREE.EdgesGeometry(this.cube);
-  private facets = new THREE.EdgesGeometry(this.ball);
-  private ink = new THREE.LineBasicMaterial({ color: 0x2b2e33 });
-  private paints = new Map<number, THREE.MeshLambertMaterial>();
-  private models = new Map<Item, THREE.Group>();
-  private strings: THREE.Object3D[] = [];
+  private readonly scene = new THREE.Scene();
+  private readonly ambient = new THREE.HemisphereLight(0xffffff, 0xc3b9c9, 2.35);
+  // GameRenderer.java:443-451,648-657 uses the fixed hand FOV, even when sprinting.
+  private readonly camera = new THREE.PerspectiveCamera(70, 1, .05, 10);
+  private readonly grip = new THREE.Group();
+  private readonly sway = new THREE.Group();
+  private readonly models = new HeldModels();
+  private readonly pose = new HeldPose();
 
   constructor() {
     this.scene.add(this.camera);
     this.camera.add(this.sway);
     this.sway.add(this.grip);
+    this.grip.matrixAutoUpdate = false;
     const sun = new THREE.DirectionalLight(0xffffff, 1.65);
     sun.position.set(-2, 5, 3);
     this.scene.add(this.ambient, sun);
-    const arm = this.part(this.grip, 0xd9965b, .12, -.3, .11, .26, .82, .27);
-    arm.rotation.set(-.42, 0, .35);
   }
 
   setDark(dark: boolean) {
     this.ambient.color.setHex(dark ? 0xd4e3fa : 0xffffff);
-    this.ink.color.setHex(dark ? 0x161b22 : 0x2b2e33);
-  }
-
-  private part(parent: THREE.Group, color: number, x: number, y: number, z: number,
-    w: number, h: number, d: number, round = false) {
-    let paint = this.paints.get(color);
-    if (!paint) {
-      paint = new THREE.MeshLambertMaterial({ color, flatShading: true, polygonOffset: true, polygonOffsetFactor: 1 });
-      this.paints.set(color, paint);
-    }
-    const mesh = new THREE.Mesh(round ? this.ball : this.cube, paint);
-    mesh.add(new THREE.LineSegments(round ? this.facets : this.edges, this.ink));
-    mesh.scale.set(w, h, d);
-    mesh.position.set(x, y, z);
-    parent.add(mesh);
-    return mesh;
-  }
-
-  private build(item: Item) {
-    const group = new THREE.Group();
-    group.rotation.set(-.25, -.45, .32);
-    this.grip.add(group);
-    this.models.set(item, group);
-    const box = (color: number, x: number, y: number, w: number, h: number, d = .09, z = 0) =>
-      this.part(group, color, x, y, z, w, h, d);
-    switch (item) {
-      case 'sword':
-        box(wood, 0, .06, .08, .42);
-        box(gold, 0, -.16, .14, .1, .14);
-        box(gold, 0, .245, .39, .075, .12);
-        box(steel, 0, .57, .15, .58, .07);
-        box(0xe4f6ff, 0, .91, .095, .1, .06);
-        break;
-      case 'bow':
-        group.rotation.z = .12;
-        group.position.y = .3;
-        box(wood, -.14, 0, .07, .42);
-        for (const sign of [-1, 1]) {
-          for (let i = 0; i < 3; i++)
-            box(wood, -.09 + .08*i, sign*(.25 + .09*i), .1, .1);
-          this.strings.push(box(0xdce2e8, .12, sign*.215, .014, .43, .014));
-        }
-        break;
-      case 'blocks': case 'tnt':
-        group.rotation.set(.33, -.55, .08);
-        box(item === 'blocks' ? 0xcfa36e : 0xe34934, 0, .28, .42, .42, .42);
-        if (item === 'tnt') {
-          box(0xfff1de, 0, .28, .43, .14, .43);
-          box(0x32353a, 0, .52, .08, .08);
-        }
-        break;
-      case 'ladder':
-        for (const x of [-.18,.18]) box(wood, x, .27, .055, .65);
-        for (let i = 0; i < 4; i++) box(wood, 0, .05 + .15*i, .32, .045);
-        break;
-      case 'water_bucket': case 'empty_bucket':
-        group.rotation.x = .42;
-        box(steel, 0, .24, .33, .32, .31);
-        box(0x71879a, 0, .39, .39, .08, .36);
-        box(item === 'water_bucket' ? 0x35bdea : 0x384759, 0, .43, .31, .015, .29);
-        break;
-      case 'pickaxe': case 'axe': case 'kb_stick':
-        box(wood, 0, .25, .085, .76);
-        if (item === 'kb_stick') box(0xaf7dd8, 0, .58, .1, .17, .1);
-        else if (item === 'axe') box(steel, -.105, .52, .32, .24, .14);
-        else {
-          box(steel, 0, .57, .41, .085);
-          for (const x of [-.21,.21]) box(steel, x, .49, .09, .12);
-        }
-        break;
-      case 'shears':
-        for (const sign of [-1,1]) {
-          box(0xc84141, sign*.11, .13, .16, .16);
-          box(steel, 0, .32, .07, .46, .05, sign*.03).rotation.z = sign*.47;
-        }
-        break;
-      case 'ender_pearl': case 'fireball': case 'snowball': case 'gapple':
-        this.part(group, { ender_pearl: 0x127974, fireball: 0xff8127, snowball: 0xe3f6ff, gapple: gold }[item],
-          0, .27, 0, 1, 1, 1, true);
-        box(item === 'fireball' ? 0xffdb46 : 0xe0ffff, .02, .34, .095, .055, .035, .17);
-        break;
-    }
   }
 
   update(sim: Mc189Simulation, aspect: number, item: Item, bob?: ViewBob) {
     this.sway.position.set(bob?.x ?? 0, bob?.y ?? 0, 0);
     this.sway.rotation.set(bob?.pitch ?? 0, 0, bob?.roll ?? 0, 'ZXY');
-    if (!this.models.has(item)) this.build(item);
-    for (const [name, group] of this.models) group.visible = name === item;
-    this.camera.left = -aspect;
-    this.camera.right = aspect;
-    this.camera.updateProjectionMatrix();
-    const draw = item === 'bow' ? bowCharge(sim.player.bowChargeTicks) : 0;
-    for (const string of this.strings) {
-      string.position.x = .12 + draw*.14;
-      string.scale.y = Math.hypot(.43, draw*.28);
-      string.rotation.z = Math.sign(string.position.y)*Math.atan2(draw*.28, .43);
+    if (aspect !== this.camera.aspect) {
+      this.camera.aspect = aspect;
+      this.camera.updateProjectionMatrix();
     }
-    const phase = Math.min(1, (sim.tickCount - sim.swingTick + sim.renderPartialTicks) / 6);
-    const swing = phase < 1 ? Math.sin(Math.PI * phase) : 0;
-    const block = Number(item === 'sword' && sim.player.isBlocking);
-    const scale = Math.min(1, aspect);
-    this.grip.scale.setScalar(scale);
-    this.grip.position.set(.68*aspect - scale*(.29*swing + .23*block + .15*draw), -.64 + .14*block + .16*swing, -3);
-    this.grip.rotation.set(-.75*swing, -.22*draw, .63*block + .56*swing);
+    this.pose.update(sim, item);
+    const model = this.models.get(this.pose.item);
+    if (model.root.parent !== this.grip) {
+      this.grip.clear();
+      this.grip.add(model.root);
+    }
+    model.draw?.(this.pose.stage, this.pose.charge);
+    this.grip.matrix.copy(this.pose.matrix);
+    this.grip.matrixWorldNeedsUpdate = true;
   }
 
   render(renderer: THREE.WebGLRenderer) {
@@ -148,10 +171,7 @@ export class Viewmodel {
   }
 
   dispose() {
-    for (const asset of [this.cube, this.ball, this.edges, this.facets, this.ink, ...this.paints.values()]) asset.dispose();
-    this.models.clear();
-    this.paints.clear();
-    this.strings = [];
+    this.models.dispose();
     this.grip.clear();
     this.scene.clear();
   }

@@ -16,7 +16,7 @@ import { applyExplosion } from './explosion';
 import { BEDWARS_TNT_FUSE_TICKS, PrimedTnt, destroyPlacedBlocks, type TntEvent, type TntProfile } from './tnt';
 import { checkPlacement, pickupWaterBucket, useWaterBucket, placeBlock, type PlacementResult } from './placement';
 import { bowCharge, ProjectileSystem, type ProjectileEvent, type ProjectileState } from './projectiles';
-import { getMouseOver, type MouseOver } from './raycast';
+import { getMouseOver, type EntityHit, type MouseOver } from './raycast';
 import { SOLID_BLOCK, ladderBlock, VoxelWorld, type BlockState } from './world';
 
 export interface TickInput extends MovementInput, ToolLoadout {
@@ -39,7 +39,7 @@ export interface TickInput extends MovementInput, ToolLoadout {
 type EdgeClamp = NonNullable<ReturnType<typeof stepLivingMovement>>;
 type AttackEvent =
   | Extract<AttackResult, { type: 'attackMiss' }>
-  | (Extract<AttackResult, { type: 'attackHit' }> & { hitDistance: number });
+  | (Extract<AttackResult, { type: 'attackHit' }> & { hitDistance: number; hitVec: Vec3 });
 export type LandingEvent =
   | { type: 'waterPlaced'; blockPos: Vec3; fallHeight: number }
   | { type: 'ladderGrabbed'; blockPos: Vec3; fallHeight: number }
@@ -519,7 +519,7 @@ export class Mc189Simulation {
     if (this.rttTicks) {
       // Client: swing and hit slowdown now. Server: reach, damage and knockback after one RTT.
       this.delay(this.rttTicks, 'pre', () =>
-        this.resolveHit(target, snapshot, hit.distance, clickIndexInTick, duringTargetHurtTime, time));
+        this.resolveHit(hit, snapshot, clickIndexInTick, duringTargetHurtTime, time));
       return;
     }
     const result = resolveAttack(this.player, snapshot, target, this.world, this.profile, this.random);
@@ -532,13 +532,14 @@ export class Mc189Simulation {
         }, time);
       }
     }
-    this.emitHit(result, hit.distance, snapshot.fallDistance, time);
+    this.emitHit(result, hit, snapshot.fallDistance, time);
   }
 
   private resolveHit(
-    target: LivingEntityState, snapshot: AttackSnapshot, distance: number,
+    hit: EntityHit, snapshot: AttackSnapshot,
     clickIndexInTick: number, duringTargetHurtTime: boolean, time?: number,
   ) {
+    const target = hit.entity;
     const result = resolveAttack(this.player, snapshot, target, this.world, this.profile, this.random);
     if (!this.profile.clientSideAttackSlowdownDuringHurtTime && result.type === 'attackHit') {
       const slow = applyAttackerHitSlowdown(this.player, this.profile);
@@ -549,12 +550,12 @@ export class Mc189Simulation {
         }, time);
       }
     }
-    this.emitHit(result, distance, snapshot.fallDistance, time);
+    this.emitHit(result, hit, snapshot.fallDistance, time);
   }
 
-  private emitHit(result: AttackResult, hitDistance: number, fallDistance = this.player.fallDistance, time?: number) {
+  private emitHit(result: AttackResult, hit: EntityHit, fallDistance = this.player.fallDistance, time?: number) {
     // Keep the original targeting ray even if the player turned during the RTT.
-    this.emit(result.type === 'attackHit' ? { ...result, hitDistance } : result, time);
+    this.emit(result.type === 'attackHit' ? { ...result, hitDistance: hit.distance, hitVec: hit.hitVec } : result, time);
     if (result.type === 'attackHit') {
       if (result.critical) {
         this.emit({

@@ -1,8 +1,12 @@
 import * as THREE from 'three';
 import type { VoxelWorld } from '../physics/mc189';
-import type { AppSettings } from '../types';
+import type { GraphicPreset } from '../types';
 
-type Depth = AppSettings['spatialDepth'];
+const gradients = {
+  'modern-clean': { day: [0xeaf4ff, 0x91c3ef, 0xb5c6d5], night: [0x344961, 0x0a1224, 0x090e17] },
+  'mc-classic': { day: [0xc1dbff, 0x5994f8, 0x8db0df], night: [0x233d72, 0x070c25, 0x101c36] },
+  'warm-stylized': { day: [0xffe6c6, 0x8fb8d0, 0xcda994], night: [0x70495a, 0x211c39, 0x1b141e] },
+};
 
 export class Horizon {
   private readonly sphere = new THREE.SphereGeometry(120, 32, 48);
@@ -17,16 +21,19 @@ export class Horizon {
       new Float32Array(this.sphere.attributes.position.count * 3), 3));
   }
 
-  apply(scene: THREE.Scene, depth: Depth, dark: boolean) {
-    this.mesh.visible = depth !== 'flat';
-    scene.background = new THREE.Color(dark ? 0x0d131c : 0xeef3f7);
-    if (!this.mesh.visible) {
-      scene.fog = dark ? new THREE.Fog(0x101722, 48, 150) : null;
+  apply(scene: THREE.Scene, preset: GraphicPreset, dark: boolean) {
+    if (preset === 'competitive' || preset === 'flat-toon') {
+      this.mesh.visible = false;
+      const competitive = preset === 'competitive';
+      scene.background = new THREE.Color(dark ? (competitive ? 0x131c2a : 0x0d131c)
+        : competitive ? 0xd4dee6 : 0xeef3f7);
+      scene.fog = null;
       return;
     }
-    const horizon = new THREE.Color(dark ? 0x344961 : 0xeaf4ff);
-    const above = new THREE.Color(dark ? 0x0a1224 : 0x91c3ef);
-    const below = new THREE.Color(dark ? 0x090e17 : 0xb5c6d5);
+    this.mesh.visible = true;
+    const [rim, zenith, nadir] = gradients[preset][dark ? 'night' : 'day'];
+    const horizon = new THREE.Color(rim), above = new THREE.Color(zenith), below = new THREE.Color(nadir);
+    scene.background = horizon;
     const { position, color } = this.sphere.attributes;
     const tint = new THREE.Color();
     for (let i = 0; i < position.count; i++) {
@@ -35,7 +42,8 @@ export class Horizon {
       color.setXYZ(i, tint.r, tint.g, tint.b);
     }
     color.needsUpdate = true;
-    scene.fog = depth === 'strong' ? new THREE.Fog(horizon, 12, 118) : new THREE.Fog(horizon, 20, 155);
+    scene.fog = preset === 'warm-stylized' ? new THREE.Fog(horizon, 14, 130)
+      : preset === 'mc-classic' ? new THREE.Fog(horizon, 40, 150) : new THREE.Fog(horizon, 20, 155);
   }
 
   dispose() {
@@ -82,9 +90,9 @@ export class ContactShadows {
   private used = 0;
   private opacity = 0;
 
-  begin(depth: Depth) {
-    this.group.visible = depth !== 'flat';
-    this.opacity = depth === 'strong' ? .57 : .36;
+  begin(preset: GraphicPreset) {
+    this.group.visible = preset !== 'flat-toon';
+    this.opacity = preset === 'mc-classic' ? .52 : preset === 'competitive' ? .23 : .36;
     for (let i = 0; i < this.used; i++) this.pool[i].visible = false;
     this.used = 0;
   }

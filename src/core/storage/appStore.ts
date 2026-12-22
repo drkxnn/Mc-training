@@ -69,7 +69,9 @@ export const DEFAULT_KEYBINDS: KeybindConfig = KEYBIND_DEFINITIONS.reduce(
 
 export const DEFAULT_APP_SETTINGS: AppSettings = {
   theme: 'light',
-  spatialDepth: 'balanced',
+  graphicPreset: 'modern-clean',
+  blockOutlineThickness: 1.2,
+  showParticles: true,
   showRangeGuides: true,
   audio: {
     enabled: true,
@@ -136,6 +138,15 @@ function sanitizeCrosshair(raw: unknown): CrosshairSettings {
   };
 }
 
+function graphicPreset(value: unknown, legacy: unknown): AppSettings['graphicPreset'] {
+  switch (value) {
+    case 'mc-classic': case 'modern-clean': case 'flat-toon': case 'competitive': case 'warm-stylized':
+      return value;
+    default:
+      return legacy === 'flat' ? 'flat-toon' : legacy === 'strong' ? 'mc-classic' : DEFAULT_APP_SETTINGS.graphicPreset;
+  }
+}
+
 function sanitizeSettings(raw: unknown): AppSettings {
   if (!isRecord(raw)) {
     return {
@@ -151,8 +162,10 @@ function sanitizeSettings(raw: unknown): AppSettings {
     renderScale: raw.renderScale === 'performance' || raw.renderScale === 'native' ? raw.renderScale : 'balanced',
     showFpsHud: typeof raw.showFpsHud === 'boolean' ? raw.showFpsHud : DEFAULT_APP_SETTINGS.showFpsHud,
     crosshair: sanitizeCrosshair(raw.crosshair),
-    spatialDepth: raw.spatialDepth === 'flat' || raw.spatialDepth === 'strong'
-      ? raw.spatialDepth : DEFAULT_APP_SETTINGS.spatialDepth,
+    graphicPreset: graphicPreset(raw.graphicPreset, raw.spatialDepth),
+    blockOutlineThickness: typeof raw.blockOutlineThickness === 'number' && Number.isFinite(raw.blockOutlineThickness)
+      ? clamp(raw.blockOutlineThickness, 0, 3) : DEFAULT_APP_SETTINGS.blockOutlineThickness,
+    showParticles: typeof raw.showParticles === 'boolean' ? raw.showParticles : DEFAULT_APP_SETTINGS.showParticles,
     showRangeGuides: typeof raw.showRangeGuides === 'boolean'
       ? raw.showRangeGuides : DEFAULT_APP_SETTINGS.showRangeGuides,
     audio: sanitizeAudioSettings(raw.audio),

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import type { AppSettings } from '../types';
+import type { GraphicPreset } from '../types';
+import { classicMaterial, faceShading, terrainPattern, tileIndex, voxelTexture } from './voxelTextures';
 import { ICE, PACKED_ICE, SLIME, SOURCE_HEIGHT, type BlockState, type Vec3, type VoxelWorld } from '../physics/mc189';
 
 export type BlockColor = (pos: Vec3, block: BlockState) => number;
@@ -35,41 +36,30 @@ export function blockTransform(p: Vec3, block: BlockState, padding = 0) {
   );
 }
 
-function grainTexture(strong: boolean) {
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = 16;
-  const ctx = canvas.getContext('2d')!;
-  let seed = 189;
-  for (let y = 0; y < 16; y++) {
-    for (let x = 0; x < 16; x++) {
-      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-      const border = x === 0 || y === 0 || x === 15 || y === 15;
-      const value = 255 - Math.round((strong ? 36 : 18) * (.8 * seed / 2 ** 32 + (border ? .2 : 0)));
-      ctx.fillStyle = `rgb(${value},${value},${value})`;
-      ctx.fillRect(x, y, 1, 1);
-    }
-  }
-  const map = new THREE.CanvasTexture(canvas);
-  map.colorSpace = THREE.SRGBColorSpace;
-  map.magFilter = THREE.NearestFilter;
-  map.minFilter = THREE.NearestMipmapLinearFilter;
-  return map;
-}
+// WebGL on Windows clamps native lines to 1px. Use opacity for world edges;
+// depth testing prevents several overlapping blocks from accumulating opacity.
+export const outlineAlpha = (thickness: number) => THREE.MathUtils.clamp(thickness / 3, 0, 1);
 
 // Dense slots keep faces and edges in two draw calls. Removing a cell moves only the last slot.
 export class VoxelMeshes {
   readonly group = new THREE.Group();
   private readonly cube = new THREE.BoxGeometry();
   private readonly edges = new THREE.EdgesGeometry(this.cube);
-  private readonly faceMaterial = new THREE.MeshLambertMaterial({
+  private readonly lit = new THREE.MeshLambertMaterial({
+    map: voxelTexture('grain'), polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1,
+  });
+  private readonly flat = new THREE.MeshBasicMaterial({
     polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1,
   });
-  private readonly shaded = new THREE.MeshBasicMaterial({
-    vertexColors: true, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1,
+  private readonly classic = classicMaterial();
+  private readonly ladderMap = voxelTexture('ladder');
+  private readonly waterMap = voxelTexture('water');
+  private readonly neutral = new THREE.Color(0x9ca8b5);
+  private preset: GraphicPreset = 'modern-clean';
+  private dark = false;
+  private readonly edgeMaterial = new THREE.LineBasicMaterial({
+    vertexColors: true, transparent: true, depthFunc: THREE.LessDepth,
   });
-  private readonly grain = new Map<AppSettings['spatialDepth'], THREE.CanvasTexture>();
-  private depth: AppSettings['spatialDepth'] = 'flat';
-  private readonly edgeMaterial = new THREE.LineBasicMaterial({ vertexColors: true });
   private readonly special = new Map<string, THREE.Object3D>();
   private readonly wood = new THREE.MeshLambertMaterial({ color: 0xb27032 });
   private readonly water = new THREE.MeshLambertMaterial({
@@ -81,46 +71,49 @@ export class VoxelMeshes {
   private faces!: THREE.InstancedMesh;
   private lines!: THREE.LineSegments;
   private world?: VoxelWorld;
-  private readonly outline = new THREE.LineBasicMaterial({ color: 0x2b2e33 });
+  private readonly outline = new THREE.LineBasicMaterial({
+    color: 0x2b2e33, transparent: true, depthFunc: THREE.LessDepth,
+  });
+  private tiles!: THREE.InstancedBufferAttribute;
   private strokes!: THREE.BufferAttribute;
   private positions!: THREE.BufferAttribute;
   private unsubscribe?: () => void;
 
   constructor(private readonly color: BlockColor = defaultColor) {
     this.allocate(64);
+    this.apply('modern-clean', 1.2, false);
   }
 
-  setDepth(depth: AppSettings['spatialDepth']) {
-    if (depth === this.depth) return;
-    this.depth = depth;
-    this.faces.material = depth === 'flat' ? this.faceMaterial : this.shaded;
-    this.edgeMaterial.transparent = depth === 'balanced';
-    this.edgeMaterial.opacity = depth === 'balanced' ? .68 : 1;
-    this.edgeMaterial.needsUpdate = true;
-    if (depth === 'flat') return;
+  private get material() {
+    return this.preset === 'mc-classic' ? this.classic :
+      this.preset === 'flat-toon' || this.preset === 'competitive' ? this.flat : this.lit;
+  }
 
-    const strong = depth === 'strong';
-    if (!this.grain.has(depth)) this.grain.set(depth, grainTexture(strong));
-    this.shaded.map = this.grain.get(depth)!;
-    // Box vertices are not shared across faces. Instance colors retain the
-    // original surface palette and multiply these directional light levels.
-    const normals = this.cube.attributes.normal;
-    const shades = this.cube.getAttribute('color') ??
-      new THREE.Float32BufferAttribute(new Float32Array(normals.count * 3), 3);
-    for (let i = 0; i < normals.count; i++) {
-      const y = normals.getY(i);
-      const light = y > 0 ? 1 : y < 0 ? (strong ? .42 : .52)
-        : normals.getZ(i) ? (strong ? .76 : .82) : (strong ? .58 : .68);
-      shades.setXYZ(i, light, light, light);
+  apply(preset: GraphicPreset, thickness: number, dark: boolean) {
+    for (const lines of [this.edgeMaterial, this.outline]) {
+      lines.opacity = outlineAlpha(thickness);
+      lines.visible = thickness > 0;
     }
-    this.cube.setAttribute('color', shades);
-    shades.needsUpdate = true;
+    if (this.preset === preset && this.dark === dark) return;
+    this.preset = preset;
+    this.dark = dark;
+    this.faces.material = this.material;
+    this.neutral.setHex(dark ? 0x4c5869 : 0xb8c3ce);
+    this.wood.map = preset === 'mc-classic' ? this.ladderMap : null;
+    this.water.map = preset === 'mc-classic' ? this.waterMap : null;
+    this.wood.needsUpdate = this.water.needsUpdate = true;
+    for (let i = 0; i < this.cells.length; i++) this.writeColor(i);
+    this.markColors();
   }
 
   private allocate(capacity: number) {
     this.releaseBuffers();
     this.capacity = capacity;
-    this.faces = new THREE.InstancedMesh(this.cube, this.depth === 'flat' ? this.faceMaterial : this.shaded, capacity);
+    const batch = new THREE.BoxGeometry();
+    faceShading(batch);
+    this.tiles = new THREE.InstancedBufferAttribute(new Float32Array(capacity), 1).setUsage(THREE.DynamicDrawUsage);
+    batch.setAttribute('tileIndex', this.tiles);
+    this.faces = new THREE.InstancedMesh(batch, this.material, capacity);
     this.faces.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     const geometry = new THREE.BufferGeometry();
     this.positions = new THREE.BufferAttribute(
@@ -137,26 +130,54 @@ export class VoxelMeshes {
     this.updateCounts();
   }
 
-  private write(i: number) {
-    const { pos, block } = this.cells[i];
-    const transform = blockTransform(pos, block);
-    this.faces.setMatrixAt(i, transform);
-    const placed = this.world?.getSurface(pos.x, pos.y, pos.z) === 'player_placed';
-    const color = placed ? colors.player_placed : block.goal ? 0x3fa85b :
+  blockColor(pos: Vec3, block: BlockState, placed = false) {
+    return placed ? colors.player_placed : block.goal ? 0x3fa85b :
       block.surface ? colors[block.surface] : this.color(pos, block);
+  }
+
+  private writeColor(i: number) {
+    const { pos, block } = this.cells[i];
+    const placed = this.world?.getSurface(pos.x, pos.y, pos.z) === 'player_placed';
+    const color = this.blockColor(pos, block, placed);
     const face = new THREE.Color(color);
+    const neutral = !block.surface && !block.goal && !placed;
+    const pattern = terrainPattern(block, placed, neutral && pos.y === 0 && color === 0xa8c0d4);
+    this.tiles.setX(i, tileIndex(pattern));
+    if (this.preset === 'mc-classic') {
+      if (pattern === 'grass') face.setHex(0xffffff);
+      else if (pattern === 'stone' && neutral && (color === 0x7ea9cc || color === 0xa8c0d4))
+        face.setHex(this.dark ? 0x9195a1 : 0xc3c2c3);
+    } else if (this.preset === 'competitive') {
+      face.lerp(this.neutral, neutral ? .8 : .3);
+    } else if (this.preset === 'flat-toon' && this.dark) face.multiplyScalar(.62);
     this.faces.setColorAt(i, face);
     // Contrast against the actual face color, including custom arena palettes.
     const luminance = .2126 * face.r + .7152 * face.g + .0722 * face.b;
     const ink = new THREE.Color(luminance < .075 ? 0x8495ad : placed ? 0x3a3530 : 0x2b2e33);
+    const vertices = this.edges.attributes.position.count;
+    for (let j = 0; j < vertices; j++) this.strokes.setXYZ(i * vertices + j, ink.r, ink.g, ink.b);
+  }
+
+  private markColors() {
+    if (!this.faces.instanceColor) return;
+    for (const attr of [this.faces.instanceColor, this.strokes, this.tiles]) {
+      attr.clearUpdateRanges();
+      attr.needsUpdate = true;
+    }
+  }
+
+  private write(i: number) {
+    const { pos, block } = this.cells[i];
+    const transform = blockTransform(pos, block);
+    this.faces.setMatrixAt(i, transform);
+    this.writeColor(i);
     const edge = this.edges.attributes.position;
     const point = new THREE.Vector3();
     for (let j = 0; j < edge.count; j++) {
       point.fromBufferAttribute(edge, j).applyMatrix4(transform);
-      this.strokes.setXYZ(i * edge.count + j, ink.r, ink.g, ink.b);
       this.positions.setXYZ(i * edge.count + j, point.x, point.y, point.z);
     }
-    for (const attr of [this.faces.instanceMatrix, this.faces.instanceColor!, this.positions, this.strokes]) {
+    for (const attr of [this.faces.instanceMatrix, this.faces.instanceColor!, this.tiles, this.positions, this.strokes]) {
       const size = attr === this.positions || attr === this.strokes ? edge.count * 3 : attr.itemSize;
       attr.addUpdateRange(i * size, size);
       attr.needsUpdate = true;
@@ -254,6 +275,7 @@ export class VoxelMeshes {
   private releaseBuffers() {
     this.faces?.removeFromParent();
     this.lines?.removeFromParent();
+    this.faces?.geometry.dispose();
     this.faces?.dispose();
     this.lines?.geometry.dispose();
   }
@@ -268,10 +290,13 @@ export class VoxelMeshes {
     this.wood.dispose();
     this.cube.dispose();
     this.edges.dispose();
-    this.faceMaterial.dispose();
-    this.shaded.dispose();
-    for (const texture of this.grain.values()) texture.dispose();
-    this.grain.clear();
+    this.lit.map?.dispose();
+    this.lit.dispose();
+    this.classic.map?.dispose();
+    this.classic.dispose();
+    this.flat.dispose();
+    this.waterMap.dispose();
+    this.ladderMap.dispose();
     this.edgeMaterial.dispose();
     this.cells.length = 0;
     this.slots.clear();

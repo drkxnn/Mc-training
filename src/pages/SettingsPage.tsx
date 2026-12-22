@@ -336,16 +336,31 @@ export function SettingsPage() {
             FPS und Frame-Zeit anzeigen
           </label>
           <div className="space-y-1 text-sm">
-            <label htmlFor="spatial-depth" className="block">Räumliche Tiefe</label>
-            <select id="spatial-depth" className="w-full border border-neutral-400 p-1"
-              value={settings.spatialDepth} onChange={e => updateSettings({
-                spatialDepth: e.target.value as typeof settings.spatialDepth,
+            <label htmlFor="graphic-preset" className="block">Grafikstil</label>
+            <select id="graphic-preset" className="w-full border border-neutral-400 p-1"
+              value={settings.graphicPreset} onChange={e => updateSettings({
+                graphicPreset: e.target.value as typeof settings.graphicPreset,
               })}>
-              <option value="flat">Flach · glatte Blöcke</option>
-              <option value="balanced">Ausgewogen · empfohlen</option>
-              <option value="strong">Stark · maximale Raumtiefe</option>
+              <option value="mc-classic">Classic MC 1.8.9</option>
+              <option value="modern-clean">Modern Clean</option>
+              <option value="flat-toon">Flat-Toon</option>
+              <option value="competitive">Competitive High-Contrast</option>
+              <option value="warm-stylized">Warm Stylized</option>
             </select>
-            <p className="text-xs text-neutral-600">Schattierung, Blockstruktur und Nebel helfen, Tiefe im 3D-Raum einzuschätzen.</p>
+            <div className="flex items-center justify-between pt-2">
+              <label htmlFor="block-outline">Blockkanten und Auswahlrahmen</label>
+              <output htmlFor="block-outline" className="font-mono text-xs">
+                {settings.blockOutlineThickness ? settings.blockOutlineThickness.toFixed(1).replace('.', ',') : 'Aus'}
+              </output>
+            </div>
+            <input id="block-outline" className="w-full" type="range" min={0} max={3} step={.1}
+              value={settings.blockOutlineThickness}
+              onChange={e => updateSettings({ blockOutlineThickness: Number(e.target.value) })} />
+            <label className="flex items-center gap-2 pt-1">
+              <input type="checkbox" checked={settings.showParticles}
+                onChange={e => updateSettings({ showParticles: e.target.checked })} />
+              Partikel bei Treffern, Blockabbau und Explosionen
+            </label>
           </div>
           <div className="space-y-1 text-sm">
             <label className="flex items-center gap-2">

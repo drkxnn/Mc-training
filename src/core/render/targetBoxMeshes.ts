@@ -27,14 +27,16 @@ export class TargetBoxMeshes {
   private readonly edgeGeometry = new THREE.EdgesGeometry(this.cube);
   private readonly models = new Map<string, TargetBoxModel>();
   private defaultEdge = DEFAULT_EDGE_COLOR;
+  private competitive = false;
   private boxes: readonly RenderTargetBox[] = [];
 
   get visibleBoxes() {
     return this.group.visible ? this.boxes : [];
   }
 
-  setDark(dark: boolean) {
-    this.defaultEdge = dark ? 0xb8d5ef : DEFAULT_EDGE_COLOR;
+  setDark(dark: boolean, competitive = false) {
+    this.competitive = competitive;
+    this.defaultEdge = dark ? (competitive ? 0xffffff : 0xb8d5ef) : DEFAULT_EDGE_COLOR;
     this.sync(this.boxes);
   }
 
@@ -82,6 +84,8 @@ export class TargetBoxMeshes {
       const opacity = item.opacity ?? 1;
       model.fill.visible = !item.wireframeOnly;
       model.fillMaterial.color.setHex(item.color ?? DEFAULT_FILL_COLOR);
+      if (this.competitive) model.fillMaterial.color.offsetHSL(0, .28, .04);
+      model.fillMaterial.emissive.copy(model.fillMaterial.color).multiplyScalar(this.competitive ? .35 : 0);
       model.fillMaterial.transparent = opacity < 1;
       model.fillMaterial.opacity = opacity;
       model.fillMaterial.depthWrite = opacity >= 1;

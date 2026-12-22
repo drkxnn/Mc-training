@@ -1,4 +1,8 @@
 import { Viewmodel } from './viewmodel';
+import { ImpactParticles } from './impactParticles';
+import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
+import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
+import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { FrameMeter, renderPixelRatio } from './frameMeter';
 import { useAppStore } from '../storage/appStore';
 import type { AppSettings } from '../types';
@@ -171,7 +175,8 @@ function createModel(cube: THREE.BoxGeometry, edges: THREE.EdgesGeometry) {
   const expanded = outline(COMBAT.entityHitboxExpansion, 0xe99312);
   return {
     root,
-    update(entity: LivingEntityState, t: number, eye: Vec3, showBox: boolean, showExpanded: boolean, dark: boolean) {
+    update(entity: LivingEntityState, t: number, eye: Vec3, showBox: boolean, showExpanded: boolean,
+      dark: boolean, competitive: boolean) {
       const pose = getInterpolatedEntity(entity, t);
       root.position.set(pose.x, pose.y, pose.z);
       const lerp = THREE.MathUtils.lerp, rad = Math.PI / 180;
@@ -237,8 +242,12 @@ function createModel(cube: THREE.BoxGeometry, edges: THREE.EdgesGeometry) {
       right.arm.rotation.x += breathe;
       left.arm.rotation.x -= breathe;
       const nearest = closestZone(eye, pose);
-      for (const zone of zoneNames)
-        paint[zone].color.setHex(hurt ? 0xf33232 : zone === nearest ? 0x43c66e : 0x7ca4bf);
+      for (const zone of zoneNames) {
+        const tint = zone === nearest ? (competitive ? 0x57ff72 : 0x43c66e) : competitive ? 0xff653e : 0x7ca4bf;
+        paint[zone].color.setHex(hurt ? 0xf33232 : tint);
+        paint[zone].emissive.copy(paint[zone].color).multiplyScalar(competitive ? .3 : 0);
+      }
+      ink.color.setHex(competitive ? 0x0b1020 : 0x2b2e33);
       box.visible = showBox;
       box.material.color.setHex(dark ? 0x9db6d2 : 0x111827);
       expanded.visible = showExpanded;
@@ -328,11 +337,12 @@ export class Mc189Renderer {
   private readonly horizon = new Horizon();
   private readonly shadows = new ContactShadows();
   private readonly guides?: RangeGuides;
-  private depth: AppSettings['spatialDepth'] = 'flat';
+  private preset: AppSettings['graphicPreset'] = 'modern-clean';
   private dark = false;
   private readonly grid?: THREE.GridHelper;
   private readonly camera = new THREE.PerspectiveCamera(CAMERA.defaultFov, 1, 0.03, 160);
   private readonly blocks: VoxelMeshes;
+  private readonly particles: ImpactParticles;
   private readonly tnt = new TntMeshes();
   private readonly shots = new ProjectileMeshes();
   private readonly targetBoxes = new TargetBoxMeshes();
@@ -341,7 +351,8 @@ export class Mc189Renderer {
   private readonly cube = new THREE.BoxGeometry();
   private readonly edges = new THREE.EdgesGeometry(this.cube);
   private readonly cracks = new THREE.LineSegments(this.edges, new THREE.LineBasicMaterial());
-  private readonly selection = new THREE.LineSegments(this.edges, new THREE.LineBasicMaterial({ color: 0x080a0c }));
+  private readonly selection = new LineSegments2(new LineSegmentsGeometry().fromEdgesGeometry(this.edges),
+    new LineMaterial({ color: 0x080a0c, alphaToCoverage: true }));
   private readonly models = new Map<LivingEntityState, ReturnType<typeof createModel>>();
   private readonly observer: ResizeObserver;
   private viewportHeight = 1;
@@ -389,6 +400,8 @@ export class Mc189Renderer {
     this.showExpanded = options.showExpanded ?? false;
     this.showProjectileTrails = options.showProjectileTrails ?? false;
     this.blocks = new VoxelMeshes(options.blockColor);
+    this.particles = new ImpactParticles((pos, block, placed) => this.blocks.blockColor(pos, block, placed));
+    this.scene.add(this.particles.group);
     this.scene.add(this.horizon.mesh, this.shadows.group);
     if (options.rangeGuides) {
       this.guides = new RangeGuides();
@@ -410,7 +423,8 @@ export class Mc189Renderer {
     this.unsubscribeDisplay = useAppStore.subscribe(({ settings }, previous) => {
       const before = previous.settings;
       if (before === settings) return;
-      const styleChanged = settings.theme !== before.theme || settings.spatialDepth !== before.spatialDepth ||
+      const styleChanged = settings.theme !== before.theme || settings.graphicPreset !== before.graphicPreset ||
+        settings.blockOutlineThickness !== before.blockOutlineThickness || settings.showParticles !== before.showParticles ||
         settings.showRangeGuides !== before.showRangeGuides || settings.showFpsHud !== before.showFpsHud;
       if (styleChanged) this.applyDisplay(settings);
       if (settings.renderScale !== before.renderScale) this.resize();
@@ -442,24 +456,30 @@ export class Mc189Renderer {
     else if (this.lastSim) this.render(this.lastSim, this.lastFov);
   }
 
-  private applyDisplay({ theme, spatialDepth, showRangeGuides, showFpsHud }: AppSettings) {
+  private applyDisplay({ theme, graphicPreset, blockOutlineThickness, showParticles, showRangeGuides, showFpsHud }: AppSettings) {
     this.meter.enable(showFpsHud);
+    this.particles.enable(showParticles);
     const dark = theme === 'dark';
     this.dark = dark;
-    this.depth = spatialDepth;
-    this.blocks.setDepth(spatialDepth);
-    this.horizon.apply(this.scene, spatialDepth, dark);
+    this.preset = graphicPreset;
+    this.blocks.apply(graphicPreset, blockOutlineThickness, dark);
+    this.horizon.apply(this.scene, graphicPreset, dark);
     this.guides?.apply(showRangeGuides, dark);
-    this.sky.color.setHex(dark ? 0xe0ebff : 0xffffff);
-    this.sky.groundColor.setHex(dark ? 0xb4c3db : 0xc3cedc);
-    this.sky.intensity = dark ? 1.7 : 1.9;
-    this.sun.intensity = dark ? 1.35 : 1.6;
+    const warm = graphicPreset === 'warm-stylized';
+    this.sky.color.setHex(warm ? 0xffe6ca : dark ? 0xe0ebff : 0xffffff);
+    this.sky.groundColor.setHex(warm ? 0xca93a0 : dark ? 0xb4c3db : 0xc3cedc);
+    this.sky.intensity = dark ? 1.65 : 2.15;
+    this.sun.color.setHex(warm ? 0xffc982 : 0xffffff);
+    this.sun.position.set(warm ? -9 : 6, warm ? 8 : 12, 4);
+    this.sun.intensity = warm ? 2 : dark ? 1.35 : 1.55;
     this.selection.material.color.setHex(dark ? 0xffda86 : 0x080a0c);
+    this.selection.material.visible = blockOutlineThickness > 0;
+    this.selection.material.linewidth = blockOutlineThickness;
     if (this.grid) {
       this.grid.material.color.setHex(dark ? 0xa2c2e8 : 0xffffff);
       this.grid.material.opacity = dark ? .8 : .55;
     }
-    this.targetBoxes.setDark(dark);
+    this.targetBoxes.setDark(dark, graphicPreset === 'competitive');
     this.viewmodel.setDark(dark);
   }
 
@@ -687,6 +707,7 @@ export class Mc189Renderer {
     }
 
     updateCamera(this.camera, r.sim, r.fov);
+    this.particles.bind(undefined);
     this.selection.visible = false;
     this.showBreaking(r.world, frames[worldIndex]?.breaking);
     this.tnt.sync(frame.primedTnt ?? [], partial);
@@ -753,6 +774,7 @@ export class Mc189Renderer {
   render(sim: Mc189Simulation, fov = CAMERA.defaultFov, item = this.heldItem) {
     if (this.disposed) throw new Error('Renderer disposed');
     this.heldItem = item;
+    this.particles.bind(sim);
     this.lastSim = sim;
     this.lastFov = fov;
     if (this.world !== sim.world) this.syncWorld(sim.world);
@@ -762,13 +784,14 @@ export class Mc189Renderer {
     this.tnt.sync(sim.primedTnt, t);
     this.shots.sync(sim.projectiles, t, this.showProjectileTrails);
     const target = getMouseOver(sim.world, sim.player, sim.entities, sim.creative, sim.profile, t, sim.projectiles);
-    this.selection.visible = !this.grid && target.type === 'BLOCK';
+    this.selection.visible = this.selection.material.visible && !this.grid && target.type === 'BLOCK';
     if (target.type === 'BLOCK') {
       const p = target.blockPos;
       this.selection.matrix.copy(blockTransform(p, sim.world.getBlock(p.x, p.y, p.z)!, 0.004));
       this.selection.matrixWorldNeedsUpdate = true;
     }
     this.syncModels(sim.world, sim.entities, t);
+    this.particles.update(sim.tickCount + t, this.camera);
     this.renderer.render(this.scene, this.camera);
     this.viewmodel.update(sim, this.camera.aspect, item, bob);
     this.viewmodel.render(this.renderer);
@@ -779,7 +802,7 @@ export class Mc189Renderer {
   private syncModels(world: VoxelWorld, entities: readonly LivingEntityState[], t: number) {
     this.horizon.mesh.position.copy(this.camera.position);
     this.guides?.resizeLabels(this.viewportHeight, this.camera.fov);
-    this.shadows.begin(this.depth);
+    this.shadows.begin(this.preset);
     for (const [entity, model] of this.models) {
       if (!entities.includes(entity)) {
         model.dispose();
@@ -794,7 +817,7 @@ export class Mc189Renderer {
         this.scene.add(model.root);
       }
       model.update(entity, t, this.camera.position,
-        this.showHitboxes, this.showExpanded, this.dark);
+        this.showHitboxes, this.showExpanded, this.dark, this.preset === 'competitive');
       const { x, y, z } = model.root.position;
       this.shadows.add(world, x, y, z, 1.15);
     }
@@ -821,6 +844,7 @@ export class Mc189Renderer {
     this.grid?.dispose();
     this.pointerLock.dispose();
     this.viewmodel.dispose();
+    this.particles.dispose();
     this.blocks.dispose();
     this.tnt.dispose();
     this.shots.dispose();
@@ -832,8 +856,14 @@ export class Mc189Renderer {
     this.cube.dispose();
     this.edges.dispose();
     this.cracks.material.dispose();
+    this.selection.geometry.dispose();
     this.selection.material.dispose();
     this.scene.clear();
+    // React can remount on the same canvas. Reset 2D texture unpack flags before
+    // the next WebGLRenderer initializes its WebGL2 array and 3D placeholders.
+    const gl = this.renderer.getContext();
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
     this.renderer.dispose();
     this.lastSim = this.world = undefined;
   }

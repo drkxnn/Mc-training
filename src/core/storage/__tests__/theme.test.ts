@@ -38,16 +38,20 @@ test('old display settings get defaults and edits survive rehydration', async t 
     assert.equal(loaded.showFpsHud, true);
     assert.equal(store.getState().keybinds.restartRun, 'KeyN');
   });
-  await t.test('spatial depth presets and range guides', async () => {
-    assert.equal(store.getState().settings.spatialDepth, 'balanced');
+  await t.test('graphics, particles, outlines and range guides', async () => {
+    assert.equal(store.getState().settings.graphicPreset, 'modern-clean');
+    assert.equal(store.getState().settings.blockOutlineThickness, 1.2);
+    assert.equal(store.getState().settings.showParticles, true);
     assert.equal(store.getState().settings.showRangeGuides, true);
-    for (const spatialDepth of ['flat', 'strong', 'balanced'] as const) {
+    for (const graphicPreset of ['flat-toon', 'competitive', 'mc-classic', 'warm-stylized', 'modern-clean'] as const) {
       const showRangeGuides = !store.getState().settings.showRangeGuides;
-      store.getState().updateSettings({ spatialDepth, showRangeGuides });
-      assert.equal(JSON.parse(saved).state.settings.spatialDepth, spatialDepth);
+      store.getState().updateSettings({ graphicPreset, showRangeGuides, showParticles: false, blockOutlineThickness: 2.4 });
+      assert.equal(JSON.parse(saved).state.settings.graphicPreset, graphicPreset);
       assert.equal(JSON.parse(saved).state.settings.showRangeGuides, showRangeGuides);
       await store.persist.rehydrate();
-      assert.equal(store.getState().settings.spatialDepth, spatialDepth);
+      assert.equal(store.getState().settings.graphicPreset, graphicPreset);
+      assert.equal(store.getState().settings.showParticles, false);
+      assert.equal(store.getState().settings.blockOutlineThickness, 2.4);
       assert.equal(store.getState().settings.showRangeGuides, showRangeGuides);
     }
   });
@@ -58,6 +62,26 @@ test('old display settings get defaults and edits survive rehydration', async t 
     assert.equal(store.getState().settings.theme, theme);
     assert.equal(store.getState().settings.fov, 85);
   }
+});
+
+test('graphics migration drops the old field and preserves an explicit preset or zero outline', async () => {
+  const { parseBackupJson } = await import('../appStore');
+  for (const [spatialDepth, expected] of [['flat', 'flat-toon'], ['balanced', 'modern-clean'],
+    ['strong', 'mc-classic'], ['invalid', 'modern-clean']]) {
+    const parsed = parseBackupJson(JSON.stringify({ schemaVersion: 1, sessions: [], keybinds: {},
+      settings: { spatialDepth, blockOutlineThickness: 8 } }));
+    assert.ok(parsed.ok);
+    assert.equal(parsed.payload.settings.graphicPreset, expected);
+    assert.equal('spatialDepth' in parsed.payload.settings, false);
+    assert.equal(parsed.payload.settings.blockOutlineThickness, 3);
+    assert.equal(parsed.payload.settings.showParticles, true);
+  }
+  const parsed = parseBackupJson(JSON.stringify({ schemaVersion: 1, sessions: [], keybinds: {},
+    settings: { spatialDepth: 'flat', graphicPreset: 'competitive', blockOutlineThickness: -1, showParticles: false } }));
+  assert.ok(parsed.ok);
+  assert.equal(parsed.payload.settings.graphicPreset, 'competitive');
+  assert.equal(parsed.payload.settings.blockOutlineThickness, 0);
+  assert.equal(parsed.payload.settings.showParticles, false);
 });
 
 test('import clamps malformed settings and preserves legacy R bindings', async () => {

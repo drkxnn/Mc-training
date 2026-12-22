@@ -20,6 +20,7 @@ export interface BlockBroken {
   type: 'blockBroken';
   blockPos: Vec3;
   block: BlockState;
+  playerPlaced: boolean;
   isBed: boolean;
   breakDurationTicks: number;
   toolType: ToolType;
@@ -99,8 +100,9 @@ export class BlockBreaking {
     }
     this.active = undefined;
     if (creative || a.ticks > 1 || !instant) this.blockHitDelay = M.blockHitDelayTicks;
+    const playerPlaced = world.getSurface(x, y, z) === 'player_placed';
     world.removeBlock(x, y, z);
-    return { type: 'blockBroken', blockPos: { ...pos }, block, toolType, breakDurationTicks: a.ticks,
+    return { type: 'blockBroken', blockPos: { ...pos }, block, playerPlaced, toolType, breakDurationTicks: a.ticks,
       isBed: block.kind === 'bed_head' || block.kind === 'bed_foot' };
   }
 }
