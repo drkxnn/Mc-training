@@ -1,5 +1,40 @@
 # Autonomer Lauf · 22.12.2026
 
+## Executive Summary fürs Handy
+
+**Phasen 0–6 abgeschlossen. Alle 396 Tests bestanden.** TypeScript und Produktionsbuild jeweils Exit 0. Das Website-Design blieb unverändert. Sichtbare Änderungen betreffen das Spiel und eine Einstellungszeile.
+
+| 96 BedWars-Spiele | Vorher | Endstand |
+|---|---:|---:|
+| Bettbruch + Final Kill | 21 | 96 |
+| Zeitlimits | 4 | 0 |
+| Stillstand | 25,54 % | 3,17 % |
+| Void ohne frischen Treffer | 2 | 1 |
+| Erster Kauf | 5,30 s | 4,05 s |
+| Erster Bettbruch | 43,73 s | 34,90 s |
+
+Ein vor dem Bettbruch begonnener Respawn läuft jetzt zu Ende. Zuvor endeten 71 Spiele schon beim Bettbruch während des Respawns. Das erklärt einen Teil des Sprungs bei den Final Kills. Die Bots gingen meist direkt zum Bett. Diamanten gab es in 2 von 96 Spielen, zuvor in 38. Pro gewann 11/12 gegen Advanced, Advanced 9/12 gegen Casual und Casual 8/12 gegen Beginner.
+
+Im 32-Minuten-Test blieb die Zahl der WebGL-Puffer bei 33. Das gespeicherte Replay ließ sich mit allen 6.000 Ticks des Fünf-Minuten-Fensters öffnen. Die Bildrate im Testbrowser schwankte.
+
+### Commits auf `master`
+
+- `2c03a9d` · Ausgangsstand und lokaler Rücksetzpunkt.
+- `2d35a06` · BedWars-Benchmark, Brücken, Konterkäufe, Deckung und Bettangriffe.
+- `85a5c7c` · Smart-Bots, Blickwechsel, Kampf am Rand und Replay-Animationen.
+- `e53a259` · Scoreboards, Generatorstufen, Schnellkauf, Kill-Feed und Banner.
+- `01827b8` · Zwei Spieler über lokalen Loopback mit Vorhersage und bestätigten Blockänderungen. Online-Verbindungen und Lobby-UI sind noch offen.
+- `0e404e0` · WebGL-Puffer, Neustarts, Mausbindung, Speicher und Replay-Kompatibilität.
+- [Phase 6 · Abschlusscommit und Hash im Verlauf](https://github.com/drkxnn/Mc-training/commits/master/AUTONOMOUS_REPORT.md) · Endkontrolle und dieser Bericht.
+
+### Fünf Minuten im Browser
+
+1. **Classic Rush** starten. Rechts sollten Timer, Dia-Countdown und beide Betten erscheinen.
+2. **Shop** mit `E` öffnen, ab vier Eisen über Wolle fahren und `6` drücken. 16 Wolle auf Platz 6 prüfen. `Esc` schließt den Shop.
+3. **Parkour** starten, beim Laufen den Tab wechseln. Nach dem Fortsetzen sollte die Figur stehen. `R` setzt den Lauf zurück.
+4. **Aim & Tracking** kurz spielen, auswerten, Replay speichern und in der Bibliothek öffnen. Mit der Leertaste starten, erneut pausieren und mit → einen Tick weiterschalten.
+5. **Einstellungen** öffnen, „Ingame-Scoreboard anzeigen“ ausschalten und neu laden. Im Spiel bleiben die Werte links. Schalter wieder einschalten.
+
 ## Phase 0 · Ausgangslage · `2c03a9d`
 
 - `master` bei `9316572`, lokaler Git-Tag `pre-autonomous-run` als Sicherung auf diesem Stand angelegt. Vor dem Lauf lagen 12 Projekt-Commits vor `origin/master`. Einzige unversionierte Datei war `task.md`, sie bleibt lokal.
@@ -66,7 +101,7 @@ In den 96 direkten Rush-Duellen der dritten Runde wurde kein Diamant geholt. Ein
 - 72.000 Ticks Leerlauf auf Standard bei 60 ms + 42 ms Jitter und jedem elften Snapshot verworfen. Endtick auf beiden Seiten 72.000, maximal sechs lokale und zwei eingehende Frames gepuffert, 4.925 veraltete Snapshots ignoriert. Keine Sendefehler, keine offenen Blockänderungen. Stichprobe alle 500 Ticks maximal 627 Byte.
 - Im ersten Korrekturlauf jeweils ein Zustandszugriff und die vorzeichenbehafteten Projektil-IDs berichtigt. `npm run test:physics` 376 + 5 bestanden, darunter 13 Netzwerk-Tests. `npx tsc --noEmit` und `npm run build` jeweils Exit 0.
 
-## Phase 5 · Langzeittest, Eingaben und Speicher
+## Phase 5 · Langzeittest, Eingaben und Speicher · `0e404e0`
 
 - Bei der Flugbahnanzeige wuchs die Zahl aktiver WebGL-Puffer in 241 Frames von 24 auf 264. 240 blieben nach dem Freigeben übrig. Mit wiederverwendeter Geometrie blieben 24 aktiv und danach 0. Die Blockdarstellung verwendet Matrizen und Farben mehrfach und lädt bei einem Kartenwechsel jedes Attribut in einem Stück hoch.
 - 2.000 Perlenvorschauen aus zehn Blickwinkeln ergaben dieselben 197.800 Anzeigepunkte mit 10 statt 2.000 Berechnungen (912,61 → 6,46 ms). Nach 36.000 Klicks brauchten 300 CPS-Auswertungen 926,35 → 1,10 ms bei gleichen Kennzahlen. Lokale Einzelmessungen. Die Statistik wird fortgeschrieben. Ein Ringpuffer hält die letzten Ereignisse bis zur bisherigen Exportgrenze.
@@ -79,6 +114,13 @@ In den 96 direkten Rush-Duellen der dritten Runde wurde kein Diamant geholt. Ein
 **Dauertests im isolierten Chromium ohne sichtbares Fenster**
 
 - 31 Minuten Aim & Tracking mit zehn Neustarts, Grafik- und Themewechseln. 33 WebGL-Puffer, ein Resize-Observer und ein Kontext in allen Minutenstichproben. Nach der ersten Runde durch die Grafikstile stiegen die Programme von 8 auf 12 und blieben dort. 9,3–15,2 FPS bei parallelen Tests. Nach Spiel und 6.000-Tick-Replay keine offenen Kontexte, Frames oder Resize-Observer.
-- Zweiter Lauf im Produktionsbuild bei 1040 × 660 ohne Neustart. Die ersten 30 Minuten liefen ohne parallele Prüfungen. Nach der Speicherbereinigung 16,50 MiB JavaScript-Heap bei vollem Replay-Puffer in Minute 5 und 16,75 MiB in Minute 30. Die Bildrate betrug in diesen Minuten 16,49 und 16,10 FPS. Das ist eine Stabilitätsmessung im Testbrowser. Die Bildrate auf echter Spielehardware bleibt offen.
+- Zweiter Lauf von 32 Minuten im Produktionsbuild bei 1040 × 660 ohne Neustart und mit 2.163 Klicks. Die ersten 30 Minuten liefen ohne parallele Prüfungen. Nach der Speicherbereinigung 16,50 MiB JavaScript-Heap bei vollem Replay-Puffer in Minute 5 und 16,75 MiB in Minute 30. Im Mittel 16,30 FPS in Minute 1–5 und 15,39 FPS in Minute 26–30. Nach dem Öffnen und Schließen von Vorschau und Archiv blieben 10,14 MiB und null aktive WebGL-Kontexte. Die Bildrate auf echter Spielehardware bleibt offen.
 
 `npm run test:physics` 391 + 5 bestanden, `npx tsc --noEmit` und `npm run build` jeweils Exit 0.
+
+## Phase 6 · Abschlussprüfung
+
+- Bei `0e404e0` stimmten `master` und `origin/master` überein. `git status -s` zeigte ausschließlich die lokale, unversionierte `task.md`. Backup-Tag bei `9316572`.
+- `npm run test:physics` mit 391 Node-Tests und 5 Vitest-Tests bestanden. Vitest 0,814 s. `npx tsc --noEmit` und `npm run build` jeweils Exit 0.
+- `git diff --stat pre-autonomous-run..HEAD` vor dem Berichtscommit ergab 115 Dateien. `git diff --check` ohne Befund. CSS nur für Spiel-HUD und BedWars-Shop. In den Einstellungen kam genau eine Zeile hinzu. Dashboard, Navigation, Modulvorschauen und Website-Themes blieben unverändert.
+- Der letzte Commit ändert nur diesen Bericht. Sein Hash ist im oben verlinkten Dateiverlauf unter `docs: add final autonomous long-run summary report` abrufbar.
