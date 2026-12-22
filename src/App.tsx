@@ -3,7 +3,6 @@ import { getModuleById } from './core/registry/moduleRegistry';
 import type { NavigationTarget } from './core/types';
 import { DashboardPage } from './modules/dashboard/DashboardPage';
 import { useProgress } from './core/playlists/runtime';
-import { customScenariosModule } from './modules/custom-scenarios';
 import { PlaylistsPage } from './pages/PlaylistsPage';
 import { Replays } from './modules/replays/View';
 import { OpenReplay } from './ui/ReplaySave';
@@ -11,10 +10,12 @@ import { useAppStore } from './core/storage/appStore';
 import { Shell } from './ui/Shell';
 import { ModuleHubShell } from './core/ui/ModuleHubShell';
 
+const CommunityPage = lazy(async () => ({ default: (await import('./modules/community/CommunityPage')).CommunityPage }));
 const SettingsPage = lazy(async () => ({ default: (await import('./pages/SettingsPage')).SettingsPage }));
 const DiagnosticsView = lazy(async () => ({ default: (await import('./ui/DiagnosticsView')).DiagnosticsView }));
 
-if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('dev') === '1') {
+const search = new URLSearchParams(typeof window === 'undefined' ? '' : window.location.search);
+if (search.get('dev') === '1') {
   useAppStore.getState().updateSettings({ developerMode: true });
 }
 
@@ -22,14 +23,14 @@ export function App() {
   const developerMode = useAppStore(s => s.settings.developerMode);
   const [activeTarget, setActiveTarget] = useState<NavigationTarget>({
     type: 'page',
-    pageId: 'dashboard',
+    pageId: search.has('scenario') ? 'community' : 'dashboard',
   });
 
   const renderContent = () => {
     if (activeTarget.type === 'page') {
       switch (activeTarget.pageId) {
         case 'community':
-          return <customScenariosModule.Component module={customScenariosModule} />;
+          return <CommunityPage />;
         case 'replays':
           return <Replays initialId={activeTarget.replayId} />;
         case 'playlists':
@@ -64,7 +65,7 @@ export function App() {
       );
     }
 
-    if (activeModule.id === 'custom-scenarios') return <activeModule.Component module={activeModule} />;
+    if (activeModule.id === 'custom-scenarios') return <CommunityPage />;
     return <ModuleHubShell key={activeModule.id} module={activeModule} />;
   };
 

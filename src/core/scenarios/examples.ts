@@ -6,7 +6,7 @@ const bridge = { type: 'bridge', block: 'solid', min: { x: 0, y: 0, z: -2 }, max
 
 export const examples: DrillBlueprintV1[] = [
   {
-    schemaVersion: 1, id: 'deflect', name: 'Bridge unter Feuerball-Beschuss', tags: ['Bridge'],
+    schemaVersion: 1, engineVersion: '1.8.9', id: 'deflect', name: 'Bridge unter Feuerball-Beschuss', tags: ['Bridge'],
     description: 'Schlage anfliegende Feuerbälle mit Linksklick zurück.',
     world: { voidY: -8, playerSpawn: start, primitives: [bridge] },
     loadout: { items: ['sword', 'blocks'], startSlot: 1 },
@@ -14,7 +14,7 @@ export const examples: DrillBlueprintV1[] = [
     rules: { mode: 'timed', durationSec: 60, onPlayerFall: 'fail_attempt', scoreOn: 'fireball_deflect' },
   },
   {
-    schemaVersion: 1, id: 'bow', name: 'Highground-Bogen', tags: ['Aim'],
+    schemaVersion: 1, engineVersion: '1.8.9', id: 'bow', name: 'Highground-Bogen', tags: ['Aim'],
     description: 'Triff die Zielboxen über der Brücke. Halte die rechte Maustaste mindestens zehn Ticks.',
     world: { voidY: -8, playerSpawn: { ...start, y: 5, pitch: 15 }, primitives: [bridge,
       { type: 'platform', block: 'solid', min: { x: -1, y: 4, z: -1 }, max: { x: 1, y: 4, z: 1 } }] },
@@ -23,7 +23,7 @@ export const examples: DrillBlueprintV1[] = [
     rules: { mode: 'target_count', targetCount: 10, onPlayerFall: 'reset', scoreOn: 'target_box_hit' },
   },
   {
-    schemaVersion: 1, id: 'clutch', name: 'Kanten-Clutch', tags: ['Clutch'],
+    schemaVersion: 1, engineVersion: '1.8.9', id: 'clutch', name: 'Kanten-Clutch', tags: ['Clutch'],
     description: 'Erweitere die Plattform nach dem Rückstoß und bleibe vier Ticks auf dem Boden.',
     world: { voidY: -6, playerSpawn: { ...start, yaw: 180, pitch: 72 }, primitives: [
       { type: 'platform', block: 'solid', min: { x: -2, y: 0, z: -3 }, max: { x: 2, y: 0, z: 0 } }] },
@@ -37,7 +37,7 @@ export function promptText() {
   const { simulatedPingMs, ...profile } = VANILLA_189_PROFILE;
   return [
     'Erstelle genau ein DrillBlueprintV1-JSON ohne Markdown oder Code. Nutze nur diese Felder (? optional).',
-    'schemaVersion=1, id (1–80 A-Z a-z 0-9 _ -), name, description, tags:string[]. +Y oben, Block 1×1×1. V={x,y,z} ±256, Z={min:V,max:V}, Spawn={x,y,z,yaw,pitch} in Grad (0 nach +Z, Pitch ±90 positiv abwärts).',
+    'schemaVersion=1, engineVersion="1.8.9", id (1–80 A-Z a-z 0-9 _ -), name, description, tags:string[]. +Y oben, Block 1×1×1. V={x,y,z} ±256, Z={min:V,max:V}, Spawn={x,y,z,yaw,pitch} in Grad (0 nach +Z, Pitch ±90 positiv abwärts).',
     'world={voidY,playerSpawn:Spawn,primitives:[{type:' + shapes.join('|') + ',block,min:V,max:V}],blocks?:[{x,y,z,block,facing?:north|south|east|west}]}. 0–128 Primitive, dann Einzelblöcke. Ganzzahlig inklusiv, zusammen 1–16000. platform/bridge flach, wall 1 dick, block min=max. Spawn frei auf Boden.',
     'block = ' + blocks.join('|') + '. Bettfuß und Kopf zusammen setzen (Standard +Z). facing bestimmt Bett- und Leiterrichtung.',
     'Blau buildable_all erlaubt alles. Grau no_place verhindert Platzieren für Anti-Cheese-Parkours. Gelb ladder_only nur Leitern seitlich, Cyan water_only nur Wasser. Grün goal markiert das Ziel, Sandbeige player_placed gesetzte Blöcke.',

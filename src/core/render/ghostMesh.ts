@@ -24,7 +24,12 @@ export class GhostPlayerMesh {
   private readonly head: THREE.Group;
   private readonly hitbox: THREE.LineSegments;
 
-  constructor() {
+  constructor(markerColor?: number) {
+    if (markerColor !== undefined) {
+      this.fillMaterial.color.setHex(markerColor);
+      this.fillMaterial.opacity = .58;
+      this.wireMaterial.color.setHex(markerColor).multiplyScalar(.5);
+    }
     this.group.visible = false;
     this.group.add(this.body);
 

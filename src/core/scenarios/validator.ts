@@ -4,6 +4,9 @@ import { behaviors, blocks, items, scores, shapes, timerStarts, type DrillBluepr
 
 export const MAX_BLOCKS = 16000;
 export const MAX_JSON_LENGTH = 3_000_000;
+// Bad imports can contain thousands of invalid cells. Keep feedback bounded,
+// including untrusted field names that might otherwise fill an entire dialog.
+const MAX_FIELD_ERRORS = 20;
 
 type Check = (v: unknown, path: string, errors: string[]) => void;
 export type Validation = { ok: true; value: DrillBlueprintV1; errors: [] } | { ok: false; errors: string[] };
@@ -24,9 +27,11 @@ const object = (fields: Record<string, Check>): Check => (v, p, errors) => {
   }
   const prefix = p ? p + '.' : '';
   for (const key of Object.keys(v)) {
-    if (!Object.hasOwn(fields, key)) errors.push(prefix + key + ' ist kein zulässiges Feld');
+    if (errors.length >= MAX_FIELD_ERRORS) return;
+    if (!Object.hasOwn(fields, key)) errors.push(prefix + key.slice(0, 100) + ' ist kein zulässiges Feld');
   }
   for (const [key, rule] of Object.entries(fields)) {
+    if (errors.length >= MAX_FIELD_ERRORS) return;
     rule((v as Record<string, unknown>)[key], prefix + key, errors);
   }
 };
@@ -35,7 +40,7 @@ const list = (rule: Check, min: number, max: number): Check => (v, p, errors) =>
     errors.push(p + ' muss ein Array mit ' + min + '–' + max + ' Einträgen sein');
     return;
   }
-  v.forEach((item, i) => rule(item, p + '[' + i + ']', errors));
+  for (let i = 0; i < v.length && errors.length < MAX_FIELD_ERRORS; i++) rule(v[i], p + '[' + i + ']', errors);
 };
 const coords = (value: Check) => ({ x: value, y: value, z: value });
 const point = object(coords(range(-256, 256)));
@@ -60,6 +65,8 @@ const profile = (defaults: object) => object(Object.fromEntries(
 
 const structure = object({
   schemaVersion: oneOf([1]),
+  // Early v1 drills all used the same engine, without an explicit version.
+  engineVersion: optional(oneOf(['1.8.9'])),
   id: check(v => typeof v === 'string' && /^[a-zA-Z0-9_-]{1,80}$/.test(v), 'erfordert 1–80 Zeichen aus A-Z, a-z, 0-9, _ oder -'),
   name: label, description: check(v => typeof v === 'string' && v.length <= 1000, 'muss Text bis 1000 Zeichen sein'),
   tags: list(label, 0, 20),
@@ -144,7 +151,7 @@ export function validateBlueprint(raw: unknown): Validation {
   // Always serialize migrated skills in canonical form, without mutating the import.
   const bots = entities.bots.map(bot => bot.smartBotSkill === undefined ? bot
     : { ...bot, smartBotSkill: normalizeBotSkill(bot.smartBotSkill) });
-  return { ok: true, value: { ...b, entities: { ...entities, bots } }, errors: [] };
+  return { ok: true, value: { ...b, engineVersion: '1.8.9', entities: { ...entities, bots } }, errors: [] };
 }
 
 type Grid = NonNullable<DrillBlueprintV1['entities']['gridTargets']>;
@@ -187,5 +194,5 @@ export function validateScenarioHeadless(raw: unknown): Validation {
 export function parseScenario(text: string): Validation {
   if (text.length > MAX_JSON_LENGTH) return { ok: false, errors: ['$ überschreitet ' + MAX_JSON_LENGTH + ' Zeichen'] };
   try { return validateScenarioHeadless(JSON.parse(text)); }
-  catch (e) { return { ok: false, errors: ['$ ungültiges JSON – ' + String(e)] }; }
+  catch (e) { return { ok: false, errors: ['$ ungültiges JSON – ' + String(e).slice(0, 250)] }; }
 }

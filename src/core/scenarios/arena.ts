@@ -14,6 +14,11 @@ const materials: Record<Material, BlockState> = {
   water_only: terrain('water_only'), player_placed: terrain('player_placed'),
 };
 
+export function stateForCell({ block, facing }: Pick<Cell, 'block' | 'facing'>): BlockState {
+  return facing && block === 'ladder' ? ladderBlock(facing)
+    : facing && (block === 'bed_head' || block === 'bed_foot') ? { ...materials[block], facing } : materials[block];
+}
+
 // Ordered overlays are shared by the runner and the editor, including overlapping primitives.
 export function* cells(world: DrillBlueprintV1['world']): Generator<Cell> {
   for (const { min, max, block } of world.primitives) {
@@ -26,8 +31,7 @@ export function* cells(world: DrillBlueprintV1['world']): Generator<Cell> {
 export function buildWorld(source: DrillBlueprintV1['world']) {
   const world = new VoxelWorld();
   for (const { x, y, z, block, facing } of cells(source)) {
-    const state = facing && block === 'ladder' ? ladderBlock(facing)
-      : facing && (block === 'bed_head' || block === 'bed_foot') ? { ...materials[block], facing } : materials[block];
+    const state = stateForCell({ block, facing });
     world.setBlock(x, y, z, state, block === 'player_placed');
   }
   return world;

@@ -32,6 +32,7 @@ export function GameStage(props: GameStageProps) {
   useLayoutEffect(() => {
     const node = stage.current!;
     const root = document.getElementById('root');
+    const wasInert = root?.inert ?? false;
     const focus = document.activeElement;
     const overflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
@@ -40,7 +41,7 @@ export function GameStage(props: GameStageProps) {
     return () => {
       if (document.fullscreenElement === node) void document.exitFullscreen().catch(() => {});
       document.body.style.overflow = overflow;
-      if (root) root.inert = false;
+      if (root) root.inert = wasInert;
       if (focus instanceof HTMLElement && focus.isConnected) focus.focus({ preventScroll: true });
     };
   }, []);

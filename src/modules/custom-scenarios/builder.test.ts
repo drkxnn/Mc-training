@@ -5,7 +5,8 @@ import { examples } from '../../core/scenarios/examples';
 import { parseScenario, validateScenarioHeadless } from '../../core/scenarios/validator';
 import { useAppStore } from '../../core/storage/appStore';
 import { step, validStep } from '../../core/playlists/model';
-import { BlueprintEditor, newBlueprint, paint, zone } from './blueprintEditor';
+import { BlueprintEditor, historyLimit, lineCells, newBlueprint, paint, zone } from './blueprintEditor';
+import { markerAtRay, pickRay } from './editorPicking';
 import { pick } from './editorScene';
 import { ScenarioRunner } from './engine';
 
@@ -93,4 +94,100 @@ test('test run scores stable ground on a goal and cannot mutate the editor draft
   run.dispose();
   assert.equal(JSON.stringify(model.draft), before);
   assert.ok(model.canUndo);
+});
+
+test('96 edits roundtrip with undo/redo and a branch discards the old future', () => {
+  const model = new BlueprintEditor(newBlueprint());
+  assert.ok(historyLimit >= 50);
+  for (let i = 0; i < historyLimit + 2; i++) model.change({ name: 'Drill ' + i });
+  for (let i = 0; i < historyLimit; i++) model.undo();
+  assert.equal(model.canUndo, false);
+  assert.equal(model.draft.name, 'Drill 1');
+  for (let i = 0; i < historyLimit; i++) model.redo();
+  assert.equal(model.draft.name, 'Drill ' + (historyLimit + 1));
+  assert.equal(model.canRedo, false);
+  model.undo();
+  model.change({ name: 'Neue Richtung' });
+  assert.equal(model.canRedo, false);
+});
+
+test('line previews include both endpoints in all directions, and a box fill is one atomic edit', () => {
+  const model = new BlueprintEditor(newBlueprint());
+  const a = { x: -3, y: 1, z: 8 }, b = { x: 4, y: 2, z: 5 };
+  const points = lineCells(a, b);
+  assert.deepEqual(lineCells(b, a), [...points].reverse());
+  assert.deepEqual(lineCells(a, a), [a]);
+  assert.equal(points.length, 8);
+  model.choose('line', 'wool');
+  model.apply({ pos: a }, false, look);
+  const preview = model.plan({ pos: b }, false, look);
+  assert.ok(preview?.kind === 'line');
+  assert.equal(model.canUndo, false);
+  model.apply({ pos: b }, false, look);
+  const drawn = model.draft;
+  assert.deepEqual(drawn.world.blocks?.filter(c => c.block === 'wool'),
+    preview.points.map(p => ({ ...p, block: 'wool' })));
+  model.choose('fill', 'slime');
+  model.apply({ pos: b }, false, look);
+  model.apply({ pos: a }, false, look);
+  const filled = model.draft;
+  assert.equal(filled.world.blocks?.filter(c => c.block === 'slime').length, 8 * 2 * 4);
+  model.undo();
+  assert.equal(model.draft, drawn);
+  model.redo();
+  assert.equal(model.draft, filled);
+  model.apply({ pos: origin }, false, look);
+  model.apply({ pos: { x: 256, y: 256, z: 256 } }, false, look);
+  assert.equal(model.draft, filled);
+  assert.match(model.notice, /16000/);
+});
+
+test('orbit ray picks solid faces, an empty work plane, or a marker. Moving preserves orientation, bot AI and zone size', () => {
+  const model = new BlueprintEditor(newBlueprint());
+  const world = buildWorld(model.draft.world);
+  const origin = { x: .5, y: 10, z: .5 }, down = { x: 0, y: -1, z: 0 };
+  const { selection, distance } = pickRay(world, origin, down, 0);
+  assert.deepEqual(selection, top);
+  assert.equal(distance, 9);
+  assert.equal(markerAtRay(model.draft, origin, down, distance), 'player');
+  assert.deepEqual(pickRay(world, origin, down, 4, true).selection?.pos, { x: 0, y: 4, z: 0 });
+  model.choose('bot');
+  model.apply({ pos: { x: 1, y: 0, z: 4 }, face: 'UP' }, false, look);
+  const bot = model.draft.entities.bots[0];
+  assert.equal(markerAtRay(model.draft, { x: 1.5, y: 10, z: 4.5 }, down, 9), 0);
+  model.beginMove(0);
+  model.apply({ pos: { x: 0, y: 0, z: 6 }, face: 'UP' }, false, { yaw: 80, pitch: 0 });
+  assert.equal(model.draft.entities.bots.length, 1);
+  assert.equal(model.selectedBot, 0);
+  assert.deepEqual(model.draft.entities.bots[0], { ...bot, spawn: { ...bot.spawn, x: .5, z: 6.5 } });
+  model.rotate('player', 90);
+  model.beginMove('player');
+  model.apply({ pos: { x: 1, y: 0, z: 1 }, face: 'UP' }, false, look);
+  assert.deepEqual(model.draft.world.playerSpawn, { x: 1.5, y: 1, z: 1.5, yaw: 90, pitch: 0 });
+  model.choose('goal');
+  model.apply(top, false, look);
+  model.apply({ pos: { x: 1, y: 0, z: 1 }, face: 'UP' }, false, look);
+  model.beginMove('goal');
+  model.apply({ pos: { x: 0, y: 0, z: 4 }, face: 'UP' }, false, look);
+  assert.deepEqual(model.draft.rules.goalZone, { min: { x: 0, y: 1, z: 4 }, max: { x: 2, y: 2, z: 6 } });
+  assert.ok(validateScenarioHeadless(model.draft).ok);
+});
+
+test('marker placement rejects out-of-range spawns and translated zones without changing history', () => {
+  const model = new BlueprintEditor(newBlueprint());
+  const initial = model.draft;
+  model.choose('bot');
+  model.apply({ pos: { x: 256, y: 0, z: 0 }, face: 'UP' }, false, look);
+  assert.equal(model.draft, initial);
+  assert.equal(model.canUndo, false);
+  model.choose('goal');
+  model.apply(top, false, look);
+  model.apply({ pos: { x: 1, y: 0, z: 1 }, face: 'UP' }, false, look);
+  const valid = model.draft;
+  model.beginMove('goal');
+  model.apply({ pos: { x: 255, y: 0, z: 0 } }, false, look);
+  assert.equal(model.draft, valid);
+  assert.equal(model.moving, 'goal');
+  model.undo();
+  assert.equal(model.draft, initial);
 });

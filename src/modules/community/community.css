@@ -1,0 +1,44 @@
+.community-page { max-width: 62rem; margin-inline: auto; }
+.community-page > section { margin-top: 2rem; }
+.editor-invite {
+  display: flex; align-items: center; gap: 1.65rem; background: var(--surface);
+  border: 1px solid var(--line); padding: 1.4rem; border-radius: 1rem;
+}
+.editor-invite h3 { font-weight: 680; font-size: 1.28rem; letter-spacing: -.025em; }
+.editor-invite p { margin: .25rem 0 1.05rem; font-size: .88rem; color: var(--muted); line-height: 1.55; }
+.invite-image, .offer-image { width: min(28%, 14rem); aspect-ratio: 16/10; flex: none; border-radius: .75rem; overflow: hidden; }
+.offer-image { width: min(100%, 19rem); align-self: center; }
+.invite-actions, .import-examples { display: flex; flex-wrap: wrap; gap: .65rem; }
+.community-empty {
+  display: flex; align-items: center; gap: 1rem; padding: 1.4rem;
+  background: var(--surface); border: 1px dashed var(--line); border-radius: .95rem;
+  font-size: .87rem; line-height: 1.6; color: var(--muted);
+}
+.community-empty svg { color: var(--accent); flex: none; }
+.community-empty p { max-width: 43rem; }
+.community-status { margin-bottom: .95rem; padding: .8rem 1rem; color: var(--accent); background: var(--tint); font-size: .86rem; border-radius: .6rem; }
+.community-page .hub-dialog, .community-status { overflow-wrap: anywhere; }
+.community-page .mode-actions button:last-child:hover { color: var(--bad); }
+.hub-dialog p + .section-title, .offer-image + .section-title { margin-bottom: -.6rem; }
+.import-dialog label, .import-dialog summary { display: block; font-size: .86rem; font-weight: 570; }
+.import-dialog summary { display: list-item; }
+.import-dialog details { border-top: 1px solid var(--line); padding-top: 1rem; }
+.import-dialog details p { margin-block: .7rem; }
+.import-dialog textarea {
+  width: 100%; padding: .78rem; display: block; margin-top: .5rem; resize: vertical;
+  font-family: ui-monospace, monospace; font-weight: 400; font-size: .8rem; line-height: 1.5;
+  background: var(--canvas); border: 1px solid var(--line); color: var(--ink); border-radius: .6rem;
+}
+.import-dialog textarea:focus { outline: 2px solid var(--accent); outline-offset: 2px; }
+.file-pick input { display: block; margin-top: .42rem; font-weight: 420; color: var(--muted); max-width: 100%; }
+.file-pick input::file-selector-button {
+  background: var(--canvas); color: var(--ink); padding: .52rem .7rem; border: 1px solid var(--line);
+  border-radius: .5rem; margin-right: .55rem; cursor: pointer;
+}
+@media (max-width: 44rem) {
+  .editor-invite { align-items: flex-start; padding: 1.1rem; gap: 1rem; }
+  .invite-image { display: none; }
+  .invite-actions > button { flex: 1 1 auto; }
+  .community-page > section { margin-top: 1.5rem; }
+  .community-empty { padding: 1rem; align-items: flex-start; }
+}

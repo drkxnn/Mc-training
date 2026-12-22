@@ -26,6 +26,7 @@ export interface Bot {
 }
 export interface DrillBlueprintV1 {
   schemaVersion: 1;
+  engineVersion: '1.8.9';
   id: string;
   name: string;
   description: string;
