@@ -72,6 +72,10 @@ export class LivingEntityState {
   knockbackEnchantLevel = 0;
   fovModifier = 1;
   prevFovModifier = 1;
+  walkDistance = 0;
+  prevWalkDistance = 0;
+  stride = 0;
+  prevStride = 0;
   private box: AxisAlignedBB;
 
   constructor(x: number, y: number, z: number, onGround = false) {

@@ -15,6 +15,29 @@ test('old display settings get defaults and edits survive rehydration', async t 
   });
   const { useAppStore: store } = await import('../appStore');
   assert.equal(store.getState().settings.theme, 'light');
+  await t.test('legacy profiles get camera defaults, live raw status and a persistent crosshair', async () => {
+    const state = store.getState();
+    assert.equal(state.settings.fovEffects, 100);
+    assert.equal(state.settings.viewBobbing, true);
+    assert.equal(state.settings.renderScale, 'balanced');
+    assert.equal(state.settings.showFpsHud, false);
+    assert.equal(state.rawInputSupported, 'unknown');
+    assert.equal(state.keybinds.restartRun, 'KeyR');
+    const crosshair = { color: '#34d5a5', gap: 7, length: 10, thickness: 3, centerDot: true, outline: false };
+    state.updateSettings({ viewBobbing: false, fovEffects: 42, renderScale: 'native', showFpsHud: true, crosshair });
+    state.setKeybind('restartRun', 'KeyN');
+    state.setRawInputSupported('active');
+    assert.equal(store.getState().rawInputSupported, 'active');
+    assert.equal(JSON.parse(saved).state.rawInputSupported, undefined);
+    await store.persist.rehydrate();
+    const loaded = store.getState().settings;
+    assert.deepEqual(loaded.crosshair, crosshair);
+    assert.equal(loaded.viewBobbing, false);
+    assert.equal(loaded.fovEffects, 42);
+    assert.equal(loaded.renderScale, 'native');
+    assert.equal(loaded.showFpsHud, true);
+    assert.equal(store.getState().keybinds.restartRun, 'KeyN');
+  });
   await t.test('spatial depth presets and range guides', async () => {
     assert.equal(store.getState().settings.spatialDepth, 'balanced');
     assert.equal(store.getState().settings.showRangeGuides, true);
@@ -35,4 +58,22 @@ test('old display settings get defaults and edits survive rehydration', async t 
     assert.equal(store.getState().settings.theme, theme);
     assert.equal(store.getState().settings.fov, 85);
   }
+});
+
+test('import clamps malformed settings and preserves legacy R bindings', async () => {
+  const { parseBackupJson } = await import('../appStore');
+  const parsed = parseBackupJson(JSON.stringify({
+    schemaVersion: 1, sessions: [], keybinds: { sprint: 'KeyR' },
+    settings: { renderScale: 'bogus', viewBobbing: 0, fovEffects: -2, showFpsHud: 'yes',
+      crosshair: { color: 'red', length: 25, thickness: 0, gap: -1, centerDot: true } },
+  }));
+  assert.ok(parsed.ok);
+  const { settings, keybinds } = parsed.payload;
+  assert.equal(keybinds.sprint, 'KeyR');
+  assert.notEqual(keybinds.restartRun, 'KeyR');
+  assert.equal(settings.renderScale, 'balanced');
+  assert.equal(settings.fovEffects, 0);
+  assert.equal(settings.viewBobbing, true);
+  assert.equal(settings.showFpsHud, false);
+  assert.deepEqual(settings.crosshair, { color: '#ffffff', length: 16, thickness: 1, gap: 0, centerDot: true, outline: true });
 });

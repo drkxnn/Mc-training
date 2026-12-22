@@ -24,7 +24,8 @@ const profiles = {
   'combo-circle': { min: 0.85, range: 0.75, distance: 3.15, amplitude: 1.15, rate: 1.45, gain: 2.7 },
 };
 
-export function createAimSimulation(config: AimTrackingConfig, readInput: () => TickInput, random = Math.random) {
+export function createAimSimulation(config: AimTrackingConfig, readInput: () => TickInput, random = Math.random,
+  world = arena()) {
   const player = new LivingEntityState(0.5, 1, -2.6, true);
   player.pitch = player.prevPitch = 8;
   const dummy = new LivingEntityState(0.5, 1, 0.5, true);
@@ -72,7 +73,7 @@ export function createAimSimulation(config: AimTrackingConfig, readInput: () => 
   };
 
   return new Mc189Simulation({
-    world: arena(), player, entities: [dummy], entityInput: steer, profile: physicsProfile,
+    world, player, entities: [dummy], entityInput: steer, profile: physicsProfile,
     readInput() {
       const input = readInput();
       const allowAttack = config.clickTracking || enemyKnockback;

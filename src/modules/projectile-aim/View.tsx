@@ -1,3 +1,4 @@
+import { Crosshair } from '../../ui/Crosshair';
 import { projectileBar } from '../../core/ui/hotbar';
 import { McHotbar } from '../../core/ui/McHotbar';
 import { FullscreenButton, useScenePhase } from '../../ui/ModuleViewport';
@@ -711,7 +712,7 @@ export function ProjectileAimView({ module }: ModuleViewProps) {
                 Schießen: <span className="font-mono">{formatInputCode(keybinds.useItem)}</span> ·
                 Deflect: <span className="font-mono">{formatInputCode(keybinds.attack)}</span> ·
                 Bewegung: <span className="font-mono">{moveKeys}</span> · Reset:{' '}
-                <span className="font-mono">R</span> · Pause: <span className="font-mono">Esc</span>
+                <span className="font-mono">{formatInputCode(keybinds.restartRun)}</span> · Pause: <span className="font-mono">Esc</span>
               </div>
               <button
                 type="button"
@@ -737,29 +738,7 @@ export function ProjectileAimView({ module }: ModuleViewProps) {
         />
         <McHotbar {...projectileBar(snapshot.config.mode, snapshot.config.weapon, snapshot.activeWeapon)} />
 
-        {/* Crisp Centered Crosshair */}
-        <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-          <div className="relative h-5 w-5">
-            <div
-              className={`absolute left-1/2 top-0 h-full w-0.5 -translate-x-1/2 ${
-                snapshot.bowCriticalReady
-                  ? 'bg-emerald-500'
-                  : snapshot.incomingActive
-                    ? 'bg-amber-500'
-                    : 'crosshair-bar bg-neutral-900'
-              }`}
-            />
-            <div
-              className={`absolute top-1/2 left-0 h-0.5 w-full -translate-y-1/2 ${
-                snapshot.bowCriticalReady
-                  ? 'bg-emerald-500'
-                  : snapshot.incomingActive
-                    ? 'bg-amber-500'
-                    : 'crosshair-bar bg-neutral-900'
-              }`}
-            />
-          </div>
-        </div>
+        <Crosshair />
 
         {/* Live HUD */}
         {isActive && (
@@ -891,7 +870,7 @@ export function ProjectileAimView({ module }: ModuleViewProps) {
                     : snapshot.targetElevationDelta.toFixed(1)}{' '}
                   B
                 </div>
-                <div className="text-[10px] text-neutral-300">R = Reset · Esc = Pause</div>
+                <div className="text-[10px] text-neutral-300">{formatInputCode(keybinds.restartRun)} = Reset · Esc = Pause</div>
               </div>
             </div>
 

@@ -55,15 +55,6 @@
   .dark :is(.text-red-700, .text-red-800, .text-red-900, .text-red-950) { color: #ff9a9f; }
 }
 
-.dark .crosshair {
-  color: white;
-  text-shadow: 0 0 2px black, 0 0 4px black;
-}
-.dark .crosshair-bar {
-  background-color: white;
-  box-shadow: 0 0 2px 1px #000b;
-}
-
 .module-viewport:fullscreen {
   width: 100vw;
   height: 100vh;

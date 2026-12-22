@@ -1,6 +1,8 @@
+import { Crosshair } from './Crosshair';
 import { McHotbar } from '../core/ui/McHotbar';
 import { useEffect, useReducer, useRef, type ReactNode } from 'react';
 import { formatInputCode } from '../core/input/inputManager';
+import { useAppStore } from '../core/storage/appStore';
 import { ReplaySave } from './ReplaySave';
 import { FullscreenButton, useScenePhase } from './ModuleViewport';
 import type { TrainingController, TrainingRun } from '../core/render/trainingController';
@@ -19,15 +21,16 @@ export function TrainingViewport<R extends TrainingRun>({ controller, canvas, ch
 }) {
   const { phase, active, error, replay, run } = controller;
   const scene = useScenePhase(phase, replay?.active);
+  const restartKey = useAppStore(s => s.keybinds.restartRun);
   const hasReplay = !!run.lastFailClip;
   const replayKeyLabel = formatInputCode(controller.replayShortcut);
   return <>
     <div {...scene} className="relative border border-neutral-400">
       <canvas ref={canvas} tabIndex={0} aria-label="3D-Training" className="block h-[55vh] min-h-72 w-full" />
       <div className="pointer-events-none absolute inset-0 text-xs tabular-nums">
+        <Crosshair />
         {!replay?.active && <>
           <McHotbar {...run.hotbar} />
-          <div className="crosshair absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 text-xl font-bold text-black [text-shadow:0_0_2px_white]">+</div>
           <div className="absolute left-2 top-2 max-w-[95%] bg-white/90 p-2 leading-5">{children}</div>
           {phase === 'paused' && (
             <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/55 text-white">
@@ -85,7 +88,7 @@ export function TrainingViewport<R extends TrainingRun>({ controller, canvas, ch
       {hasReplay && !replay?.active && <button type="button" className="border border-neutral-800 px-3 py-1" onClick={controller.startFailReplay}>
         Letzte 3s in 0.25× ({replayKeyLabel})
       </button>}
-      <span>Esc pausiert und gibt die Maus frei.</span>
+      <span>{formatInputCode(restartKey)} startet den Versuch neu. Esc pausiert und gibt die Maus frei.</span>
     </div>
   </>;
 }

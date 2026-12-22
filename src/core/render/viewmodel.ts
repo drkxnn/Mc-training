@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { bowCharge, type Mc189Simulation } from '../physics/mc189';
+import { bowCharge, type Mc189Simulation, type ViewBob } from '../physics/mc189';
 import type { Item } from '../ui/hotbar';
 
 const wood = 0xb3743d, steel = 0xa6c5d8, gold = 0xf2bd4b;
@@ -8,6 +8,7 @@ export class Viewmodel {
   private ambient = new THREE.AmbientLight(0xffffff, 1.95);
   private camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.01, 10);
   private grip = new THREE.Group();
+  private sway = new THREE.Group();
   private cube = new THREE.BoxGeometry();
   private ball = new THREE.DodecahedronGeometry(0.21);
   private edges = new THREE.EdgesGeometry(this.cube);
@@ -19,7 +20,8 @@ export class Viewmodel {
 
   constructor() {
     this.scene.add(this.camera);
-    this.camera.add(this.grip);
+    this.camera.add(this.sway);
+    this.sway.add(this.grip);
     const sun = new THREE.DirectionalLight(0xffffff, 1.65);
     sun.position.set(-2, 5, 3);
     this.scene.add(this.ambient, sun);
@@ -113,7 +115,9 @@ export class Viewmodel {
     }
   }
 
-  update(sim: Mc189Simulation, aspect: number, item: Item) {
+  update(sim: Mc189Simulation, aspect: number, item: Item, bob?: ViewBob) {
+    this.sway.position.set(bob?.x ?? 0, bob?.y ?? 0, 0);
+    this.sway.rotation.set(bob?.pitch ?? 0, 0, bob?.roll ?? 0, 'ZXY');
     if (!this.models.has(item)) this.build(item);
     for (const [name, group] of this.models) group.visible = name === item;
     this.camera.left = -aspect;

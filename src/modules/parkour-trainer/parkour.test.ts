@@ -32,11 +32,15 @@ test('classic speed can reach the first two checkpoints using real chained sprin
   for (let i=0; i<53; i++) r.advance(50);
   assert.equal(r.checkpoint, 2);
   assert.deepEqual(r.splits, [12,36]);
-  r.onInput({ kind: 'down', code: 'KeyR', action: null });
+  r.onInput({ kind: 'down', code: 'KeyC', action: null });
   assert.equal(r.checkpoint, 2);
   assert.equal(r.sim.player.posZ, 15.5);
   r.advance(50);
   assert.equal(r.elapsed, 40);
+  r.onInput({ kind: 'down', code: 'KeyR', action: 'restartRun' });
+  assert.equal(r.elapsed, 0);
+  assert.equal(r.checkpoint, 0);
+  assert.equal(r.restarts, 1);
 });
 
 test('clock ignores waiting, stops on goal tick and reloads independent PB splits and ghost', () => {
@@ -78,7 +82,7 @@ test('wall stock is finite, required and reset along with water and the fail cli
   assert.ok(r.sim.world.isPlaced(0,0,1));
   keys = {};
   r.sim.world.setBlock(0,1,2,WATER,true);
-  r.onInput({ kind: 'down', code: 'KeyT', action: null });
+  r.onInput({ kind: 'down', code: 'KeyR', action: 'restartRun' });
   assert.equal(r.stock.block, 10);
   assert.equal(r.sim.world.getBlock(0,0,1), undefined);
   assert.equal(r.sim.world.getBlock(0,1,2), undefined);

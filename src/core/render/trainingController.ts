@@ -1,7 +1,7 @@
 import { held, type Hotbar } from '../ui/hotbar';
 import { soundEngine } from '../audio/soundEngine';
 import { currentStep, reachedGoal } from '../playlists/runtime';
-import { inputManager } from '../input/inputManager';
+import { inputManager, isRestartInput } from '../input/inputManager';
 import {
   createInputBridge, replayShortcutCode, type GhostFrame, type Mc189Simulation,
   type ReplayClip, type TickInput, type TickRecorder,
@@ -23,6 +23,7 @@ export interface TrainingRun {
   getGhostPose?(): GhostFrame | null;
   getTargetBoxes?(): readonly RenderTargetBox[];
   advance(deltaMs: number): void;
+  restartAttempt?(): void;
   onInput?(event: NormalizedInputEvent): void;
   result(startedAt: string): SessionResult;
   dispose(): void;
@@ -86,6 +87,10 @@ export class TrainingController<R extends TrainingRun> {
     this.bridge = createInputBridge(inputManager, useAppStore.getState, canvas);
     const unsubscribe = inputManager.subscribe(event => {
       if (event.repeat) return;
+      if (isRestartInput(event) && !this.replay?.active && this.phase !== 'idle') {
+        this.restart();
+        return;
+      }
       if (
         event.kind === 'down' &&
         !this.replay?.active &&
@@ -125,6 +130,25 @@ export class TrainingController<R extends TrainingRun> {
     if (this.replay?.active) this.stopFailReplay();
     void soundEngine.unlock();
     void this.renderer?.pointerLock.request();
+  };
+
+  restart = () => {
+    if (this.replay?.active) return;
+    if (!this.active) return this.start();
+    this.bridge?.restart();
+    this.run.restartAttempt?.();
+    if (!this.run.restartAttempt || this.run.done) {
+      this.run.dispose();
+      this.run = this.create(this.read);
+      this.startedAt = new Date().toISOString();
+    }
+    this.saved = false;
+    this.lastHud = this.lastFrame = performance.now();
+    // Submit tick zero after dispatching the input. A busy GPU can delay the
+    // next RAF beyond a physics tick. Keep the existing loop and pointer lock.
+    if (this.phase === 'paused') this.start();
+    else queueMicrotask(() => { if (this.phase === 'running') this.render(); });
+    this.notify();
   };
 
   startFailReplay = () => {
@@ -194,9 +218,9 @@ export class TrainingController<R extends TrainingRun> {
 
   private frame = (now: number) => {
     if (this.phase !== 'running') return;
+    this.bridge?.applyLook(this.run.sim);
     this.run.advance(Math.max(0, now - this.lastFrame));
     this.lastFrame = Math.max(now, this.lastFrame);
-    this.bridge?.applyLook(this.run.sim);
     this.render();
     const { elapsedMs, hits } = this.run.progress;
     if (this.run.done || reachedGoal(elapsedMs, hits)) return this.finish();

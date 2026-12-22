@@ -3,13 +3,14 @@ import test from 'node:test';
 import { InstancedMesh, Line, LineSegments, Matrix4, Mesh, PerspectiveCamera, Vector3 } from 'three';
 import {
   createFlatArena, getInterpolatedEntity, getRotationVector, HITBOX, ICE, LivingEntityState,
-  BED_FOOT, Mc189Simulation, moveFlying, VoxelWorld, WATER,
+  BED_FOOT, Mc189Simulation, moveFlying, targetFovModifier, viewBob, VoxelWorld, WATER,
 } from '../../physics/mc189';
 import { updateCamera } from '../mc189Renderer';
 import { VoxelMeshes } from '../voxelMeshes';
 import { shadowGround } from '../spatialDepth';
 import { ProjectileMeshes } from '../projectileMeshes';
 import { CanvasPointerLock } from '../pointerLock';
+import { renderPixelRatio } from '../frameMeter';
 import { GhostPlayerMesh } from '../ghostMesh';
 
 test('projectile poses interpolate and trails retire on impact without disposing shared geometry', () => {
@@ -76,13 +77,14 @@ test('eye height and sprint FOV follow fractional ticks without advancing simula
   const camera = new PerspectiveCamera();
   for (let i = 0; i < 2; i++) sim.stepTick({ sprint: true, moveForward: 1 });
   sim.advance(25);
-  updateCamera(camera, sim, 90);
+  const settings = { fovEffects: 100, viewBobbing: false };
+  updateCamera(camera, sim, 90, settings);
   assert.equal(camera.position.y, 1 + HITBOX.eyeHeightStanding);
   assert.equal(camera.position.z, (sim.player.prevPosZ + sim.player.posZ) / 2);
   assert.equal(camera.fov, Math.fround(90 * getInterpolatedEntity(sim.player, 0.5).fovModifier));
   assert.ok(camera.fov > 90 && camera.fov < 96);
   sim.stepTick({ sneak: true });
-  updateCamera(camera, sim, 90);
+  updateCamera(camera, sim, 90, settings);
   assert.equal(camera.position.y, 1 + Math.fround(HITBOX.eyeHeightStanding + HITBOX.eyeHeightSneakOffset));
   assert.equal(sim.tickCount, 3);
 });
@@ -109,6 +111,41 @@ test('world edits update the two batches including swaps, growth and world repla
   assert.equal(meshes.group.children.length, 0);
 });
 
+test('FOV effects interpolate sprint and quadratic bow zoom, bob is render-only and reversible', () => {
+  const player = new LivingEntityState(0.5, 1, 0.5, true);
+  const sim = new Mc189Simulation({ player, world: createFlatArena(16) });
+  const cam = new PerspectiveCamera();
+  for (let i = 0; i < 10; i++) sim.stepTick({ sprint: true, moveForward: 1 });
+  assert.equal(targetFovModifier(player), Math.fround(1.15));
+  sim.advance(25);
+  const look = getRotationVector(player.yaw, player.pitch);
+  const mod = getInterpolatedEntity(player, sim.renderPartialTicks).fovModifier;
+  for (const fovEffects of [0, 25, 100]) {
+    const bob = updateCamera(cam, sim, 80, { fovEffects, viewBobbing: true });
+    assert.equal(cam.fov, Math.fround(80 * Math.fround(1 + (mod - 1) * fovEffects / 100)));
+    assert.deepEqual(bob, viewBob(player, 0.5));
+    assert.ok(bob && Math.abs(bob.x) + Math.abs(bob.y) > 0);
+    assert.equal(updateCamera(cam, sim, 80, { fovEffects, viewBobbing: false }), undefined);
+    assert.equal(cam.position.y, player.posY + player.eyeHeight);
+    assert.deepEqual(getRotationVector(player.yaw, player.pitch), look);
+  }
+  for (let t = 1; t <= 25; t++) {
+    sim.stepTick({ heldItem: 'bow', useHeld: true });
+    const zoom = Math.fround(Math.min(1, Math.fround(t / 20) ** 2));
+    assert.equal(targetFovModifier(player), Math.fround(1 - Math.fround(zoom * Math.fround(0.15))));
+  }
+  assert.ok(player.fovModifier < 0.86);
+  updateCamera(cam, sim, 80, { fovEffects: 0, viewBobbing: false });
+  assert.equal(cam.fov, 80);
+});
+
+test('pixel ratio caps apply only to balanced and performance modes', () => {
+  assert.equal(renderPixelRatio('performance', 2.5), 1);
+  assert.equal(renderPixelRatio('balanced', 1.25), 1.25);
+  assert.equal(renderPixelRatio('balanced', 2.5), 1.5);
+  assert.equal(renderPixelRatio('native', 2.5), 2.5);
+});
+
 test('contact shadows use the nearest solid top, ignore water and fade over void', () => {
   const world = new VoxelWorld();
   world.setBlock(-1, -2, 0);
@@ -124,6 +161,7 @@ test('contact shadows use the nearest solid top, ignore water and fade over void
 
 test('lock acquisition, Escape, fullscreen exit, fallback, blur and disposal release only the owned canvas', async () => {
   const events: boolean[] = [];
+  const modes: string[] = [];
   const doc = Object.assign(new EventTarget(), {
     defaultView: new EventTarget(), pointerLockElement: null as EventTarget | null,
     exitPointerLock() { this.pointerLockElement = null; },
@@ -136,9 +174,11 @@ test('lock acquisition, Escape, fullscreen exit, fallback, blur and disposal rel
     },
   });
   const lock = new CanvasPointerLock(canvas as unknown as HTMLCanvasElement, {
+    onRawInput: mode => modes.push(mode),
     onLockChange: state => events.push(state),
   });
   await lock.request();
+  assert.deepEqual(modes, ['fallback']);
   doc.dispatchEvent(new Event('pointerlockchange'));
   doc.dispatchEvent(Object.assign(new Event('keydown'), { code: 'Escape' }));
   assert.equal(doc.pointerLockElement, null);
@@ -159,6 +199,33 @@ test('lock acquisition, Escape, fullscreen exit, fallback, blur and disposal rel
   canvas.dispatchEvent(new Event('click'));
   await lock.request();
   assert.equal(doc.pointerLockElement, other);
+});
+
+test('raw input is marked active only on grant, unsupported options retry once, rejection stays unlocked', async () => {
+  for (const support of ['raw', 'normal', 'denied']) {
+    const calls: boolean[] = [], modes: string[] = [], errors: string[] = [];
+    const doc = Object.assign(new EventTarget(), {
+      pointerLockElement: null as EventTarget | null,
+      exitPointerLock() { this.pointerLockElement = null; },
+    });
+    const canvas = Object.assign(new EventTarget(), {
+      ownerDocument: doc,
+      async requestPointerLock(options?: PointerLockOptions) {
+        calls.push(!!options?.unadjustedMovement);
+        if (options && support !== 'raw') throw new TypeError('unsupported option');
+        if (support === 'denied') throw new Error('denied');
+        doc.pointerLockElement = canvas;
+      },
+    });
+    const lock = new CanvasPointerLock(canvas as unknown as HTMLCanvasElement, {
+      onRawInput: mode => modes.push(mode), onLockError: err => errors.push(err),
+    });
+    await lock.request();
+    assert.deepEqual(calls, support === 'raw' ? [true] : [true, false]);
+    assert.deepEqual(modes, support === 'raw' ? ['active'] : support === 'normal' ? ['fallback'] : []);
+    assert.equal(errors.length, Number(support === 'denied'));
+    lock.dispose();
+  }
 });
 
 test('GhostPlayerMesh updates pose/sneak transforms and disposes all geometries and materials', () => {

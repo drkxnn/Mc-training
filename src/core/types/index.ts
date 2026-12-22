@@ -49,6 +49,7 @@ export type KeybindAction =
   | 'useItem'
   | 'dropItem'
   | 'inventory'
+  | 'restartRun'
   | 'hotbar1'
   | 'hotbar2'
   | 'hotbar3'
@@ -151,6 +152,16 @@ export interface AudioSettings {
   feedbackEnabled: boolean;
 }
 
+export type RawInputStatus = 'active' | 'fallback' | 'unknown';
+export interface CrosshairSettings {
+  color: string;
+  length: number;
+  thickness: number;
+  gap: number;
+  centerDot: boolean;
+  outline: boolean;
+}
+
 export interface AppSettings {
   theme: 'light' | 'dark';
   spatialDepth: 'flat' | 'balanced' | 'strong';
@@ -163,6 +174,11 @@ export interface AppSettings {
   mcSensitivity: number;
   /** Vertical field of view in degrees (70–110, default 90). */
   fov: number;
+  fovEffects: number;
+  viewBobbing: boolean;
+  renderScale: 'performance' | 'balanced' | 'native';
+  showFpsHud: boolean;
+  crosshair: CrosshairSettings;
   /** Simulated server round-trip ping in ms (0–150, default 0). */
   simulatedPingMs: number;
 }

@@ -1,3 +1,4 @@
+import { Crosshair } from '../../ui/Crosshair';
 import { pearlBar } from '../../core/ui/hotbar';
 import { McHotbar } from '../../core/ui/McHotbar';
 import { FullscreenButton, useScenePhase } from '../../ui/ModuleViewport';
@@ -803,29 +804,7 @@ export function PearlTrainerView({ module }: ModuleViewProps) {
         />
         {!snapshot.replay?.active && <McHotbar {...pearlBar(snapshot.config.hotbar, snapshot.activeSlot)} target={snapshot.switchRequiredPending ? snapshot.config.hotbar.pearlSlot : snapshot.clutchWindowActive ? snapshot.config.hotbar.blocksSlot : null} />}
 
-        {/* Crisp Centered Crosshair */}
-        <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-          <div className="relative h-5 w-5">
-            <div
-              className={`absolute left-1/2 top-0 h-full w-0.5 -translate-x-1/2 ${
-                snapshot.clutchWindowActive
-                  ? 'bg-amber-400'
-                  : snapshot.switchRequiredPending
-                    ? 'bg-red-500'
-                    : 'crosshair-bar bg-neutral-900'
-              }`}
-            />
-            <div
-              className={`absolute top-1/2 left-0 h-0.5 w-full -translate-y-1/2 ${
-                snapshot.clutchWindowActive
-                  ? 'bg-amber-400'
-                  : snapshot.switchRequiredPending
-                    ? 'bg-red-500'
-                    : 'crosshair-bar bg-neutral-900'
-              }`}
-            />
-          </div>
-        </div>
+        <Crosshair />
 
         {/* Live HUD */}
         {isActive && !snapshot.replay?.active && (

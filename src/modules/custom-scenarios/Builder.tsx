@@ -1,3 +1,4 @@
+import { Crosshair } from '../../ui/Crosshair';
 import { useEffect, useRef, useState } from 'react';
 import { blocks, type Material } from '../../core/scenarios/schema';
 import { tools, type BlueprintEditor, type Tool } from './blueprintEditor';
@@ -40,7 +41,7 @@ export function Builder({ model }: { model: BlueprintEditor }) {
             <div>{status}</div>
             {model.notice && <div role="status">{model.notice}</div>}
           </div>
-          <div className="crosshair absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 text-xl font-bold text-black [text-shadow:0_0_2px_white]">+</div>
+          <Crosshair />
         </div>
       </div>
       <p>WASD fliegen · Leertaste hoch · Shift runter · Maus drehen · Esc freigeben</p>

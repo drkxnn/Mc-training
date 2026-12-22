@@ -9,17 +9,13 @@ import {
 } from '../../core/physics/mc189';
 import { mean, type TrainingRun } from '../../core/render/trainingController';
 import { useAppStore } from '../../core/storage/appStore';
-import type { KeybindConfig, NormalizedInputEvent, SessionResult } from '../../core/types';
+import type { SessionResult } from '../../core/types';
+export { restartBinding as resetCode } from '../../core/storage/appStore';
 import { bridgeGhostKey, loadBridgePbGhost, saveBridgePbGhost } from './configStore';
 import type { BlockTiming, BridgeConfig } from './types';
 
 export const START = Object.freeze({ ...SOLID_BLOCK, surface: 'buildable_all' as const });
 export const GOAL = Object.freeze({ ...SOLID_BLOCK, goal: true });
-
-export function resetCode(keys: KeybindConfig) {
-  const used = Object.values(keys);
-  return [...'RFTYUIOPGHJKLZXCVBNMQWASDE'].map(k => 'Key' + k).find(k => !used.includes(k))!;
-}
 
 function arena(config: BridgeConfig, readInput: () => TickInput) {
   const world = new VoxelWorld().fillBox({ x: -2, y: 0, z: 0 }, { x: 2, y: 0, z: 4 }, START);
@@ -135,12 +131,7 @@ export class BridgeRun implements TrainingRun {
     return interval ? 1000 / Math.max(interval, this.timeline - this.last!.timeMs) : 0;
   }
 
-  onInput(event: NormalizedInputEvent) {
-    if (event.kind === 'down' && event.code === resetCode(useAppStore.getState().keybinds)) {
-      this.read(); // Drop queued presses from the old attempt.
-      this.reset();
-    }
-  }
+  restartAttempt() { this.reset(); }
 
   reset() {
     this.unsubscribe();

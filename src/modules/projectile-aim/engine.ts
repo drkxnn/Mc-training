@@ -1,7 +1,7 @@
 import { held, projectileBar } from '../../core/ui/hotbar';
 import { playlistConfig, currentStep, reachedGoal } from '../../core/playlists/runtime';
 import { soundEngine } from '../../core/audio/soundEngine';
-import { inputManager } from '../../core/input/inputManager';
+import { inputManager, isRestartInput } from '../../core/input/inputManager';
 import {
   BOW,
   TickRecorder,
@@ -1274,13 +1274,11 @@ export class ProjectileAimEngine {
       return;
     }
 
-    if (this.phase !== 'running') return;
-
-    // Quick reset via KeyR during Pointer Lock without releasing lock
-    if (event.kind === 'down' && event.code === 'KeyR') {
+    if (isRestartInput(event) && this.phase !== 'idle') {
       this.quickReset();
       return;
     }
+    if (this.phase !== 'running') return;
 
     // Mix-mode weapon hotbar switch using configured keybinds from appStore
     if (this.runConfig.weapon === 'mix' && this.runConfig.mode !== 'fireball-deflect') {
@@ -1304,7 +1302,9 @@ export class ProjectileAimEngine {
   };
 
   public quickReset() {
-    if (this.phase !== 'running') return;
+    if (this.phase === 'finished') return this.start();
+    if (this.phase !== 'running' && this.phase !== 'paused') return;
+    this.bridge?.restart();
     this.runConfig = playlistConfig('projectile-aim', useProjectileAimConfigStore.getState().config);
     this.run.dispose();
     this.run = this.createRun(this.runConfig);
@@ -1315,8 +1315,9 @@ export class ProjectileAimEngine {
       this.renderer.showHitboxes = this.runConfig.showHitboxes;
     }
     this.lastFramePerf = this.lastHudNotifyPerf = performance.now();
+    if (this.phase === 'paused') this.start();
+    else queueMicrotask(() => { if (this.phase === 'running') this.renderCurrentFrame(); });
     soundEngine.play('start');
-    this.renderCurrentFrame();
     this.notify();
   }
 
@@ -1407,8 +1408,8 @@ export class ProjectileAimEngine {
     if (this.phase !== 'running') return;
     const dt = Math.max(0, now - this.lastFramePerf);
     this.lastFramePerf = Math.max(now, this.lastFramePerf);
-    this.run.advance(dt);
     this.bridge?.applyLook(this.run.sim);
+    this.run.advance(dt);
     this.renderCurrentFrame();
 
     if (this.run.done || reachedGoal(this.run.elapsedMs, this.run.progressCount)) {

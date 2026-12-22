@@ -1,4 +1,7 @@
+import type { RawInputStatus } from '../types';
+
 interface LockHandlers {
+  onRawInput?: (status: RawInputStatus) => void;
   onLockChange?: (locked: boolean) => void;
   onLockError?: (message: string) => void;
 }
@@ -7,6 +10,10 @@ interface LockHandlers {
 export class CanvasPointerLock {
   private readonly doc: Document;
   private pending = false;
+  private attempt = 0;
+  private tryingRaw = false;
+  private awaitingPromise = false;
+  private mode: RawInputStatus = 'unknown';
   private locked = false;
   private disposed = false;
   enabled = true;
@@ -39,11 +46,18 @@ export class CanvasPointerLock {
     if (owned === this.locked) return;
     this.locked = owned;
     this.pending = false;
+    if (owned) this.handlers.onRawInput?.(this.mode);
     this.handlers.onLockChange?.(owned);
   };
 
   private failed = () => {
-    if (!this.pending || this.doc.pointerLockElement === this.canvas) return;
+    // Promise implementations can also dispatch an error for the first
+    // request after the fallback has started. Its own promise is authoritative.
+    if (!this.pending || this.awaitingPromise || this.doc.pointerLockElement === this.canvas) return;
+    if (this.tryingRaw) {
+      void this.acquire(false, this.attempt);
+      return;
+    }
     this.pending = false;
     this.handlers.onLockError?.('Pointer Lock fehlgeschlagen. Kurz warten und erneut in die Szene klicken.');
   };
@@ -55,23 +69,37 @@ export class CanvasPointerLock {
       return;
     }
     this.pending = true;
-    try {
-      try {
-        await this.canvas.requestPointerLock({ unadjustedMovement: true });
-      } catch (error) {
-        if (!this.pending) return;
-        if (!(error instanceof Error && error.name === 'NotSupportedError')) throw error;
-        await this.canvas.requestPointerLock();
-      }
-      // Promise-based browsers can grant and lose the lock before the
-      // queued change event. Observe acquisition at promise completion too.
-      if (this.doc.pointerLockElement === this.canvas) this.changed();
-    } catch {
-      this.failed();
-    }
+    await this.acquire(true, ++this.attempt);
   };
 
+  private async acquire(raw: boolean, attempt: number): Promise<void> {
+    this.tryingRaw = raw;
+    this.mode = raw ? 'active' : 'fallback';
+    this.awaitingPromise = true;
+    try {
+      const request = raw
+        ? this.canvas.requestPointerLock({ unadjustedMovement: true })
+        : this.canvas.requestPointerLock();
+      if (request === undefined) {
+        // Legacy event-only browsers may silently ignore the options object.
+        this.mode = 'fallback';
+      } else {
+        await request;
+      }
+      if (attempt !== this.attempt) return;
+      this.awaitingPromise = false;
+      if (this.doc.pointerLockElement === this.canvas) this.changed();
+    } catch {
+      if (attempt !== this.attempt || !this.pending) return;
+      this.awaitingPromise = false;
+      if (raw) await this.acquire(false, attempt);
+      else this.failed();
+    }
+  }
+
   release = () => {
+    this.attempt++;
+    this.awaitingPromise = false;
     this.pending = false;
     if (this.doc.pointerLockElement === this.canvas) this.doc.exitPointerLock();
     if (this.locked) {

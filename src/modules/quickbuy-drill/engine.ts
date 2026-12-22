@@ -1,6 +1,6 @@
 import { playlistConfig, currentStep, reachedGoal } from '../../core/playlists/runtime';
 import { soundEngine } from '../../core/audio/soundEngine';
-import { formatInputCode, inputManager } from '../../core/input/inputManager';
+import { formatInputCode, inputManager, isRestartInput } from '../../core/input/inputManager';
 import { useAppStore } from '../../core/storage/appStore';
 import type {
   KeybindAction,
@@ -334,8 +334,8 @@ export class QuickbuyDrillEngine {
     };
   }
 
-  public start(): boolean {
-    if (this.phase === 'countdown' || this.phase === 'running') {
+  public start(immediate = false): boolean {
+    if (!immediate && (this.phase === 'countdown' || this.phase === 'running')) {
       return false;
     }
 
@@ -372,6 +372,10 @@ export class QuickbuyDrillEngine {
     inputManager.setTrainingActive(true);
     void soundEngine.unlock();
 
+    if (immediate) {
+      this.beginRunning();
+      return true;
+    }
     this.phase = 'countdown';
     this.countdownValue = 3;
     soundEngine.play('countdown');
@@ -404,8 +408,7 @@ export class QuickbuyDrillEngine {
   }
 
   public restart(): void {
-    this.cancel();
-    this.start();
+    this.start(true);
   }
 
   public returnToConfig(): void {
@@ -500,6 +503,7 @@ export class QuickbuyDrillEngine {
   };
 
   private handleInput = (event: NormalizedInputEvent): void => {
+    if (isRestartInput(event) && this.phase !== 'idle' && !this.editModeActive) return this.restart();
     if (event.repeat || event.kind !== 'down') {
       return;
     }

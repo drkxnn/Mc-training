@@ -60,7 +60,15 @@ export function createInputBridge(manager: InputSource, getState: SettingsSource
 
   return {
     pointerDelta,
-    /** Called once after the tick loop, including frames without a physics tick. */
+    /** Discard stale clicks and look deltas without dropping held movement keys. */
+    restart() {
+      attack = [];
+      use = [];
+      dx = dy = 0;
+      const { attack: left, useItem: right } = getState().keybinds;
+      for (const code of [left, right]) if (manager.isCodePressed(code)) suppressed.add(code);
+    },
+    /** Sample the latest raw counts before targeting, even on a frame without a tick. */
     applyLook(sim: Mc189Simulation) {
       if (active() && (dx || dy)) sim.look(dx, dy, getState().settings.mcSensitivity / 200);
       dx = dy = 0;

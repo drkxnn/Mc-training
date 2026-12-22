@@ -1,6 +1,6 @@
 import { playlistConfig, currentStep, reachedGoal } from '../../core/playlists/runtime';
 import { soundEngine } from '../../core/audio/soundEngine';
-import { formatInputCode, inputManager } from '../../core/input/inputManager';
+import { formatInputCode, inputManager, isRestartInput } from '../../core/input/inputManager';
 import { useAppStore } from '../../core/storage/appStore';
 import type {
   InputCode,
@@ -380,8 +380,8 @@ export class HotkeyDrillEngine {
     };
   }
 
-  public start(): boolean {
-    if (this.phase === 'countdown' || this.phase === 'running') {
+  public start(immediate = false): boolean {
+    if (!immediate && (this.phase === 'countdown' || this.phase === 'running')) {
       return false;
     }
 
@@ -436,6 +436,10 @@ export class HotkeyDrillEngine {
     inputManager.setTrainingActive(true);
     void soundEngine.unlock();
 
+    if (immediate) {
+      this.beginRunning();
+      return true;
+    }
     this.phase = 'countdown';
     this.countdownValue = 3;
     soundEngine.play('countdown');
@@ -474,8 +478,7 @@ export class HotkeyDrillEngine {
   }
 
   public restart(): void {
-    this.cancel();
-    this.start();
+    this.start(true);
   }
 
   public returnToConfig(): void {
@@ -585,6 +588,7 @@ export class HotkeyDrillEngine {
   };
 
   private handleInput = (event: NormalizedInputEvent): void => {
+    if (isRestartInput(event) && this.phase !== 'idle') return this.restart();
     if (event.repeat) {
       return;
     }

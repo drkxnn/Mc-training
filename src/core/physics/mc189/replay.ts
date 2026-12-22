@@ -59,6 +59,10 @@ export interface RecordedTickEvent {
 }
 
 export interface RecordedEntityPose {
+  readonly stride?: number;
+  readonly prevStride?: number;
+  readonly walkDistance?: number;
+  readonly prevWalkDistance?: number;
   readonly inWater?: boolean;
   readonly isClimbing?: boolean;
   readonly fallDistance?: number;
@@ -301,6 +305,8 @@ function posKey(pos: Vec3): string {
 
 function snapshotEntity(e: LivingEntityState, bot = false): RecordedEntityPose {
   return {
+    ...(!bot && { stride: e.stride, prevStride: e.prevStride,
+      walkDistance: e.walkDistance, prevWalkDistance: e.prevWalkDistance }),
     inWater: e.inWater, isClimbing: e.isClimbing, fallDistance: e.fallDistance,
     onGround: e.onGround, fovModifier: e.fovModifier, prevFovModifier: e.prevFovModifier,
     id: e.id,

@@ -7,6 +7,8 @@ import type {
   AppBackupPayload,
   AppSettings,
   AudioSettings,
+  CrosshairSettings,
+  RawInputStatus,
   InputCode,
   KeybindAction,
   KeybindConfig,
@@ -43,6 +45,7 @@ export const KEYBIND_DEFINITIONS: readonly KeybindDefinition[] = [
   { action: 'useItem', label: 'Benutzen / Platzieren (RMB)', group: 'combat', defaultCode: 'Mouse2' },
   { action: 'dropItem', label: 'Item droppen', group: 'combat', defaultCode: 'KeyQ' },
   { action: 'inventory', label: 'Inventar / Shop schließen', group: 'combat', defaultCode: 'KeyE' },
+  { action: 'restartRun', label: 'Versuch neu starten', group: 'combat', defaultCode: 'KeyR' },
 
   // Hotbar 1-9
   { action: 'hotbar1', label: 'Hotbar Slot 1', group: 'hotbar', defaultCode: 'Digit1' },
@@ -79,6 +82,11 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   defaultBpm: 120,
   mcSensitivity: 100,
   fov: 90,
+  fovEffects: 100,
+  viewBobbing: true,
+  renderScale: 'balanced',
+  showFpsHud: false,
+  crosshair: { color: '#ffffff', length: 7, thickness: 2, gap: 2, centerDot: false, outline: true },
   simulatedPingMs: 0,
 };
 
@@ -111,15 +119,38 @@ function sanitizeAudioSettings(raw: unknown): AudioSettings {
   };
 }
 
+function integer(value: unknown, min: number, max: number, fallback: number) {
+  return typeof value === 'number' && Number.isFinite(value) ? Math.round(clamp(value, min, max)) : fallback;
+}
+
+function sanitizeCrosshair(raw: unknown): CrosshairSettings {
+  const d = DEFAULT_APP_SETTINGS.crosshair;
+  if (!isRecord(raw)) return { ...d };
+  return {
+    color: typeof raw.color === 'string' && /^#[0-9a-f]{6}$/i.test(raw.color) ? raw.color : d.color,
+    length: integer(raw.length, 2, 16, d.length),
+    thickness: integer(raw.thickness, 1, 4, d.thickness),
+    gap: integer(raw.gap, 0, 10, d.gap),
+    centerDot: typeof raw.centerDot === 'boolean' ? raw.centerDot : d.centerDot,
+    outline: typeof raw.outline === 'boolean' ? raw.outline : d.outline,
+  };
+}
+
 function sanitizeSettings(raw: unknown): AppSettings {
   if (!isRecord(raw)) {
     return {
       ...DEFAULT_APP_SETTINGS,
+      crosshair: { ...DEFAULT_APP_SETTINGS.crosshair },
       audio: { ...DEFAULT_APP_SETTINGS.audio },
     };
   }
   return {
     theme: raw.theme === 'dark' ? 'dark' : DEFAULT_APP_SETTINGS.theme,
+    fovEffects: integer(raw.fovEffects, 0, 100, DEFAULT_APP_SETTINGS.fovEffects),
+    viewBobbing: typeof raw.viewBobbing === 'boolean' ? raw.viewBobbing : DEFAULT_APP_SETTINGS.viewBobbing,
+    renderScale: raw.renderScale === 'performance' || raw.renderScale === 'native' ? raw.renderScale : 'balanced',
+    showFpsHud: typeof raw.showFpsHud === 'boolean' ? raw.showFpsHud : DEFAULT_APP_SETTINGS.showFpsHud,
+    crosshair: sanitizeCrosshair(raw.crosshair),
     spatialDepth: raw.spatialDepth === 'flat' || raw.spatialDepth === 'strong'
       ? raw.spatialDepth : DEFAULT_APP_SETTINGS.spatialDepth,
     showRangeGuides: typeof raw.showRangeGuides === 'boolean'
@@ -163,7 +194,15 @@ function sanitizeKeybinds(raw: unknown): KeybindConfig {
       result[def.action] = candidate.trim();
     }
   }
+  result.restartRun = restartBinding(result);
   return result;
+}
+
+// An older profile may already use R for a slot. Preserve that binding.
+export function restartBinding({ restartRun, ...bindings }: KeybindConfig) {
+  const occupied = new Set(Object.values(bindings));
+  if (restartRun && !occupied.has(restartRun) && !['Escape', 'End'].includes(restartRun)) return restartRun;
+  return [...'RTFGHJKLZXVBNMYUIOPQWASDEC'].map(k => 'Key' + k).find(k => !occupied.has(k))!;
 }
 
 function isValidSessionResult(raw: unknown): raw is SessionResult {
@@ -342,6 +381,9 @@ export function computeGlobalStats(sessions: readonly SessionResult[]): GlobalSt
 }
 
 export interface AppStoreState {
+  /** Last granted pointer lock in this browser session. Never restored from a backup. */
+  rawInputSupported: RawInputStatus;
+  setRawInputSupported: (status: RawInputStatus) => void;
   playlists: WarmupPlaylist[];
   playlistRun: PlaylistRun | null;
   savePlaylist: (playlist: WarmupPlaylist) => void;
@@ -373,10 +415,11 @@ export interface AppStoreState {
 export const useAppStore = create<AppStoreState>()(
   persist(
     (set, get) => ({
-      settings: {
-        ...DEFAULT_APP_SETTINGS,
-        audio: { ...DEFAULT_APP_SETTINGS.audio },
+      rawInputSupported: 'unknown',
+      setRawInputSupported: rawInputSupported => {
+        if (get().rawInputSupported !== rawInputSupported) set({ rawInputSupported });
       },
+      settings: sanitizeSettings(null),
       keybinds: { ...DEFAULT_KEYBINDS },
       sessions: [],
       scenarios: [],
@@ -420,10 +463,7 @@ export const useAppStore = create<AppStoreState>()(
 
       setKeybind: (action, code) =>
         set((state) => ({
-          keybinds: {
-            ...state.keybinds,
-            [action]: code,
-          },
+          keybinds: sanitizeKeybinds({ ...state.keybinds, [action]: code }),
         })),
 
       resetKeybinds: () =>
@@ -490,10 +530,8 @@ export const useAppStore = create<AppStoreState>()(
 
       resetAllData: () =>
         set({
-          settings: {
-            ...DEFAULT_APP_SETTINGS,
-            audio: { ...DEFAULT_APP_SETTINGS.audio },
-          },
+          settings: sanitizeSettings(null),
+          rawInputSupported: 'unknown',
           keybinds: { ...DEFAULT_KEYBINDS },
           sessions: [],
           scenarios: [],

@@ -1,7 +1,7 @@
 import { held, pearlBar } from '../../core/ui/hotbar';
 import { playlistConfig, currentStep, reachedGoal } from '../../core/playlists/runtime';
 import { soundEngine } from '../../core/audio/soundEngine';
-import { inputManager } from '../../core/input/inputManager';
+import { inputManager, isRestartInput } from '../../core/input/inputManager';
 import {
   clamp,
   createInputBridge,
@@ -81,8 +81,7 @@ const HOTBAR_ACTIONS: readonly KeybindAction[] = [
 const round1 = (v: number) => Math.round(v * 10) / 10;
 
 export function pearlResetCode(keys: KeybindConfig): string {
-  const used = Object.values(keys);
-  return [...'RFTYUIOPGHJKLZXCVBNMQWASDE'].map((k) => 'Key' + k).find((k) => !used.includes(k))!;
+  return keys.restartRun;
 }
 
 type AttemptState = 'aiming' | 'in-flight' | 'settling' | 'pending-reset';
@@ -1189,6 +1188,14 @@ export class PearlTrainerEngine {
 
     const { keybinds } = useAppStore.getState();
 
+    if (isRestartInput(event) && !this.replay?.active && this.phase !== 'idle') {
+      this.bridge?.restart();
+      this.lastHudNotifyPerf = this.lastFramePerf = performance.now();
+      this.manualReset();
+      if (this.phase !== 'running') this.start();
+      return;
+    }
+
     // Fail-Replay shortcut (works while running, paused, or finished)
     if (
       event.kind === 'down' &&
@@ -1201,14 +1208,6 @@ export class PearlTrainerEngine {
     }
 
     if (this.phase !== 'running' || this.replay?.active) return;
-
-    // Manual attempt reset without leaving Pointer Lock
-    if (event.kind === 'down' && event.code === pearlResetCode(keybinds)) {
-      this.run.manualReset();
-      this.renderCurrentFrame();
-      this.notify();
-      return;
-    }
 
     // Explicit bindings take priority over the preview shortcut and wheel cycling.
     if (event.kind === 'down' || event.kind === 'wheel') {
@@ -1297,7 +1296,8 @@ export class PearlTrainerEngine {
   public manualReset() {
     if (this.phase === 'running' || this.phase === 'paused') {
       this.run.manualReset();
-      this.renderCurrentFrame();
+      if (this.phase === 'paused') this.renderCurrentFrame();
+      else queueMicrotask(() => { if (this.phase === 'running') this.renderCurrentFrame(); });
       this.notify();
     }
   }
@@ -1357,8 +1357,8 @@ export class PearlTrainerEngine {
     if (this.phase !== 'running') return;
     const dt = Math.max(0, now - this.lastFramePerf);
     this.lastFramePerf = Math.max(now, this.lastFramePerf);
-    this.run.advance(dt);
     this.bridge?.applyLook(this.run.sim);
+    this.run.advance(dt);
     this.renderCurrentFrame();
 
     if (this.run.done || reachedGoal(this.run.elapsedMs, this.run.successes)) {

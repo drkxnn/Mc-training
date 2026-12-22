@@ -39,7 +39,7 @@ export const defaults: ClutchConfig = {
 };
 
 export function retryCode(keys: KeybindConfig) {
-  return ['KeyR', 'KeyT', 'KeyF', 'F8'].find(code => !Object.values(keys).includes(code)) ?? 'F8';
+  return keys.restartRun;
 }
 const SIGNAL = 12;
 export class ClutchRun extends RoundRun {
@@ -70,9 +70,12 @@ export class ClutchRun extends RoundRun {
   private pending?: () => void;
 
   onInput(e: Pick<NormalizedInputEvent, 'kind' | 'code'>) {
-    if (!this.drop || e.kind !== 'down' || e.code !== this.retry || this.done) return;
-    if (this.pending) this.completeDrop();
-    else this.reset();
+    if (e.kind === 'down' && e.code === this.retry && !this.done) this.restartAttempt();
+  }
+
+  override restartAttempt() {
+    if (this.pending) this.completeDrop(false);
+    if (!this.done) super.restartAttempt();
   }
 
   override advance(deltaMs: number) {

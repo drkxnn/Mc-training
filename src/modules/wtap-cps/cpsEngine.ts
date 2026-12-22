@@ -1,6 +1,6 @@
 import { playlistConfig, currentStep, reachedGoal } from '../../core/playlists/runtime';
 import { soundEngine } from '../../core/audio/soundEngine';
-import { inputManager } from '../../core/input/inputManager';
+import { inputManager, isRestartInput } from '../../core/input/inputManager';
 import { useAppStore } from '../../core/storage/appStore';
 import type {
   ModuleId,
@@ -271,6 +271,7 @@ export class WtapCpsEngine {
   };
 
   private handleInput = (event: NormalizedInputEvent): void => {
+    if (isRestartInput(event) && this.phase !== 'idle') return this.prepareCpsTest();
     if (event.repeat) return;
 
     if (event.kind === 'down' && event.code === 'Escape') {

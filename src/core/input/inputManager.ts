@@ -7,6 +7,9 @@ import type {
 } from '../types';
 
 export type InputListener = (event: NormalizedInputEvent) => void;
+export function isRestartInput(event: NormalizedInputEvent) {
+  return event.action === 'restartRun' && event.kind !== 'up' && !event.repeat;
+}
 export type PressedStateListener = (pressedCodes: readonly InputCode[]) => void;
 
 export interface InputManagerOptions {

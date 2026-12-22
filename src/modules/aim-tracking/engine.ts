@@ -1,6 +1,6 @@
 import { playlistConfig, currentStep, reachedGoal } from '../../core/playlists/runtime';
 import { soundEngine } from '../../core/audio/soundEngine';
-import { inputManager } from '../../core/input/inputManager';
+import { inputManager, isRestartInput } from '../../core/input/inputManager';
 import {
   applyMouseDelta, clamp, COMBAT, createInputBridge, TickRecorder, type PhysicsEvent,
 } from '../../core/physics/mc189';
@@ -79,6 +79,17 @@ export class AimTrackingEngine {
     });
     this.cleanups.push(
       inputManager.subscribe(event => {
+        if (isRestartInput(event) && this.phase !== 'idle') {
+          if (this.phase === 'finished') return this.start();
+          this.bridge?.restart();
+          this.resetRunState();
+          this.startedAtIso = new Date().toISOString();
+          this.lastHudNotifyPerf = this.lastFramePerf = performance.now();
+          if (this.phase === 'paused') this.start();
+          else queueMicrotask(() => { if (this.phase === 'running') this.renderCurrentFrame(); });
+          this.notify();
+          return;
+        }
         if (event.code === 'Escape' && event.kind === 'down' && !event.repeat &&
           this.phase === 'paused' && performance.now() - this.pausedAtPerf > ESCAPE_DEBOUNCE_MS) {
           this.finishRun();
@@ -215,13 +226,17 @@ export class AimTrackingEngine {
   private resetRunState() {
     this.runConfig = playlistConfig('aim-tracking', useAimTrackingConfigStore.getState().config);
     this.unsubscribeSim?.();
-    this.sim = createAimSimulation(this.runConfig, () => this.bridge?.readInput() ?? {});
+    // The aim room cannot be edited. Reuse its buffers when resetting actors.
+    this.sim = createAimSimulation(this.runConfig, () => this.bridge?.readInput() ?? {}, Math.random, this.sim.world);
     this.recorder.dispose();
     this.recorder = new TickRecorder({ fullRun: true, rollingBuffer: false });
     this.recorder.attach(this.sim);
     this.unsubscribeSim = this.sim.subscribe(this.onPhysics);
     this.elapsedMs = this.timeOnTargetMs = this.timeInSpacingMs = this.timeCombinedMs = 0;
     this.distanceWeightedSum = this.clickHits = this.clickMisses = 0;
+    this.currentDistance = spacingDistance(this.sim);
+    this.inOptimalSpacing = inZone(this.currentDistance);
+    this.onTarget = true;
     this.rawEvents = [];
     this.summary = null;
   }
@@ -256,8 +271,8 @@ export class AimTrackingEngine {
     const rawDt = Math.max(0, now - this.lastFramePerf);
     const dt = isEndless ? rawDt : clamp(rawDt, 0, duration - this.elapsedMs);
     this.lastFramePerf = Math.max(now, this.lastFramePerf);
-    this.sim.advance(dt);
     this.bridge?.applyLook(this.sim);
+    this.sim.advance(dt);
     this.renderCurrentFrame();
     this.elapsedMs += dt;
     this.distanceWeightedSum += this.currentDistance * dt;

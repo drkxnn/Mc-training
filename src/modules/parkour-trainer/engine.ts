@@ -20,7 +20,8 @@ export const slots: Item[] = ['block', 'ladder', 'water_bucket', 'tnt'];
 export const names = { block: 'Blöcke', ladder: 'Leiter', water_bucket: 'Wasser', tnt: 'TNT' };
 
 export function resetKeys(keys: KeybindConfig) {
-  return ['KeyR', 'KeyT', 'KeyC', 'KeyV', 'KeyB', 'F7', 'F8'].filter(k => !Object.values(keys).includes(k)).slice(0, 2);
+  const checkpoint = [...'CTVBFGHJKLZXNMYUIOPQWASDER'].map(k => 'Key' + k).find(k => !Object.values(keys).includes(k))!;
+  return [checkpoint, keys.restartRun];
 }
 
 export { clock };
@@ -49,7 +50,7 @@ export class ParkourRun extends RoundRun {
   private segmentStart = 0;
   private fastest?: number;
 
-  constructor(readonly config: ParkourConfig, read: () => TickInput, readonly keys = ['KeyR','KeyT'],
+  constructor(readonly config: ParkourConfig, read: () => TickInput, readonly keys = ['KeyC', 'KeyR'],
     readonly records = new CourseRecords(config.course)) {
     super('parkour-trainer', read);
     this.course = courses[config.course];
@@ -80,22 +81,27 @@ export class ParkourRun extends RoundRun {
       tntProfile: { selfDamage: 2 } });
   }
 
-  private restart() {
+  private restart(manual = false) {
     this.checkpoint = this.practice ?? 0;
     this.elapsed = this.segmentStart = 0;
     this.running = false;
     this.splitDelta = undefined;
     this.splits = [];
     this.records.restart();
-    this.reset();
+    if (manual) super.restartAttempt();
+    else this.reset();
+  }
+
+  override restartAttempt() {
+    this.restarts++;
+    this.restart(true);
+    this.feedback = 'Neustart';
   }
 
   onInput(e: Pick<NormalizedInputEvent, 'action' | 'kind' | 'code'>) {
     if (e.kind === 'up' || this.done) return;
     if (e.code === this.keys[1]) {
-      this.restarts++;
-      this.restart();
-      this.feedback = 'Neustart';
+      this.restartAttempt();
     } else if (e.code === this.keys[0]) {
       this.reset();
       this.feedback = 'Zurück zu CP ' + this.checkpoint;

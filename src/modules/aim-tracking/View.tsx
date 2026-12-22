@@ -1,3 +1,4 @@
+import { Crosshair } from '../../ui/Crosshair';
 import { McHotbar } from '../../core/ui/McHotbar';
 import { FullscreenButton, useScenePhase } from '../../ui/ModuleViewport';
 import { playlistConfig } from '../../core/playlists/runtime';
@@ -306,6 +307,7 @@ export function AimTrackingView({ module }: ModuleViewProps) {
                 <span className="font-mono">{formatInputCode(keybinds.attack)}</span>
               </div>
               <div className="mt-1">
+                <span className="font-mono">{formatInputCode(keybinds.restartRun)}</span> = Neustart ·{' '}
                 <span className="font-mono">Esc</span> = Pause (Pointer Lock frei) · erneut{' '}
                 <span className="font-mono">Esc</span> = Run beenden & auswerten.
               </div>
@@ -326,21 +328,7 @@ export function AimTrackingView({ module }: ModuleViewProps) {
         />
         <McHotbar active={1} items={['sword']} />
 
-        {/* Crosshair (always centered = ray origin direction) */}
-        <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-          <div className="relative h-5 w-5">
-            <div
-              className={`absolute left-1/2 top-0 h-full w-0.5 -translate-x-1/2 ${
-                snapshot.onTarget ? 'bg-green-500' : 'crosshair-bar bg-neutral-900'
-              }`}
-            />
-            <div
-              className={`absolute top-1/2 left-0 h-0.5 w-full -translate-y-1/2 ${
-                snapshot.onTarget ? 'bg-green-500' : 'crosshair-bar bg-neutral-900'
-              }`}
-            />
-          </div>
-        </div>
+        <Crosshair />
 
         {/* HUD */}
         {isActive && (

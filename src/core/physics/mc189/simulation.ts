@@ -10,7 +10,7 @@ import {
   VANILLA_FIREBALL_PROFILE, type FireballProfile, type ServerPhysicsProfile,
 } from './constants';
 import { LivingEntityState, stepLivingMovement, type MovementInput } from './entities';
-import { updateFov } from './interpolation';
+import { updateFov, updateStride } from './interpolation';
 import { applyMouseDelta, clamp, wrapAngleTo180 } from './math';
 import { applyExplosion } from './explosion';
 import { BEDWARS_TNT_FUSE_TICKS, PrimedTnt, destroyPlacedBlocks, type TntEvent, type TntProfile } from './tnt';
@@ -749,6 +749,7 @@ export class Mc189Simulation {
 
     if (p.isBlocking && --p.useTicks === 0) p.isBlocking = p.isUsingItem = false;
     this.move(p, keys);
+    updateStride(p);
     const packet = onUpdateWalkingPlayer(p);
     if (packet) {
       this.emit({ type: 'sprintPacket', packet });

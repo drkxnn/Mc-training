@@ -14,6 +14,7 @@ import {
 } from '../core/storage/appStore';
 import type { KeybindAction, KeybindGroup } from '../core/types';
 import { ThemeToggle } from '../ui/ThemeToggle';
+import { CrosshairEditor } from '../ui/Crosshair';
 
 const KEYBIND_GROUPS: readonly { group: KeybindGroup; title: string }[] = [
   { group: 'movement', title: 'Bewegung' },
@@ -23,6 +24,7 @@ const KEYBIND_GROUPS: readonly { group: KeybindGroup; title: string }[] = [
 
 export function SettingsPage() {
   const settings = useAppStore((s) => s.settings);
+  const rawInput = useAppStore(s => s.rawInputSupported);
   const keybinds = useAppStore((s) => s.keybinds);
   const updateSettings = useAppStore((s) => s.updateSettings);
   const updateAudioSettings = useAppStore((s) => s.updateAudioSettings);
@@ -72,6 +74,10 @@ export function SettingsPage() {
     }
 
     const conflict = findKeybindConflict(useAppStore.getState().keybinds, action, code);
+    if (conflict === 'restartRun' || (action === 'restartRun' && (conflict || code === 'End'))) {
+      setRebindMessage(`${formatInputCode(code)} ist bereits für ${conflict ? getKeybindLabel(conflict) : 'Beenden'} belegt. Wähle eine freie Taste.`);
+      return;
+    }
     setKeybind(action, code);
     if (conflict) {
       setRebindMessage(
@@ -224,10 +230,17 @@ export function SettingsPage() {
               Test-Ton abspielen
             </button>
           </div>
+          <CrosshairEditor />
         </div>
 
         <div className="space-y-3 border border-neutral-300 p-4">
           <h3 className="text-sm font-semibold">Input &amp; Timing</h3>
+          <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+            <span>Raw Input</span>
+            <span className="rounded border border-neutral-300 px-2 py-1 text-xs">
+              {{ active: 'Aktiv', fallback: 'Browser-Fallback', unknown: 'Noch nicht getestet' }[rawInput]}
+            </span>
+          </div>
 
           <label className="flex items-center gap-2 text-sm">
             <input
@@ -296,6 +309,32 @@ export function SettingsPage() {
             />
           </div>
 
+          <h3 className="border-t border-neutral-300 pt-3 text-sm font-semibold">Kamera &amp; Grafik</h3>
+          <label className="block text-sm">
+            <span className="flex justify-between gap-2">FOV-Effekte beim Sprinten und Spannen
+              <span className="font-mono text-xs">{settings.fovEffects} %</span>
+            </span>
+            <input type="range" min={0} max={100} className="w-full" value={settings.fovEffects}
+              onChange={e => updateSettings({ fovEffects: Number(e.target.value) })} />
+          </label>
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={settings.viewBobbing}
+              onChange={e => updateSettings({ viewBobbing: e.target.checked })} />
+            Kamerawippen beim Laufen
+          </label>
+          <label className="block space-y-1 text-sm">Renderauflösung
+            <select className="block w-full border border-neutral-400 p-1" value={settings.renderScale}
+              onChange={e => updateSettings({ renderScale: e.target.value as typeof settings.renderScale })}>
+              <option value="performance">Leistung · 1×</option>
+              <option value="balanced">Ausgewogen · bis 1,5×</option>
+              <option value="native">Nativ · volle Pixeldichte</option>
+            </select>
+          </label>
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={settings.showFpsHud}
+              onChange={e => updateSettings({ showFpsHud: e.target.checked })} />
+            FPS und Frame-Zeit anzeigen
+          </label>
           <div className="space-y-1 text-sm">
             <label htmlFor="spatial-depth" className="block">Räumliche Tiefe</label>
             <select id="spatial-depth" className="w-full border border-neutral-400 p-1"

@@ -1,4 +1,5 @@
 import { Viewmodel } from './viewmodel';
+import { FrameMeter, renderPixelRatio } from './frameMeter';
 import { useAppStore } from '../storage/appStore';
 import type { AppSettings } from '../types';
 import { ContactShadows, Horizon } from './spatialDepth';
@@ -8,7 +9,7 @@ import * as THREE from 'three';
 import {
   CAMERA, COMBAT, formatReplayTickerEvents, getInterpolatedEntity, getMouseOver, getRotationVector,
   HITBOX, LivingEntityState, Mc189Simulation, ProjectileState, TICK_MS, VoxelWorld,
-  applyDeltas, reconstructWorldAtTick, restoreBlock, wrapAngleTo180,
+  applyDeltas, reconstructWorldAtTick, restoreBlock, wrapAngleTo180, viewBob,
   type BreakProgress, type BlockState, type GhostFrame, type RecordedEntityPose, type RecordedProjectilePose,
   type ReplayClip, type ReplayTickerItem, type Vec3,
 } from '../physics/mc189';
@@ -55,7 +56,8 @@ export interface Mc189RendererOptions {
   onLockError?: (message: string) => void;
 }
 
-export function updateCamera(camera: THREE.PerspectiveCamera, sim: Mc189Simulation, baseFov: number) {
+export function updateCamera(camera: THREE.PerspectiveCamera, sim: Mc189Simulation, baseFov: number,
+  { fovEffects, viewBobbing }: Pick<AppSettings, 'fovEffects' | 'viewBobbing'> = useAppStore.getState().settings) {
   const view = getInterpolatedEntity(sim.player, sim.renderPartialTicks);
   camera.position.set(view.x, view.y + view.eyeHeight, view.z);
   // Three looks down -Z. Use the actual quantized MC ray, preserving yaw at the poles.
@@ -63,11 +65,19 @@ export function updateCamera(camera: THREE.PerspectiveCamera, sim: Mc189Simulati
   const horizontal = Math.hypot(look.x, look.z);
   const yaw = horizontal < 1e-8 ? Math.PI - view.yaw * Math.PI / 180 : Math.atan2(-look.x, -look.z);
   camera.rotation.set(Math.atan2(look.y, horizontal), yaw, 0, 'YXZ');
-  const fov = Math.fround(Math.fround(baseFov) * view.fovModifier);
+  const bob = viewBobbing ? viewBob(sim.player, sim.renderPartialTicks) : undefined;
+  if (bob) {
+    // Invert the model-view transform T * Rz * Rx for Three's camera.
+    camera.rotateX(-bob.pitch).rotateZ(-bob.roll);
+    camera.translateX(-bob.x).translateY(-bob.y);
+  }
+  const factor = Math.fround(1 + (view.fovModifier - 1) * (fovEffects / 100));
+  const fov = Math.fround(Math.fround(baseFov) * factor);
   if (fov !== camera.fov) {
     camera.fov = fov;
     camera.updateProjectionMatrix();
   }
+  return bob;
 }
 
 const zones = { head: [1.35, 1.8], torso: [.675, 1.35], legs: [0, .675] } as const;
@@ -253,6 +263,10 @@ function applyEntityPose(target: LivingEntityState, pose: RecordedEntityPose) {
   target.onGround = pose.onGround;
   target.fovModifier = pose.fovModifier;
   target.prevFovModifier = pose.prevFovModifier;
+  target.stride = pose.stride ?? 0;
+  target.prevStride = pose.prevStride ?? 0;
+  target.walkDistance = pose.walkDistance ?? 0;
+  target.prevWalkDistance = pose.prevWalkDistance ?? 0;
   target.id = pose.id;
   target.posX = pose.x;
   target.posY = pose.y;
@@ -306,6 +320,7 @@ export class Mc189Renderer {
   readonly pointerLock: CanvasPointerLock;
   private readonly canvas: HTMLCanvasElement;
   private readonly renderer: THREE.WebGLRenderer;
+  private readonly meter: FrameMeter;
   private readonly scene = new THREE.Scene();
   private readonly sun = new THREE.DirectionalLight();
   private readonly sky = new THREE.HemisphereLight();
@@ -365,8 +380,11 @@ export class Mc189Renderer {
 
   constructor(canvas: HTMLCanvasElement, options: Mc189RendererOptions = {}) {
     this.canvas = canvas;
+    this.meter = new FrameMeter(canvas);
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-    this.pointerLock = new CanvasPointerLock(canvas, options);
+    this.pointerLock = new CanvasPointerLock(canvas, {
+      ...options, onRawInput: useAppStore.getState().setRawInputSupported,
+    });
     this.showHitboxes = options.showHitboxes ?? true;
     this.showExpanded = options.showExpanded ?? false;
     this.showProjectileTrails = options.showProjectileTrails ?? false;
@@ -391,10 +409,13 @@ export class Mc189Renderer {
     this.applyDisplay(useAppStore.getState().settings);
     this.unsubscribeDisplay = useAppStore.subscribe(({ settings }, previous) => {
       const before = previous.settings;
-      if (settings.theme === before.theme && settings.spatialDepth === before.spatialDepth &&
-          settings.showRangeGuides === before.showRangeGuides) return;
-      this.applyDisplay(settings);
-      this.redraw();
+      if (before === settings) return;
+      const styleChanged = settings.theme !== before.theme || settings.spatialDepth !== before.spatialDepth ||
+        settings.showRangeGuides !== before.showRangeGuides || settings.showFpsHud !== before.showFpsHud;
+      if (styleChanged) this.applyDisplay(settings);
+      if (settings.renderScale !== before.renderScale) this.resize();
+      else if (styleChanged || settings.fovEffects !== before.fovEffects ||
+        settings.viewBobbing !== before.viewBobbing) this.redraw();
     });
     this.observer = new ResizeObserver(this.resize);
     this.observer.observe(canvas.parentElement ?? canvas);
@@ -406,7 +427,7 @@ export class Mc189Renderer {
   private resize = () => {
     if (this.disposed) return;
     const width = Math.max(1, this.canvas.clientWidth), height = Math.max(1, this.canvas.clientHeight);
-    const ratio = Math.min(window.devicePixelRatio || 1, 2);
+    const ratio = renderPixelRatio(useAppStore.getState().settings.renderScale, window.devicePixelRatio);
     if (ratio !== this.renderer.getPixelRatio()) this.renderer.setPixelRatio(ratio);
     this.renderer.setSize(width, height, false);
     this.viewportHeight = height;
@@ -421,7 +442,8 @@ export class Mc189Renderer {
     else if (this.lastSim) this.render(this.lastSim, this.lastFov);
   }
 
-  private applyDisplay({ theme, spatialDepth, showRangeGuides }: AppSettings) {
+  private applyDisplay({ theme, spatialDepth, showRangeGuides, showFpsHud }: AppSettings) {
+    this.meter.enable(showFpsHud);
     const dark = theme === 'dark';
     this.dark = dark;
     this.depth = spatialDepth;
@@ -672,6 +694,7 @@ export class Mc189Renderer {
 
     this.syncModels(r.world, activeEntities, partial);
     this.renderer.render(this.scene, this.camera);
+    this.meter.frame();
 
     if (!r.controlled && (forceEmit || frame.tick !== r.lastEmittedTick || r.playing !== r.lastEmittedPlaying)) {
       r.lastEmittedTick = frame.tick;
@@ -733,7 +756,7 @@ export class Mc189Renderer {
     this.lastSim = sim;
     this.lastFov = fov;
     if (this.world !== sim.world) this.syncWorld(sim.world);
-    updateCamera(this.camera, sim, fov);
+    const bob = updateCamera(this.camera, sim, fov);
     const t = sim.renderPartialTicks;
     this.showBreaking(sim.world, sim.breaking.progress);
     this.tnt.sync(sim.primedTnt, t);
@@ -747,8 +770,9 @@ export class Mc189Renderer {
     }
     this.syncModels(sim.world, sim.entities, t);
     this.renderer.render(this.scene, this.camera);
-    this.viewmodel.update(sim, this.camera.aspect, item);
+    this.viewmodel.update(sim, this.camera.aspect, item, bob);
     this.viewmodel.render(this.renderer);
+    this.meter.frame();
     return target;
   }
 
@@ -786,6 +810,7 @@ export class Mc189Renderer {
     if (this.disposed) return;
     this.disposed = true;
     this.unsubscribeDisplay();
+    this.meter.dispose();
     this.teardownReplay(false);
     this.observer.disconnect();
     this.canvas.ownerDocument.removeEventListener('fullscreenchange', this.resize);

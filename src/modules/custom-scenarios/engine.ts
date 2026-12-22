@@ -48,6 +48,13 @@ export class ScenarioRunner extends RoundRun {
 
   get hasValidAttempt() { return this.elapsedTicks > 0; }
 
+  override restartAttempt() {
+    this.startedAtTick = (this.blueprint.rules.timerStart ?? 'immediate') === 'immediate' ? this.ticks : undefined;
+    this.cursor = 0;
+    this.impacts.clear();
+    super.restartAttempt();
+  }
+
   protected arena() {
     this.slot = this.blueprint.loadout.startSlot;
     this.hits.clear();

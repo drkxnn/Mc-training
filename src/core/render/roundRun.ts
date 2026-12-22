@@ -74,6 +74,12 @@ export abstract class RoundRun implements TrainingRun {
     this.unsubscribe = this.sim.subscribe(e => this.event(e));
   }
 
+  restartAttempt() {
+    this.remainder = 0;
+    this.feedback = '';
+    this.reset();
+  }
+
   advance(deltaMs: number) {
     // Preserve fractional frames and stop exactly at the final tick, even on a slow frame.
     this.remainder = Math.min(this.remainder + deltaMs, TICK.maxTicksPerFrame * TICK_MS);
