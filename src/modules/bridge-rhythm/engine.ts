@@ -309,6 +309,7 @@ export class BridgeRun implements TrainingRun {
         avgDeltaMs: mean(this.blocks.map(b => b.beatDeltaMs === undefined ? undefined : Math.abs(b.beatDeltaMs))),
         custom: {
           mode: this.config.mode, axis: this.config.axis, distance: this.config.distance,
+          goal: this.config.goal ?? 'endless',
           blocksPerSecond: this.config.blocksPerSecond, falls: this.falls, avgBlocksPerSecond: avg.speed,
           ...(this.done && this.config.mode === 'target-race' && this.config.raceEndless === false && { raceMs: this.raceMs }),
           ...(this.isEndless ? { endless: true } : {}),

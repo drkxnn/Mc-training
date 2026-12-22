@@ -201,6 +201,7 @@ export class ScenarioRunner extends RoundRun {
   result(startedAt: string) {
     const { rules, id } = this.blueprint;
     const result = this.summary(startedAt, { scenarioId: id, smartBotAi: !!this.sim.botAi, scoreOn: rules.scoreOn,
+      goal: rules.mode === 'timed' ? rules.durationSec + 's' : rules.mode === 'target_count' ? rules.targetCount! : 'endless',
       timerStart: rules.timerStart ?? 'immediate', endless: rules.mode === 'endless',
       simulatedPingMs: this.sim.profile.simulatedPingMs }, null);
     result.durationMs = this.progress.elapsedMs;

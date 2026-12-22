@@ -5,7 +5,7 @@ import { useProgress } from '../core/playlists/runtime';
 import { useAppStore } from '../core/storage/appStore';
 import { transitionDraft } from '../core/storage/replayDraft';
 import { ReplaySave } from '../ui/ReplaySave';
-import { ModuleViewport } from '../ui/ModuleViewport';
+import { GameStage } from '../core/ui/GameStage';
 import type { KnownModuleId } from '../core/types';
 import { courseInfo, type CourseId } from '../modules/parkour-trainer/courseCatalog';
 
@@ -59,7 +59,11 @@ function Run({ run }: { run: PlaylistRun }) {
         <p>{playlist.steps[index-1].label} · {results[index-1] ? 'Score ' + results[index-1]?.score : 'Übersprungen'}</p>
         <h3 className="font-semibold">Nächster Schritt · {item.label}</h3>
         <button className={button} onClick={nextStep}>Starten</button>
-      </div> : mod && <ModuleViewport key={item.id}><mod.Component module={mod} /></ModuleViewport>}
+      </div> : mod && <GameStage playlist key={item.id} module={mod}
+        mode={{ id: item.subMode, title: item.label, description: '' }}
+        progress={<>{index + 1}/{playlist.steps.length} · <Progress item={item} /></>}
+        onFinish={() => { if (useAppStore.getState().playlistRun?.phase === 'active') skipStep(); }}
+        onExit={skipStep} />}
     </>}
   </section>;
 }

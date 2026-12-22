@@ -10,7 +10,7 @@ const colors = { good: 'bg-green-600', mistake: 'bg-red-600', highlight: 'bg-blu
 const labels = { good: 'Stark', mistake: 'Fehler', highlight: 'Highlights' };
 const name = (id: string) => getModuleById(id)?.name ?? id;
 
-function Player({ replay, back }: { replay: SavedReplay; back: () => void }) {
+export function Player({ replay, back, embedded = false }: { replay: SavedReplay; back: () => void; embedded?: boolean }) {
   const player = useMemo(() => new ReplayPlayer(replay), [replay]);
   const [, refresh] = useReducer(n => n + 1, 0);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -21,7 +21,7 @@ function Player({ replay, back }: { replay: SavedReplay; back: () => void }) {
   const frame = replay.frames[tick-1];
   const visible = annotations.filter(a => !filter || a.category === filter);
   return <section className="space-y-3 text-sm">
-    <button className={button} onClick={back}>Zurück zur Bibliothek</button>
+    <button className={button} onClick={back}>{embedded ? 'Zurück zur Auswertung' : 'Zurück zur Bibliothek'}</button>
     <h2 className="text-lg font-semibold">{replay.title}</h2>
     <p>{name(replay.moduleId)} · {new Date(replay.createdAt).toLocaleString('de-DE')}{replay.truncated && ' · Letzte 5 Minuten'}</p>
     <div className="replay-scene relative border border-neutral-400">

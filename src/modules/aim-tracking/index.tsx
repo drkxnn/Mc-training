@@ -1,20 +1,5 @@
-import { lazy, Suspense } from 'react';
-import type { ModuleContract, ModuleViewProps } from '../../core/types';
-
-// Code-split: three.js (~600 kB) is only downloaded when this module is opened.
-const LazyAimTrackingView = lazy(() =>
-  import('./View').then((m) => ({ default: m.AimTrackingView })),
-);
-
-function AimTrackingViewLoader(props: ModuleViewProps) {
-  return (
-    <Suspense
-      fallback={<div className="p-3 text-sm text-neutral-500">Lade 3D-Szene (three.js)…</div>}
-    >
-      <LazyAimTrackingView {...props} />
-    </Suspense>
-  );
-}
+import type { ModuleContract } from '../../core/types';
+import { AimTrackingView } from './View';
 
 export const aimTrackingModule: ModuleContract = {
   dimension: '3d',
@@ -31,5 +16,5 @@ export const aimTrackingModule: ModuleContract = {
     'Player-Hitbox-Dummy (0.6 × 1.8 × 0.6) mit Long-/Fast-Strafe- und Combo-Circle-Profilen',
     'Time-on-Target, Spacing-Quote und Combined-Score per Ray-vs-AABB-Prüfung in jedem Frame',
   ],
-  Component: AimTrackingViewLoader,
+  Component: AimTrackingView,
 };

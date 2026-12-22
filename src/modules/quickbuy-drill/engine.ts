@@ -1,3 +1,4 @@
+import { DrillClock } from '../../core/input/drillClock';
 import { playlistConfig, currentStep, reachedGoal } from '../../core/playlists/runtime';
 import { soundEngine } from '../../core/audio/soundEngine';
 import { formatInputCode, inputManager, isRestartInput } from '../../core/input/inputManager';
@@ -185,7 +186,6 @@ export type QuickbuyDrillListener = (snapshot: QuickbuyDrillSnapshot) => void;
 export class QuickbuyDrillEngine {
   private listeners = new Set<QuickbuyDrillListener>();
   private unsubInput: (() => void) | null = null;
-  private unsubConfig: (() => void) | null = null;
   private attached = false;
 
   private gridEl: HTMLElement | null = null;
@@ -224,8 +224,10 @@ export class QuickbuyDrillEngine {
   private countdownTimer: ReturnType<typeof setTimeout> | null = null;
   private tickTimer: ReturnType<typeof setInterval> | null = null;
 
-  public constructor() {
-    this.runConfig = this.cloneConfig(playlistConfig('quickbuy-drill', useQuickbuyConfigStore.getState().config));
+  readonly clock = new DrillClock();
+
+  public constructor(private readonly launchConfig: QuickbuyDrillConfig = playlistConfig('quickbuy-drill', useQuickbuyConfigStore.getState().config)) {
+    this.runConfig = this.cloneConfig(this.launchConfig);
     this.validationError = validateQuickbuyConfig(this.runConfig);
   }
 
@@ -234,13 +236,6 @@ export class QuickbuyDrillEngine {
     this.attached = true;
     inputManager.start();
     this.unsubInput = inputManager.subscribe(this.handleInput);
-    this.unsubConfig = useQuickbuyConfigStore.subscribe((state) => {
-      if (this.phase === 'idle' || this.phase === 'finished') {
-        this.runConfig = this.cloneConfig(playlistConfig('quickbuy-drill', state.config));
-        this.validationError = validateQuickbuyConfig(this.runConfig);
-        this.notify();
-      }
-    });
   }
 
   public setEditMode(editing: boolean): void {
@@ -251,12 +246,14 @@ export class QuickbuyDrillEngine {
     if (this.gridEl === el) return;
     if (this.gridEl) {
       this.gridEl.removeEventListener('mousemove', this.handleGridMouseMove);
+      this.gridEl.removeEventListener('pointerdown', this.handleGridMouseMove);
       this.gridEl.removeEventListener('mouseleave', this.handleGridMouseLeave);
     }
     this.gridEl = el;
     this.hoveredSlotIndex = null;
     if (this.gridEl) {
       this.gridEl.addEventListener('mousemove', this.handleGridMouseMove);
+      this.gridEl.addEventListener('pointerdown', this.handleGridMouseMove);
       this.gridEl.addEventListener('mouseleave', this.handleGridMouseLeave);
     }
   }
@@ -278,8 +275,6 @@ export class QuickbuyDrillEngine {
     }
     this.unsubInput?.();
     this.unsubInput = null;
-    this.unsubConfig?.();
-    this.unsubConfig = null;
     this.attached = false;
     this.listeners.clear();
   }
@@ -287,7 +282,7 @@ export class QuickbuyDrillEngine {
   public getSnapshot(): QuickbuyDrillSnapshot {
     const cfg =
       this.phase === 'idle'
-        ? playlistConfig('quickbuy-drill', useQuickbuyConfigStore.getState().config)
+        ? this.launchConfig
         : this.runConfig;
     const totalAttempts = this.itemsBought + this.misclicks;
     const liveAccuracyPercent =
@@ -298,7 +293,7 @@ export class QuickbuyDrillEngine {
             this.itemDurationsMs.reduce((a, b) => a + b, 0) / this.itemDurationsMs.length,
           )
         : null;
-    const now = performance.now();
+    const now = this.clock.now();
     const currentOrderElapsedMs =
       this.phase === 'running' && this.activeOrder
         ? Math.max(0, Math.round(now - this.activeOrder.startedAtPerf))
@@ -340,7 +335,7 @@ export class QuickbuyDrillEngine {
     }
 
     this.attach();
-    this.runConfig = this.cloneConfig(playlistConfig('quickbuy-drill', useQuickbuyConfigStore.getState().config));
+    this.runConfig = this.cloneConfig(this.launchConfig);
     const err = validateQuickbuyConfig(this.runConfig);
     this.validationError = err;
     if (err) {
@@ -394,7 +389,7 @@ export class QuickbuyDrillEngine {
     this.lastFeedback = null;
     this.elapsedMs = 0;
     this.hoveredSlotIndex = null;
-    this.runConfig = this.cloneConfig(playlistConfig('quickbuy-drill', useQuickbuyConfigStore.getState().config));
+    this.runConfig = this.cloneConfig(this.launchConfig);
     this.validationError = validateQuickbuyConfig(this.runConfig);
     this.notify();
   }
@@ -414,7 +409,7 @@ export class QuickbuyDrillEngine {
   public returnToConfig(): void {
     if (this.phase === 'finished') {
       this.phase = 'idle';
-      this.runConfig = this.cloneConfig(playlistConfig('quickbuy-drill', useQuickbuyConfigStore.getState().config));
+      this.runConfig = this.cloneConfig(this.launchConfig);
       this.validationError = validateQuickbuyConfig(this.runConfig);
       this.notify();
     } else if (this.phase !== 'idle') {
@@ -458,7 +453,7 @@ export class QuickbuyDrillEngine {
   private beginRunning(): void {
     this.phase = 'running';
     this.countdownValue = 0;
-    this.runStartedAtPerf = performance.now();
+    this.runStartedAtPerf = this.clock.now();
     this.startedAtIso = new Date().toISOString();
     this.elapsedMs = 0;
 
@@ -466,8 +461,8 @@ export class QuickbuyDrillEngine {
     this.spawnNextOrder(this.runStartedAtPerf);
 
     this.tickTimer = setInterval(() => {
-      if (this.phase !== 'running') return;
-      this.elapsedMs = Math.max(0, Math.round(performance.now() - this.runStartedAtPerf));
+      if (this.phase !== 'running' || this.clock.paused) return;
+      this.elapsedMs = Math.max(0, Math.round(this.clock.now() - this.runStartedAtPerf));
       if (reachedGoal(this.elapsedMs, this.itemsBought)) return this.finishRun();
       this.notify();
     }, TICK_MS);
@@ -476,7 +471,7 @@ export class QuickbuyDrillEngine {
   }
 
   private handleGridMouseMove = (e: MouseEvent): void => {
-    const target = e.target instanceof HTMLElement ? e.target : null;
+    const target = e.target instanceof Element ? e.target : null;
     const cell = target?.closest<HTMLElement>('[data-qb-slot]') ?? null;
     const rawIdx = cell?.dataset.qbSlot;
     const nextIdx = rawIdx !== undefined ? Number(rawIdx) : null;
@@ -503,17 +498,10 @@ export class QuickbuyDrillEngine {
   };
 
   private handleInput = (event: NormalizedInputEvent): void => {
+    if (this.clock.paused || event.code === 'Escape') return;
+    event = { ...event, timestamp: this.clock.now(event.timestamp) };
     if (isRestartInput(event) && this.phase !== 'idle' && !this.editModeActive) return this.restart();
     if (event.repeat || event.kind !== 'down') {
-      return;
-    }
-
-    if (event.code === 'Escape') {
-      if (this.phase === 'running') {
-        this.finishRun();
-      } else if (this.phase === 'countdown') {
-        this.cancel();
-      }
       return;
     }
 
@@ -857,7 +845,7 @@ export class QuickbuyDrillEngine {
     this.activeOrder = null;
     this.hoveredSlotIndex = null;
 
-    const durationMs = Math.max(1, Math.round(performance.now() - this.runStartedAtPerf));
+    const durationMs = Math.max(1, Math.round(this.clock.now() - this.runStartedAtPerf));
     const totalAttempts = this.itemsBought + this.misclicks;
     const accuracyPercent =
       totalAttempts > 0 ? round1((this.itemsBought / totalAttempts) * 100) : 0;
@@ -924,6 +912,7 @@ export class QuickbuyDrillEngine {
           misses: this.misclicks,
           custom: {
             mode: this.runConfig.hotkeyAssign ? 'order-hotkey-assign' : 'order-click',
+            orderMix: this.runConfig.orderMix, ordersCount: this.runConfig.ordersCount,
             ordersCompleted: this.completedOrders.length,
             ...(avgOrderMs !== null ? { avgOrderMs } : {}),
             ...(avgItemMs !== null ? { avgItemMs } : {}),

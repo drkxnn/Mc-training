@@ -15,6 +15,7 @@ import type {
   KeybindConfig,
   KeybindDefinition,
   ModuleId,
+  ModeOptions,
   ModuleStatsSummary,
   SessionResult,
 } from '../types';
@@ -78,6 +79,7 @@ export const DEFAULT_KEYBINDS: KeybindConfig = KEYBIND_DEFINITIONS.reduce(
 export const DEFAULT_APP_SETTINGS: AppSettings = {
   theme: 'light',
   developerMode: false,
+  autoBrowserFullscreen: true,
   graphicPreset: 'modern-clean',
   blockOutlineThickness: 1.2,
   showParticles: true,
@@ -107,6 +109,12 @@ function clamp(value: number, min: number, max: number): number {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function readModeOptions(raw: unknown): ModeOptions {
+  // Field types and ranges are checked against the selected mode at launch.
+  return isRecord(raw) ? Object.fromEntries(Object.entries(raw)
+    .filter((entry): entry is [string, Record<string, unknown>] => isRecord(entry[1]))) : {};
 }
 
 function sanitizeAudioSettings(raw: unknown): AudioSettings {
@@ -166,6 +174,7 @@ function sanitizeSettings(raw: unknown): AppSettings {
   }
   return {
     developerMode: raw.developerMode === true,
+    autoBrowserFullscreen: raw.autoBrowserFullscreen !== false,
     theme: raw.theme === 'dark' ? 'dark' : DEFAULT_APP_SETTINGS.theme,
     fovEffects: integer(raw.fovEffects, 0, 100, DEFAULT_APP_SETTINGS.fovEffects),
     viewBobbing: typeof raw.viewBobbing === 'boolean' ? raw.viewBobbing : DEFAULT_APP_SETTINGS.viewBobbing,
@@ -289,6 +298,7 @@ export function parseBackupJson(rawJson: string):
     schemaVersion: 1,
     exportedAt: typeof parsed.exportedAt === 'string' ? parsed.exportedAt : new Date().toISOString(),
     settings: sanitizeSettings(parsed.settings),
+    modeOptions: readModeOptions(parsed.modeOptions),
     keybinds: sanitizeKeybinds(parsed.keybinds),
     sessions: recentSessions(validSessions),
     scenarios: readScenarios(parsed.scenarios),
@@ -405,6 +415,8 @@ export function computeGlobalStats(sessions: readonly SessionResult[]): GlobalSt
 }
 
 export interface AppStoreState {
+  modeOptions: ModeOptions;
+  setModeOptions: (key: string, value: Record<string, unknown>) => void;
   /** Last granted pointer lock in this browser session. Never restored from a backup. */
   rawInputSupported: RawInputStatus;
   setRawInputSupported: (status: RawInputStatus) => void;
@@ -439,6 +451,8 @@ export interface AppStoreState {
 export const useAppStore = create<AppStoreState>()(
   persist(
     (set, get) => ({
+      modeOptions: {},
+      setModeOptions: (key, value) => set(state => ({ modeOptions: { ...state.modeOptions, [key]: value } })),
       rawInputSupported: 'unknown',
       setRawInputSupported: rawInputSupported => {
         if (get().rawInputSupported !== rawInputSupported) set({ rawInputSupported });
@@ -528,6 +542,7 @@ export const useAppStore = create<AppStoreState>()(
         const { settings, keybinds, sessions, scenarios } = get();
         const payload: AppBackupPayload = {
           playlists: get().playlists,
+          modeOptions: get().modeOptions,
           scenarios,
           schemaVersion: 1,
           exportedAt: new Date().toISOString(),
@@ -545,6 +560,7 @@ export const useAppStore = create<AppStoreState>()(
         }
         set({
           settings: parsed.payload.settings,
+          modeOptions: parsed.payload.modeOptions ?? {},
           keybinds: parsed.payload.keybinds,
           sessions: parsed.payload.sessions,
           scenarios: parsed.payload.scenarios ?? [],
@@ -560,6 +576,7 @@ export const useAppStore = create<AppStoreState>()(
       resetAllData: () =>
         set({
           settings: sanitizeSettings(null),
+          modeOptions: {},
           rawInputSupported: 'unknown',
           keybinds: { ...DEFAULT_KEYBINDS },
           sessions: [],
@@ -573,6 +590,7 @@ export const useAppStore = create<AppStoreState>()(
       version: 1,
       partialize: (state) => ({
         settings: state.settings,
+        modeOptions: state.modeOptions,
         keybinds: state.keybinds,
         sessions: state.sessions,
         scenarios: state.scenarios,
@@ -587,6 +605,7 @@ export const useAppStore = create<AppStoreState>()(
         return {
           ...currentState,
           settings: sanitizeSettings(raw.settings),
+          modeOptions: readModeOptions(raw.modeOptions),
           keybinds: sanitizeKeybinds(raw.keybinds),
           sessions: rawSessions,
           scenarios: readScenarios(raw.scenarios),

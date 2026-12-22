@@ -210,6 +210,7 @@ class RunBuffer {
   private head = 0;
   private wrapped = false;
   get truncated() { return this.wrapped; }
+  get hasFrames() { return this.frames.length > 0; }
   private resetDeltas: RecordedBlockDelta[] = [];
   private reset = false;
 
@@ -514,6 +515,7 @@ export class TickRecorder {
 
   captureFullRun() { return this.full?.capture(); }
   get truncated() { return this.full?.truncated ?? false; }
+  get hasFullRun() { return this.full?.hasFrames ?? false; }
 
   private onEvent = (event: PhysicsEvent) => {
     const sim = this.sim;

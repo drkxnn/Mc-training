@@ -1,3 +1,4 @@
+import { DrillClock } from '../../core/input/drillClock';
 import { playlistConfig, currentStep, reachedGoal } from '../../core/playlists/runtime';
 import { soundEngine } from '../../core/audio/soundEngine';
 import { inputManager, isRestartInput } from '../../core/input/inputManager';
@@ -54,14 +55,13 @@ export type CpsListener = (snapshot: CpsSnapshot) => void;
 export class CpsEngine {
   private listeners = new Set<CpsListener>();
   private unsubInput: (() => void) | null = null;
-  private unsubConfig: (() => void) | null = null;
   private tickTimer: number | null = null;
 
   // Bound DOM element for CPS cursor tracking (pure TS listener, not in React)
   private targetEl: HTMLElement | null = null;
 
   private phase: CpsPhase = 'idle';
-  private activeConfig: CpsConfig = { ...playlistConfig('cps-drift', useCpsConfigStore.getState().config) };
+  private activeConfig: CpsConfig;
 
   private startedAtIso = '';
   private runStartedAtPerf = 0;
@@ -85,8 +85,10 @@ export class CpsEngine {
   private summary: CpsSummary | null = null;
   private attached = false;
 
-  public constructor() {
-    this.activeConfig = { ...playlistConfig('cps-drift', useCpsConfigStore.getState().config) };
+  readonly clock = new DrillClock();
+
+  public constructor(private readonly launchConfig: CpsConfig = playlistConfig('cps-drift', useCpsConfigStore.getState().config)) {
+    this.activeConfig = { ...this.launchConfig };
   }
 
   public attach(): void {
@@ -94,24 +96,20 @@ export class CpsEngine {
     this.attached = true;
     inputManager.start();
     this.unsubInput = inputManager.subscribe(this.handleInput);
-    this.unsubConfig = useCpsConfigStore.subscribe((state) => {
-      if (this.phase === 'idle' || this.phase === 'finished') {
-        this.activeConfig = { ...playlistConfig('cps-drift', state.config) };
-        this.notify();
-      }
-    });
   }
 
   public bindTargetElement(el: HTMLElement | null): void {
     if (this.targetEl === el) return;
     if (this.targetEl) {
       this.targetEl.removeEventListener('mousemove', this.handleTargetMouseMove);
+      this.targetEl.removeEventListener('pointerdown', this.handleTargetMouseMove);
       this.targetEl.removeEventListener('mouseenter', this.handleTargetMouseEnter);
       this.targetEl.removeEventListener('mouseleave', this.handleTargetMouseLeave);
     }
     this.targetEl = el;
     if (this.targetEl) {
       this.targetEl.addEventListener('mousemove', this.handleTargetMouseMove);
+      this.targetEl.addEventListener('pointerdown', this.handleTargetMouseMove);
       this.targetEl.addEventListener('mouseenter', this.handleTargetMouseEnter);
       this.targetEl.addEventListener('mouseleave', this.handleTargetMouseLeave);
     }
@@ -134,16 +132,14 @@ export class CpsEngine {
     }
     this.unsubInput?.();
     this.unsubInput = null;
-    this.unsubConfig?.();
-    this.unsubConfig = null;
     this.attached = false;
     this.listeners.clear();
   }
 
   public getSnapshot(): CpsSnapshot {
     const cfg =
-      this.phase === 'idle' ? playlistConfig('cps-drift', useCpsConfigStore.getState().config) : this.activeConfig;
-    const now = performance.now();
+      this.phase === 'idle' ? this.launchConfig : this.activeConfig;
+    const now = this.clock.now();
 
     const cpsEndless = cfg.cpsDurationSec === 0;
     const cpsDurationMs = cpsEndless ? 0 : cfg.cpsDurationSec * 1000;
@@ -209,7 +205,7 @@ export class CpsEngine {
   public prepareCpsTest(): void {
     this.attach();
     this.clearTickTimer();
-    this.activeConfig = { ...playlistConfig('cps-drift', useCpsConfigStore.getState().config) };
+    this.activeConfig = { ...this.launchConfig };
     this.resetInternalState();
     this.phase = 'ready';
     this.targetX = ARENA_WIDTH / 2;
@@ -270,15 +266,10 @@ export class CpsEngine {
   };
 
   private handleInput = (event: NormalizedInputEvent): void => {
+    if (this.clock.paused || event.code === 'Escape') return;
+    event = { ...event, timestamp: this.clock.now(event.timestamp) };
     if (isRestartInput(event) && this.phase !== 'idle') return this.prepareCpsTest();
     if (event.repeat) return;
-
-    if (event.kind === 'down' && event.code === 'Escape') {
-      if (this.phase === 'ready' || this.phase === 'running') {
-        this.finishEarly();
-      }
-      return;
-    }
 
     if (event.kind === 'down' && event.code === 'Space') {
       if (this.phase === 'idle' || this.phase === 'finished') {
@@ -362,8 +353,8 @@ export class CpsEngine {
   }
 
   private handleCpsTick = (): void => {
-    if (this.phase !== 'running') return;
-    const now = performance.now();
+    if (this.phase !== 'running' || this.clock.paused) return;
+    const now = this.clock.now();
     if (currentStep('cps-drift')) {
       const hits = this.activeConfig.cpsMovingTarget ? this.clickSamples.filter(c => c.insideTarget).length : this.clickSamples.length;
       if (reachedGoal(now - this.runStartedAtPerf, hits)) return this.finishCpsRun();
@@ -426,7 +417,7 @@ export class CpsEngine {
     const durationMs = !wasRunning
       ? 0
       : isEndless || manual
-        ? Math.max(1, Math.round(performance.now() - this.runStartedAtPerf))
+        ? Math.max(1, Math.round(this.clock.now() - this.runStartedAtPerf))
         : this.activeConfig.cpsDurationSec * 1000;
     this.lastDurationMs = durationMs;
     const totalClicks = this.clickSamples.length;
@@ -474,7 +465,7 @@ export class CpsEngine {
           hits: this.activeConfig.cpsMovingTarget ? hitsInside : totalClicks,
           misses: this.activeConfig.cpsMovingTarget ? totalClicks - hitsInside : 0,
           custom: {
-            mode: sessionMode,
+            mode: sessionMode, durationSec: this.activeConfig.cpsDurationSec,
             avgCps,
             peakCps: this.peakCps,
             stabilityScorePercent,

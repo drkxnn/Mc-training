@@ -77,7 +77,7 @@ export function actionToSlotNumber(action: string | null): HotbarSlotNumber | nu
   return null;
 }
 
-function sanitizeSlots(raw: unknown): HotbarSlotConfig[] {
+export function sanitizeSlots(raw: unknown): HotbarSlotConfig[] {
   const defaults = DEFAULT_HOTBAR_SLOTS.map((s) => ({ ...s }));
   if (!Array.isArray(raw)) {
     return defaults;

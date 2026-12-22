@@ -3,7 +3,7 @@ import { analyzeReplayAnnotations } from '../analytics/replayAnnotator';
 import type { PlaylistRun } from '../playlists/model';
 import type { ModuleId, SessionResult } from '../types';
 import { useAppStore } from './appStore';
-import { saveReplay } from './replayDb';
+import { saveReplay, type SavedReplay } from './replayDb';
 
 export interface ReplayDraft {
   moduleId: ModuleId;
@@ -21,14 +21,18 @@ export function record3dSession(result: SessionResult, recorder: TickRecorder) {
     transitions.set(run, { moduleId: result.moduleId, recorder });
 }
 
-export async function saveDraft({ recorder, moduleId }: ReplayDraft) {
+export function prepareDraft({ recorder, moduleId }: ReplayDraft): SavedReplay {
   const full = recorder.captureFullRun();
   if (!full?.durationTicks) throw new Error('Keine abgeschlossenen Ticks zum Speichern.');
   const annotations = analyzeReplayAnnotations({ ...full, moduleId });
   const date = new Date();
-  return saveReplay({
+  return {
     ...full, moduleId, annotations, annotationCount: annotations.length,
     id: crypto.randomUUID(), createdAt: date.toISOString(), title: moduleId + ' · ' + date.toLocaleString('de-DE'),
     fov: useAppStore.getState().settings.fov,
-  });
+  };
+}
+
+export async function saveDraft(draft: ReplayDraft) {
+  return saveReplay(prepareDraft(draft));
 }

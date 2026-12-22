@@ -46,7 +46,8 @@ export class TrainingController<R extends TrainingRun> {
   private frameId = 0;
   private lastFrame = 0;
   private lastHud = 0;
-  private pausedAt = 0;
+  result?: SessionResult;
+  persistResult = true;
   private startedAt = '';
   private notify = () => {};
   private extraReservedKeys: readonly string[];
@@ -94,8 +95,7 @@ export class TrainingController<R extends TrainingRun> {
       if (
         event.kind === 'down' &&
         !this.replay?.active &&
-        (event.code === 'End' ||
-          (event.code === 'Escape' && this.phase === 'paused' && performance.now() - this.pausedAt > 300)) &&
+        event.code === 'End' &&
         this.active
       ) {
         this.finish();
@@ -132,6 +132,10 @@ export class TrainingController<R extends TrainingRun> {
     void this.renderer?.pointerLock.request();
   };
 
+  pause = () => {
+    this.renderer?.pointerLock.release();
+  };
+
   restart = () => {
     if (this.replay?.active) return;
     if (!this.active) return this.start();
@@ -155,7 +159,6 @@ export class TrainingController<R extends TrainingRun> {
     const clip = this.run.lastFailClip;
     if (!clip || !this.renderer) return;
     if (this.phase === 'running') {
-      this.pausedAt = performance.now();
       this.phase = 'paused';
       inputManager.setTrainingActive(false);
       cancelAnimationFrame(this.frameId);
@@ -201,7 +204,6 @@ export class TrainingController<R extends TrainingRun> {
       this.lastFrame = this.lastHud = performance.now();
       this.frameId = requestAnimationFrame(this.frame);
     } else if (this.phase === 'running') {
-      this.pausedAt = performance.now();
       this.phase = 'paused';
       inputManager.setTrainingActive(false);
       cancelAnimationFrame(this.frameId);
@@ -242,10 +244,11 @@ export class TrainingController<R extends TrainingRun> {
     inputManager.setTrainingActive(false);
     this.renderer?.pointerLock.release();
     const result = this.run.result(this.startedAt);
+    this.result = result;
     this.resultModuleId = result.moduleId;
     const valid = (this.run.hasValidAttempt ?? (result.metrics.totalAttempts > 0)) && result.durationMs > 0;
     this.saved = false;
-    if (valid || (currentStep() && result.durationMs > 0)) {
+    if (this.persistResult && (valid || (currentStep() && result.durationMs > 0))) {
       try {
         record3dSession(result, this.run.recorder);
         this.saved = true;

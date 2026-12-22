@@ -865,6 +865,11 @@ export class Mc189Renderer {
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
     this.renderer.dispose();
+    // StrictMode can immediately reuse a mounted canvas. Only release the
+    // browser's WebGL context once that canvas has actually left the DOM.
+    queueMicrotask(() => {
+      if (!this.canvas.isConnected && !gl.isContextLost()) this.renderer.forceContextLoss();
+    });
     this.lastSim = this.world = undefined;
   }
 }

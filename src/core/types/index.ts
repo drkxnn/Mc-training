@@ -169,6 +169,7 @@ export type GraphicPreset = 'mc-classic' | 'modern-clean' | 'flat-toon' | 'compe
 export interface AppSettings {
   theme: 'light' | 'dark';
   developerMode: boolean;
+  autoBrowserFullscreen: boolean;
   graphicPreset: GraphicPreset;
   blockOutlineThickness: number;
   showParticles: boolean;
@@ -207,7 +208,10 @@ export interface ModuleContract {
   Component: ComponentType<ModuleViewProps>;
 }
 
+export type ModeOptions = Record<string, Record<string, unknown>>;
+
 export interface AppBackupPayload {
+  modeOptions?: ModeOptions;
   playlists?: import('../playlists/model').WarmupPlaylist[];
   scenarios?: import('../scenarios/schema').DrillBlueprintV1[];
   schemaVersion: 1;

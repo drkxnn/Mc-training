@@ -96,7 +96,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function sanitizeGrid(raw: unknown): (QuickbuyItemId | null)[] {
+export function sanitizeGrid(raw: unknown): (QuickbuyItemId | null)[] {
   if (!Array.isArray(raw)) {
     return [...DEFAULT_QUICKBUY_GRID];
   }

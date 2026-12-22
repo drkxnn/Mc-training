@@ -1,6 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import './index.css';
+import './core/ui/hub.css';
 import App from './App';
 import { soundEngine } from './core/audio/soundEngine';
 import { inputManager } from './core/input/inputManager';

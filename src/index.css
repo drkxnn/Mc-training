@@ -68,19 +68,17 @@
   z-index: 20;
   pointer-events: none;
 }
-.module-viewport:fullscreen .builder-scene > canvas { height: 65vh; }
 
-/* Preserve the actual canvas, its overlays and event handlers across transitions.
-   Remove configuration siblings from layout and keyboard navigation while playing. */
-.module-viewport:fullscreen:has([data-scene], .replay-scene) {
+/* Keep the same replay canvas and controls across fullscreen transitions. */
+.module-viewport:fullscreen:has(.replay-scene) {
   padding: 0;
   overflow: hidden;
 }
-.module-viewport:fullscreen :has([data-scene], .replay-scene)
-  > :not([data-scene], .replay-scene, :has([data-scene], .replay-scene), .replay-controls, .replay-timeline, [role=alert]) {
+.module-viewport:fullscreen :has(.replay-scene)
+  > :not(.replay-scene, :has(.replay-scene), .replay-controls, .replay-timeline, [role=alert]) {
   display: none;
 }
-.module-viewport:fullscreen :is([data-scene], .replay-scene) {
+.module-viewport:fullscreen .replay-scene {
   position: fixed;
   inset: 0;
   width: 100%;
@@ -90,19 +88,13 @@
   border: 0;
   margin: 0;
 }
-.module-viewport:fullscreen :is([data-scene], .replay-scene) > canvas {
+.module-viewport:fullscreen .replay-scene > canvas {
   height: 100%;
   min-height: 0;
 }
-.module-viewport:fullscreen:has([data-scene], .replay-scene) .module-toolbar {
+.module-viewport:fullscreen:has(.replay-scene) .module-toolbar {
   position: fixed;
   inset: .5rem .5rem auto auto;
-}
-.module-viewport:fullscreen:has([data-scene="running"], [data-scene="paused"]) .module-toolbar button {
-  display: none;
-}
-.module-viewport:fullscreen:has([data-scene="replay"]) .module-toolbar {
-  inset: auto .5rem .5rem auto;
 }
 .module-viewport:fullscreen :is(.replay-controls, .replay-timeline) {
   position: fixed;

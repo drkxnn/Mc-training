@@ -19,15 +19,15 @@ const sum = (rows: SessionResult[], key: string) => values(rows, key).reduce((a,
 
 // Rank by relative deviation from a training threshold. Show one actionable finding per module.
 export function analyzeWeaknesses(sessions: readonly SessionResult[],
-  moduleIds?: readonly ModuleId[]) {
+  moduleIds?: readonly ModuleId[], minimum = 3) {
   const training = sessions.filter(isTrainingSession);
   const ids = new Set(moduleIds?.map(id => splitLegacyId(id)) ?? training.map(sessionModuleId));
   const missing: { moduleId: ModuleId; count: number }[] = [];
   const top: Weakness[] = [];
   for (const moduleId of ids) {
     const rows = training.filter(s => sessionModuleId(s) === moduleId);
-    if (rows.length < 3) {
-      missing.push({ moduleId, count: 3 - rows.length });
+    if (rows.length < minimum) {
+      missing.push({ moduleId, count: minimum - rows.length });
       continue;
     }
     const candidates: Weakness[] = [];
@@ -79,9 +79,9 @@ export function analyzeWeaknesses(sessions: readonly SessionResult[],
         const aim = mean(values(paired, 'timeOnTargetPercent'));
         const spacing = mean(values(paired, 'spacingPercent'));
         if (finite(aim) && finite(spacing)) {
-          if (spacing < aim) low(spacing, 65, 'Ø Spacing ' + pct(spacing) + ' bei ' + pct(aim) + ' am Ziel',
+          if (spacing < aim) add(1 - spacing / 65, 'Ø Spacing ' + pct(spacing) + ' bei ' + pct(aim) + ' am Ziel',
             'Dein Fadenkreuz folgt besser als dein Abstand. Halte 2,5 bis 3,1 Blöcke.');
-          else low(aim, 65, 'Ø Time-on-Target ' + pct(aim) + ' bei ' + pct(spacing) + ' Spacing',
+          else add(1 - aim / 65, 'Ø Time-on-Target ' + pct(aim) + ' bei ' + pct(spacing) + ' Spacing',
             'Führe das Fadenkreuz bei Richtungswechseln gleichmäßig nach.');
         }
         break;

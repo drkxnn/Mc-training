@@ -200,6 +200,11 @@ export function SettingsPage() {
             />
           </div>
 
+          <label className="flex items-center gap-2">
+            <input type="checkbox" checked={settings.autoBrowserFullscreen}
+              onChange={e => updateSettings({ autoBrowserFullscreen: e.target.checked })} />
+            Beim Start eines Drills automatisch Browser-Vollbild verwenden
+          </label>
           <label className="flex items-center gap-2 text-sm">
             <input
               type="checkbox"

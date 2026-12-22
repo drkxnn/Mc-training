@@ -59,7 +59,6 @@ import type {
 export const PEARL_TRAINER_MODULE_ID: ModuleId = 'pearl-trainer';
 
 const HUD_NOTIFY_INTERVAL_MS = 40;
-const ESCAPE_DEBOUNCE_MS = 300;
 const POST_THROW_TRAIL_DURATION_MS = 3500;
 const MAX_PEARL_FLIGHT_TICKS = 120;
 const STABLE_TOP_TICKS = 4; // 200 ms onGround stability on target top
@@ -1042,6 +1041,9 @@ export class PearlTrainerRun {
           custom: {
             mode: this.config.mode,
             runMode: this.config.runMode,
+            ...(this.config.mode !== 'progressive-platforms' && {
+              rounds: this.config.mode === 'void-clutch' ? this.config.voidClutch.rounds : this.config.obstacleArc.rounds,
+            }),
             practiceRun: isPracticeRun ? 'yes' : 'no',
             practiceScore,
             reachedLevel: this.reachedLevel,
@@ -1103,18 +1105,18 @@ export class PearlTrainerEngine {
   private rafId?: number;
   private phase: PearlTrainerPhase = 'idle';
   private pointerLockError: string | null = null;
-  private runConfig = playlistConfig('pearl-trainer', usePearlTrainerConfigStore.getState().config);
+  private readonly runConfig: PearlTrainerConfig;
   private run: PearlTrainerRun;
   get recorder() { return this.run.recorder; }
   private startedAtIso = '';
   private lastFramePerf = 0;
   private lastHudNotifyPerf = 0;
-  private pausedAtPerf = 0;
   private replay: ReplayPlaybackState | null = null;
   private summary: PearlTrainerSummary | null = null;
 
-  constructor() {
-    this.run = this.createRun(this.runConfig);
+  constructor(config: PearlTrainerConfig = playlistConfig('pearl-trainer', usePearlTrainerConfigStore.getState().config)) {
+    this.runConfig = config;
+    this.run = this.createRun(config);
   }
 
   private createRun(config: PearlTrainerConfig) {
@@ -1151,13 +1153,6 @@ export class PearlTrainerEngine {
 
     this.cleanups.push(
       inputManager.subscribe(this.handleGlobalInput),
-      usePearlTrainerConfigStore.subscribe(({ config }) => {
-        if (this.phase === 'idle' || this.phase === 'finished') {
-          this.runConfig = playlistConfig('pearl-trainer', config);
-          this.rebuildPreviewRun();
-          this.notify();
-        }
-      }),
       useAppStore.subscribe((state, previous) => {
         if (state.settings.fov !== previous.settings.fov) this.renderCurrentFrame();
         if (
@@ -1175,16 +1170,6 @@ export class PearlTrainerEngine {
   private handleGlobalInput = (event: NormalizedInputEvent) => {
     if (event.repeat) return;
 
-    if (
-      event.code === 'Escape' &&
-      event.kind === 'down' &&
-      this.phase === 'paused' &&
-      !this.replay?.active &&
-      performance.now() - this.pausedAtPerf > ESCAPE_DEBOUNCE_MS
-    ) {
-      this.finishRun();
-      return;
-    }
 
     const { keybinds } = useAppStore.getState();
 
@@ -1263,7 +1248,6 @@ export class PearlTrainerEngine {
     const clip = this.run.lastFailClip;
     if (!clip || !this.renderer) return;
     if (this.phase === 'running') {
-      this.pausedAtPerf = performance.now();
       this.stop('paused');
     }
     this.renderer.startReplay(clip, {
@@ -1289,6 +1273,10 @@ export class PearlTrainerEngine {
     this.notify();
   }
 
+  public pause() {
+    this.renderer?.pointerLock.release();
+  }
+
   public resume() {
     if (this.phase === 'paused') this.start();
   }
@@ -1309,7 +1297,6 @@ export class PearlTrainerEngine {
   public cancel() {
     this.stop('idle');
     this.pointerLockError = null;
-    this.runConfig = playlistConfig('pearl-trainer', usePearlTrainerConfigStore.getState().config);
     this.summary = null;
     this.rebuildPreviewRun();
     this.notify();
@@ -1318,7 +1305,6 @@ export class PearlTrainerEngine {
   private lockChanged = (locked: boolean) => {
     if (!locked) {
       if (this.phase === 'running') {
-        this.pausedAtPerf = performance.now();
         this.stop('paused');
         this.notify();
       }
@@ -1330,7 +1316,6 @@ export class PearlTrainerEngine {
       this.replay = null;
     }
     if (this.phase !== 'paused') {
-      this.runConfig = playlistConfig('pearl-trainer', usePearlTrainerConfigStore.getState().config);
       this.run.dispose();
       this.run = this.createRun(this.runConfig);
       this.summary = null;
@@ -1393,7 +1378,7 @@ export class PearlTrainerEngine {
 
   public getSnapshot(): PearlTrainerSnapshot {
     const cfg =
-      this.phase === 'idle' ? playlistConfig('pearl-trainer', usePearlTrainerConfigStore.getState().config) : this.run.config;
+      this.phase === 'idle' ? this.runConfig : this.run.config;
 
     return {
       phase: this.phase,

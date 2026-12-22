@@ -83,6 +83,12 @@ function readModifiers(e: KeyboardEvent | MouseEvent | WheelEvent): InputModifie
 export class InputManager {
   private started = false;
   private trainingActive = false;
+  private overlayActive = false;
+
+  setOverlayActive(active: boolean) {
+    this.overlayActive = active;
+    if (active) this.clearPressed();
+  }
   private options: InputManagerOptions = {
     ignoreKeyRepeat: true,
     preventContextMenuDuringTraining: true,
@@ -282,6 +288,7 @@ export class InputManager {
   }
 
   private handleKeyDown = (e: KeyboardEvent): void => {
+    if (this.overlayActive) return;
     const code = e.code || e.key;
 
     if (this.activeCapture) {
@@ -317,6 +324,7 @@ export class InputManager {
   };
 
   private handleKeyUp = (e: KeyboardEvent): void => {
+    if (this.overlayActive) return;
     const code = e.code || e.key;
 
     if (this.activeCapture) {
@@ -338,6 +346,7 @@ export class InputManager {
   };
 
   private handleMouseDown = (e: MouseEvent): void => {
+    if (this.overlayActive) return;
     const code = `Mouse${e.button}`;
 
     if (this.activeCapture) {
@@ -357,6 +366,7 @@ export class InputManager {
   };
 
   private handleMouseUp = (e: MouseEvent): void => {
+    if (this.overlayActive) return;
     const code = `Mouse${e.button}`;
 
     if (this.activeCapture) {
@@ -374,6 +384,7 @@ export class InputManager {
   };
 
   private handleWheel = (e: WheelEvent): void => {
+    if (this.overlayActive) return;
     if (e.deltaY === 0) {
       return;
     }

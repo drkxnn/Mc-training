@@ -9,7 +9,7 @@ import { useAppStore } from './core/storage/appStore';
 import { SettingsPage } from './pages/SettingsPage';
 import { DiagnosticsView } from './ui/DiagnosticsView';
 import { Shell } from './ui/Shell';
-import { ModuleViewport } from './ui/ModuleViewport';
+import { ModuleHubShell } from './core/ui/ModuleHubShell';
 
 if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('dev') === '1') {
   useAppStore.getState().updateSettings({ developerMode: true });
@@ -54,8 +54,8 @@ export function App() {
       );
     }
 
-    const ModuleComponent = activeModule.Component;
-    return <ModuleViewport key={activeModule.id}><ModuleComponent module={activeModule} /></ModuleViewport>;
+    if (activeModule.id === 'custom-scenarios') return <activeModule.Component module={activeModule} />;
+    return <ModuleHubShell key={activeModule.id} module={activeModule} />;
   };
 
   return (

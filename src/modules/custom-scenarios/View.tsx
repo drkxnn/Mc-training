@@ -1,7 +1,9 @@
 import { fuseTime, TntTimer } from '../TntTimer';
-import type { SmartBotSkill } from '../../core/physics/mc189';
-import { SmartBotSkillSelect } from '../SmartBotSkillSelect';
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import type { ModuleViewProps } from '../../core/types';
+import { GameStage } from '../../core/ui/GameStage';
+import { PostRunSummaryModal } from '../../core/ui/PostRunSummaryModal';
+import type { RunOutcome } from '../../core/ui/gameSession';
+import { useMemo, useState, useSyncExternalStore } from 'react';
 import { TrainingController } from '../../core/render/trainingController';
 import { examples, promptText } from '../../core/scenarios/examples';
 import type { DrillBlueprintV1 } from '../../core/scenarios/schema';
@@ -16,47 +18,27 @@ import { currentStep } from '../../core/playlists/runtime';
 const button = 'border border-neutral-400 px-2.5 py-1 hover:bg-neutral-100 disabled:opacity-50';
 const json = (b: DrillBlueprintV1) => JSON.stringify(b, null, 2);
 
-function Play({ blueprint, back, testing }: { testing?: boolean; blueprint: DrillBlueprintV1; back?: () => void }) {
-  const [skill, setSkill] = useState<SmartBotSkill>('advanced');
-  const [smartBotAi, setSmart] = useState(true);
-  const controller = useMemo(() => new TrainingController(read => new ScenarioRunner(blueprint, read, smartBotAi, skill),
-    { showProjectileTrails: true }), [blueprint, smartBotAi, skill]);
+export function Play({ blueprint }: { blueprint: DrillBlueprintV1 }) {
+  const controller = useMemo(() => new TrainingController(read => new ScenarioRunner(blueprint, read, true, 'advanced'),
+    { showProjectileTrails: true }), [blueprint]);
   const canvas = useTraining(controller);
-  useEffect(() => {
-    if (!testing) return;
-    let mounted = true;
-    queueMicrotask(() => { if (mounted) controller.start(); });
-    return () => { mounted = false; };
-  }, [testing, controller]);
   const { run } = controller;
   const { rules } = blueprint;
-  return <section className="space-y-3 text-sm">
-    <h2 className="text-lg font-semibold">{blueprint.name}</h2>
-    <p>{blueprint.description}</p>
-    <label><input type="checkbox" checked={smartBotAi} disabled={controller.active}
-      onChange={e => setSmart(e.target.checked)} /> Smart-Bot-KI für Nahkämpfer ohne eigene KI-Einstellung</label>
-    {smartBotAi && <SmartBotSkillSelect value={skill} disabled={controller.active} onChange={setSkill} />}
-    <TrainingViewport controller={controller} canvas={canvas}>
+  return <TrainingViewport controller={controller} canvas={canvas}>
       {rules.scoreOn} · {run.wins} Treffer {rules.mode === 'target_count' && ' / ' + rules.targetCount}
       {' · '}{(run.elapsedTicks / 20).toFixed(1)} s {rules.mode === 'timed' ? ' / ' + rules.durationSec + ' s' : rules.mode === 'endless' && ' · Unendlich'}
       {!run.timing && <div>{rules.timerStart === 'first_block_placed' ? 'Setze den ersten Block' : 'Verlasse das Startfeld'}</div>}
       {blueprint.loadout.items.includes('tnt') && <div>TNT · {fuseTime(run.sim.tntProfile.fuseTicks)}{' '}
         <TntTimer charges={run.sim.primedTnt} /></div>}
       {run.sim.player.isDrawingBow && run.sim.player.bowChargeTicks + ' Ticks · '}{run.feedback}
-    </TrainingViewport>
-    {controller.phase === 'finished' && <div className="border border-neutral-300 p-3">
-      <strong>Ergebnis</strong> · {run.wins} Treffer · {run.losses} Fehler · {run.rate.toFixed(1)} % · Beste Serie {run.bestStreak}
-      {controller.saved && ' · Gespeichert'}
-    </div>}
-    {back && <button className={button} onClick={back}>{testing ? 'Zurück zum Builder' : 'Zurück zur Auswahl'}</button>}
-  </section>;
+  </TrainingViewport>;
 }
-
 
 const tabs = ['Meine Szenarien', '3D-Builder', 'KI-Prompt & JSON'] as const;
 type Tab = typeof tabs[number];
 
-export function View() {
+export function View({ module }: ModuleViewProps) {
+  const [outcome, finish] = useState<RunOutcome>();
   const scenarios = useAppStore(s => s.scenarios);
   const [tab, setTab] = useState<Tab>(tabs[0]);
   const [model, setModel] = useState(() => new BlueprintEditor(newBlueprint()));
@@ -72,7 +54,14 @@ export function View() {
   }, [scenarios, step]);
   const check = useMemo(() => text === undefined ? undefined : parseScenario(text), [text]);
   if (step) return scenario ? <Play blueprint={scenario} /> : <p>Szenario fehlt.</p>;
-  if (active) return <Play blueprint={active} testing={tab === tabs[1]} back={() => play(undefined)} />;
+  if (active) {
+    const back = () => { finish(undefined); play(undefined); };
+    const preview = tab === tabs[1];
+    if (outcome) return <PostRunSummaryModal moduleId={module.id} title={active.name} outcome={outcome}
+      back={back} retry={() => finish(undefined)} />;
+    return <GameStage module={module} preview={preview} mode={{ id: active.id, title: active.name, description: active.description ?? '' }}
+      onExit={back} onFinish={preview ? back : finish}><Play blueprint={active} /></GameStage>;
+  }
   const b = tab === tabs[2] ? check?.ok ? check.value : undefined : model.draft;
   function open(value: DrillBlueprintV1, target: Tab) {
     setModel(new BlueprintEditor(value));

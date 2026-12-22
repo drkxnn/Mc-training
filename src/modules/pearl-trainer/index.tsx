@@ -1,20 +1,5 @@
-import { lazy, Suspense } from 'react';
-import type { ModuleContract, ModuleViewProps } from '../../core/types';
-
-// Code-split: three.js is only loaded when a 3D module is opened.
-const LazyPearlTrainerView = lazy(() =>
-  import('./View').then((m) => ({ default: m.PearlTrainerView })),
-);
-
-function PearlTrainerViewLoader(props: ModuleViewProps) {
-  return (
-    <Suspense
-      fallback={<div className="p-3 text-sm text-neutral-500">Lade 3D-Szene (three.js)…</div>}
-    >
-      <LazyPearlTrainerView {...props} />
-    </Suspense>
-  );
-}
+import type { ModuleContract } from '../../core/types';
+import { PearlTrainerView } from './View';
 
 export const pearlTrainerModule: ModuleContract = {
   dimension: '3d',
@@ -31,5 +16,5 @@ export const pearlTrainerModule: ModuleContract = {
     'Void-Clutch (Brücken-Knockback oder Freifall) mit optionalem Pearl + Block-Clutch über placement.ts',
     'Über-Wand / High-Arc mit Flick-Timer, Hotbar-Switch-Zwang, Post-Throw-Analyse & 1.8.9-Arc-Vorschau',
   ],
-  Component: PearlTrainerViewLoader,
+  Component: PearlTrainerView,
 };

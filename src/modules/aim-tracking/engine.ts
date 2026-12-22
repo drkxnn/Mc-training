@@ -10,14 +10,13 @@ import { record3dSession } from '../../core/storage/replayDraft';
 import type { ModuleId, SessionResult, TimingEvent } from '../../core/types';
 import { createAimSimulation, spacingDistance, WALL } from './arena';
 import { useAimTrackingConfigStore } from './configStore';
-import type { AimTrackingPhase, AimTrackingSnapshot, AimTrackingSummary } from './types';
+import type { AimTrackingConfig, AimTrackingPhase, AimTrackingSnapshot, AimTrackingSummary } from './types';
 
 const MODULE_ID: ModuleId = 'aim-tracking';
 export const OPTIMAL_SPACING_MIN = 2.5;
 export const OPTIMAL_SPACING_MAX = 3.1;
 const HUD_NOTIFY_INTERVAL_MS = 40;
 const MAX_STORED_EVENTS = 300;
-const ESCAPE_DEBOUNCE_MS = 300;
 
 const round1 = (v: number) => Math.round(v * 10) / 10;
 const round2 = (v: number) => Math.round(v * 100) / 100;
@@ -38,17 +37,23 @@ export class AimTrackingEngine {
   private rafId?: number;
   private phase: AimTrackingPhase = 'idle';
   private pointerLockError: string | null = null;
-  private runConfig = playlistConfig('aim-tracking', useAimTrackingConfigStore.getState().config);
-  private sim = createAimSimulation(this.runConfig, () => ({}));
+  private readonly runConfig: AimTrackingConfig;
+  private sim: ReturnType<typeof createAimSimulation>;
   private unsubscribeSim?: () => void;
   private startedAtIso = '';
   private elapsedMs = 0;
   private lastFramePerf = 0;
   private lastHudNotifyPerf = 0;
-  private pausedAtPerf = 0;
   private onTarget = true;
-  private currentDistance = spacingDistance(this.sim);
-  private inOptimalSpacing = inZone(this.currentDistance);
+  private currentDistance: number;
+  private inOptimalSpacing: boolean;
+
+  constructor(config: AimTrackingConfig = playlistConfig('aim-tracking', useAimTrackingConfigStore.getState().config)) {
+    this.runConfig = config;
+    this.sim = createAimSimulation(config, () => ({}));
+    this.currentDistance = spacingDistance(this.sim);
+    this.inOptimalSpacing = inZone(this.currentDistance);
+  }
   private timeOnTargetMs = 0;
   private timeInSpacingMs = 0;
   private timeCombinedMs = 0;
@@ -90,16 +95,6 @@ export class AimTrackingEngine {
           this.notify();
           return;
         }
-        if (event.code === 'Escape' && event.kind === 'down' && !event.repeat &&
-          this.phase === 'paused' && performance.now() - this.pausedAtPerf > ESCAPE_DEBOUNCE_MS) {
-          this.finishRun();
-        }
-      }),
-      useAimTrackingConfigStore.subscribe(({ config }) => {
-        if (this.phase === 'idle' || this.phase === 'finished') {
-          this.runConfig = playlistConfig('aim-tracking', config);
-          this.notify();
-        }
       }),
       useAppStore.subscribe((state, previous) => {
         if (state.settings.fov !== previous.settings.fov) this.renderCurrentFrame();
@@ -133,10 +128,7 @@ export class AimTrackingEngine {
   }
 
   public getSnapshot(): AimTrackingSnapshot {
-    const cfg =
-      this.phase === 'idle'
-        ? playlistConfig('aim-tracking', useAimTrackingConfigStore.getState().config)
-        : this.runConfig;
+    const cfg = this.runConfig;
     const isEndless = cfg.durationSec === 0;
     const totalMs = isEndless ? 0 : cfg.durationSec * 1000;
     const remainingMs = isEndless ? 0 : Math.max(0, totalMs - this.elapsedMs);
@@ -176,6 +168,10 @@ export class AimTrackingEngine {
     void this.renderer?.pointerLock.request();
   }
 
+  public pause() {
+    this.renderer?.pointerLock.release();
+  }
+
   public resume() {
     if (this.phase === 'paused') this.start();
   }
@@ -183,7 +179,6 @@ export class AimTrackingEngine {
   private lockChanged = (locked: boolean) => {
     if (!locked) {
       if (this.phase === 'running') {
-        this.pausedAtPerf = performance.now();
         this.stop('paused');
         this.notify();
       }
@@ -224,7 +219,6 @@ export class AimTrackingEngine {
   }
 
   private resetRunState() {
-    this.runConfig = playlistConfig('aim-tracking', useAimTrackingConfigStore.getState().config);
     this.unsubscribeSim?.();
     // The aim room cannot be edited. Reuse its buffers when resetting actors.
     this.sim = createAimSimulation(this.runConfig, () => this.bridge?.readInput() ?? {}, Math.random, this.sim.world);
@@ -352,7 +346,7 @@ export class AimTrackingEngine {
                 ((100 - timeOnTargetPercent) / 100) * Math.max(1, Math.round(durationMs / 500)),
               ),
           custom: {
-            profile: this.runConfig.strafeProfile,
+            profile: this.runConfig.strafeProfile, durationSec: this.runConfig.durationSec,
             enemyKnockback: this.runConfig.enemyKnockback ? 'ja' : 'nein',
             timeOnTargetPercent,
             spacingPercent,

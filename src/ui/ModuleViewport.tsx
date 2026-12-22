@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 
 const Fullscreen = createContext({ active: false, toggle: () => {} });
 
@@ -11,23 +11,6 @@ export function FullscreenButton() {
     </svg>
     {active ? 'Vollbild beenden' : 'Vollbild'}
   </button>;
-}
-
-// Results live below the scene in each module. Keep them in the same fullscreen
-// element and reveal them when the fixed game view returns to normal flow.
-export function useScenePhase(phase: string, replay = false) {
-  const { active } = useContext(Fullscreen);
-  const scene = useRef<HTMLDivElement>(null);
-  const mode = replay ? 'replay' : phase;
-  useLayoutEffect(() => {
-    const node = scene.current;
-    if (!active && mode === 'paused') node?.scrollIntoView({ block: 'center' });
-    if (active && node && mode === 'finished') {
-      const viewport = node.closest('.module-viewport');
-      if (viewport) viewport.scrollTop += node.getBoundingClientRect().bottom - viewport.clientHeight * .35;
-    }
-  }, [active, mode]);
-  return { ref: scene, 'data-scene': mode === 'finished' ? undefined : mode };
 }
 
 export function ModuleViewport({ children }: { children: ReactNode }) {

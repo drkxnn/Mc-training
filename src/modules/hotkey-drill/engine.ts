@@ -1,3 +1,4 @@
+import { DrillClock } from '../../core/input/drillClock';
 import { playlistConfig, currentStep, reachedGoal } from '../../core/playlists/runtime';
 import { soundEngine } from '../../core/audio/soundEngine';
 import { formatInputCode, inputManager, isRestartInput } from '../../core/input/inputManager';
@@ -257,7 +258,7 @@ export type HotkeyDrillListener = (snapshot: HotkeyDrillSnapshot) => void;
 /**
  * Pure TypeScript training engine for `[01] hotkey-drill`.
  * Handles input events via `inputManager`, audio cues via `soundEngine`,
- * high-resolution `performance.now()` timing, weakness weighting, combo generation,
+ * high-resolution timing via `DrillClock` timing, weakness weighting, combo generation,
  * transition matrix analytics, error breakdown, and session persistence.
  */
 export class HotkeyDrillEngine {
@@ -306,14 +307,14 @@ export class HotkeyDrillEngine {
 
   private unsubscribeInput: (() => void) | null = null;
   private unsubscribePressed: (() => void) | null = null;
-  private unsubscribeConfig: (() => void) | null = null;
   private listeners = new Set<HotkeyDrillListener>();
 
-  public constructor() {
+  readonly clock = new DrillClock();
+
+  public constructor(private readonly launchConfig: HotkeyDrillConfig = playlistConfig('hotkey-drill', useHotkeyDrillConfigStore.getState().config)) {
     this.runConfig = this.readCurrentConfig();
     this.validationError = validateDrillConfig(this.runConfig);
     this.isSneakHeld = inputManager.isActionPressed('sneak');
-    this.attach();
   }
 
   public attach(): void {
@@ -323,15 +324,6 @@ export class HotkeyDrillEngine {
     }
     if (!this.unsubscribePressed) {
       this.unsubscribePressed = inputManager.subscribePressedChange(this.handlePressedChange);
-    }
-    if (!this.unsubscribeConfig) {
-      this.unsubscribeConfig = useHotkeyDrillConfigStore.subscribe((state) => {
-        if (this.phase === 'idle' || this.phase === 'finished') {
-          this.runConfig = this.cloneConfig(playlistConfig('hotkey-drill', state.config));
-          this.validationError = validateDrillConfig(this.runConfig);
-          this.notify();
-        }
-      });
     }
     this.isSneakHeld = inputManager.isActionPressed('sneak');
   }
@@ -385,6 +377,7 @@ export class HotkeyDrillEngine {
       return false;
     }
 
+    this.attach();
     this.runConfig = this.readCurrentConfig();
     const error = validateDrillConfig(this.runConfig);
     this.validationError = error;
@@ -501,13 +494,11 @@ export class HotkeyDrillEngine {
     this.unsubscribeInput = null;
     this.unsubscribePressed?.();
     this.unsubscribePressed = null;
-    this.unsubscribeConfig?.();
-    this.unsubscribeConfig = null;
     this.listeners.clear();
   }
 
   private readCurrentConfig(): HotkeyDrillConfig {
-    return this.cloneConfig(playlistConfig('hotkey-drill', useHotkeyDrillConfigStore.getState().config));
+    return this.cloneConfig(this.launchConfig);
   }
 
   private cloneConfig(cfg: HotkeyDrillConfig): HotkeyDrillConfig {
@@ -547,7 +538,7 @@ export class HotkeyDrillEngine {
   private beginRunning(): void {
     this.phase = 'running';
     this.countdownValue = 0;
-    this.runStartedAtPerf = performance.now();
+    this.runStartedAtPerf = this.clock.now();
     this.startedAtIso = new Date().toISOString();
     this.elapsedMs = 0;
 
@@ -558,8 +549,8 @@ export class HotkeyDrillEngine {
     this.spawnNextPrompt();
 
     this.tickIntervalId = setInterval(() => {
-      if (this.phase !== 'running') return;
-      const now = performance.now();
+      if (this.phase !== 'running' || this.clock.paused) return;
+      const now = this.clock.now();
       this.elapsedMs = Math.max(0, Math.round(now - this.runStartedAtPerf));
       if (reachedGoal(this.elapsedMs, this.hits)) return this.finishRun();
 
@@ -588,21 +579,14 @@ export class HotkeyDrillEngine {
   };
 
   private handleInput = (event: NormalizedInputEvent): void => {
+    if (this.clock.paused || event.code === 'Escape') return;
+    event = { ...event, timestamp: this.clock.now(event.timestamp) };
     if (isRestartInput(event) && this.phase !== 'idle') return this.restart();
     if (event.repeat) {
       return;
     }
 
     if (event.kind === 'up') {
-      return;
-    }
-
-    if (event.code === 'Escape' && event.kind === 'down') {
-      if (this.phase === 'running') {
-        this.finishRun();
-      } else if (this.phase === 'countdown') {
-        this.cancel();
-      }
       return;
     }
 
@@ -828,7 +812,7 @@ export class HotkeyDrillEngine {
   }
 
   private advanceAfterPrompt(): void {
-    if (reachedGoal(performance.now() - this.runStartedAtPerf, this.hits)) return this.finishRun();
+    if (reachedGoal(this.clock.now() - this.runStartedAtPerf, this.hits)) return this.finishRun();
     const runMeta = parseRunLength(this.runConfig.runLength);
     if (!runMeta.isTimeMode && runMeta.targetPrompts !== null) {
       if (this.promptsCompleted >= runMeta.targetPrompts) {
@@ -843,7 +827,7 @@ export class HotkeyDrillEngine {
 
   private spawnNextPrompt(): void {
     this.promptCounter += 1;
-    const now = performance.now();
+    const now = this.clock.now();
 
     if (this.runConfig.mode === 'single') {
       const nextSlotCfg = this.pickNextSingleSlot();
@@ -959,7 +943,7 @@ export class HotkeyDrillEngine {
     this.slotPerfMap.clear();
     const sessions = useAppStore
       .getState()
-      .sessions.filter((s) => s.moduleId === MODULE_ID)
+      .sessions.filter((s) => s.moduleId === MODULE_ID && !s.diagnostic)
       .slice(0, 30);
 
     for (const session of sessions) {
@@ -1069,7 +1053,7 @@ export class HotkeyDrillEngine {
     this.clearTimers();
     inputManager.setTrainingActive(false);
 
-    const durationMs = Math.max(1, Math.round(performance.now() - this.runStartedAtPerf));
+    const durationMs = Math.max(1, Math.round(this.clock.now() - this.runStartedAtPerf));
     this.elapsedMs = durationMs;
     const runMeta = parseRunLength(this.runConfig.runLength);
     if (runMeta.isTimeMode) {
