@@ -52,7 +52,7 @@ export function applyExplosion(sim: Environment, center: Vec3, owner: LivingEnti
     if (target === owner && selfDamage !== null) damage = Math.min(damage, selfDamage);
     const invulnerable = target.invulnerable || (local && sim.creative);
     if (damage > 0 && !invulnerable) {
-      const hit = applyDamage(target, damage, profile);
+      const hit = applyDamage(target, damage, profile, false, owner);
       if (local && hit) result.damage = hit.damage;
     }
     // The local player receives one float packet. Server entities use the protection formula.

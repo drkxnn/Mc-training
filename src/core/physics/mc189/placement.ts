@@ -35,6 +35,7 @@ export function checkPlacement(
   }
   const { x, y, z } = anchor.replaceable ? p :
     { x: p.x + normal.x, y: p.y + normal.y, z: p.z + normal.z };
+  if (world.canPlace && !world.canPlace({ x, y, z })) return fail('SURFACE_FORBIDDEN');
   const bounds = block.bounds.offset(x, y, z);
   if (block.solid && entities.some(e => e.boundingBox.intersectsWith(bounds))) return fail('INTERSECTS_ENTITY');
   const existing = world.getBlock(x, y, z);

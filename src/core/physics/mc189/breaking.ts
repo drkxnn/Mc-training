@@ -63,7 +63,7 @@ export class BlockBreaking {
 
   tick(world: VoxelWorld, player: LivingEntityState, pos: Vec3 | undefined, loadout: ToolLoadout,
     held: boolean, creative: boolean): BlockBroken | undefined {
-    if (!pos) {
+    if (!pos || (world.canMine && !world.canMine(pos, player))) {
       this.active = undefined;
       return;
     }

@@ -176,7 +176,7 @@ export function resolveAttack(
     { x: target.posX, y: target.posY, z: target.posZ });
   if (distanceSq >= limit) return { type: 'attackMiss', reason: 'SERVER_REACH' };
 
-  const hit = applyDamage(target, amount, profile);
+  const hit = applyDamage(target, amount, profile, false, a);
   if (!hit) return { type: 'attackMiss', reason: 'INVULNERABLE' };
   const { fullHit, damage, rawDamage, swordBlocked } = hit;
   const kbEnchant = knockbackEnchantLevel ?? a.knockbackEnchantLevel;
@@ -194,7 +194,7 @@ export function resolveAttack(
 
 /** Damage acceptance and i-frames are shared. Each source applies its own impulses. */
 export function applyDamage(target: LivingEntityState, amount: number, profile: ServerPhysicsProfile,
-  bypassArmor = false) {
+  bypassArmor = false, source?: LivingEntityState) {
   if (!target.alive || target.invulnerable) return null;
   amount = f(amount);
   target.maxHurtResistantTime = profile.maxHurtResistantTime;
@@ -208,6 +208,7 @@ export function applyDamage(target: LivingEntityState, amount: number, profile: 
   if (swordBlocked) {
     damage = f(f(C.swordBlockDamageOffset + rawDamage) * C.swordBlockDamageMultiplier);
   }
+  if (target.mitigateDamage) damage = f(target.mitigateDamage(damage, bypassArmor, source));
   target.damageTaken = f(target.damageTaken + damage);
   if (fullHit) {
     target.hurtResistantTime = target.maxHurtResistantTime;

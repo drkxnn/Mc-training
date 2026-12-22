@@ -67,6 +67,8 @@ export class LivingEntityState {
   hurtTime = 0;
   lastDamage = 0;
   damageTaken = 0;
+  /** Game modes may reduce accepted damage after i-frames and sword blocking. */
+  mitigateDamage?: (damage: number, bypassArmor: boolean, source?: LivingEntityState) => number;
   attackDamage = COMBAT.basePlayerAttackDamage;
   enchantmentDamage = 0;
   knockbackEnchantLevel = 0;

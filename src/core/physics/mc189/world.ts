@@ -1,6 +1,7 @@
 import { AxisAlignedBB, type Vec3 } from './aabb';
 import { BED, BLOCKS, LADDER, MOVEMENT, WATER_PHYSICS as W } from './constants';
 import { floorDouble } from './math';
+import type { LivingEntityState } from './entities';
 
 export type Facing = 'north' | 'south' | 'east' | 'west';
 export const HORIZONTAL = {
@@ -67,6 +68,9 @@ function checkCell(x: number, y: number, z: number) {
 type BlockListener = (pos: Vec3, block: BlockState | undefined) => void;
 
 export class VoxelWorld {
+  /** Optional arena rules. Check the destination as well as the clicked surface. */
+  canPlace?: (pos: Vec3) => boolean;
+  canMine?: (pos: Vec3, actor: LivingEntityState) => boolean;
   private readonly blocks = new Map<string, BlockState>();
   private readonly placed = new Set<string>();
   private readonly listeners = new Set<BlockListener>();

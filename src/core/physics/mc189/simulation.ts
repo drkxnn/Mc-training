@@ -183,6 +183,7 @@ export class Mc189Simulation {
   readonly disableRandomSpread: boolean;
   private readonly shots: ProjectileSystem;
   readonly primedTnt: PrimedTnt[] = [];
+  private readonly tntOwners = new WeakMap<PrimedTnt, LivingEntityState>();
   readonly tntProfile: Readonly<TntProfile>;
   swingTick = -Infinity;
   bucketFull = true;
@@ -394,8 +395,8 @@ export class Mc189Simulation {
     return pos;
   }
 
-  placeAndPrimeTnt(time?: number) {
-    const hit = getMouseOver(this.world, this.player, this.entities, this.creative, this.profile, 1, this.projectiles);
+  placeAndPrimeTnt(time?: number, owner = this.player) {
+    const hit = getMouseOver(this.world, owner, [this.player, ...this.entities], this.creative, this.profile, 1, this.projectiles);
     const result = checkPlacement(this.world, hit, [this.player, ...this.entities, ...this.primedTnt], SOLID_BLOCK, this.creative);
     if (result.type === 'blockPlaceFailed') {
       this.emit(result, time);
@@ -403,6 +404,7 @@ export class Mc189Simulation {
     }
     const tnt = new PrimedTnt(this.nextEntityId++, result.blockPos, this.random, this.tntProfile.fuseTicks);
     this.primedTnt.push(tnt);
+    this.tntOwners.set(tnt, owner);
     const position = { x: tnt.posX, y: tnt.posY, z: tnt.posZ };
     this.emit({ type: 'tntPrimed', id: tnt.id, position, fuse: tnt.fuse }, time);
     return tnt;
@@ -414,7 +416,7 @@ export class Mc189Simulation {
       const position = tnt.tick(this.world);
       if (!position) continue;
       this.primedTnt.splice(this.primedTnt.indexOf(tnt), 1);
-      const blast = applyExplosion(this, position, this.player,
+      const blast = applyExplosion(this, position, this.tntOwners.get(tnt) ?? this.player,
         Math.fround(TNT.explosionPower * TNT.explosionEntityRadiusMultiplier), this.tntProfile);
       if (this.tntProfile.breakPlacedBlocks) destroyPlacedBlocks(this.world, position, this.random);
       const jumpDeltaTicks = this.lastJumpTick === undefined ? null : this.tickCount - this.lastJumpTick;
@@ -680,6 +682,7 @@ export class Mc189Simulation {
   }
 
   private move(entity: LivingEntityState, input: MovementInput) {
+    if (!entity.alive) return;
     updateFov(entity);
     const grounded = entity.onGround, climbing = entity.isClimbing;
     const distance = entity.fallDistance;

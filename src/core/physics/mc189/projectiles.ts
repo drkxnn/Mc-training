@@ -434,7 +434,7 @@ export class ProjectileSystem {
     } else if (p.type === 'fireball') amount = FIREBALL.directHitDamage;
     else if (p.type === 'ender_pearl') amount = ENDER_PEARL.entityImpactDamage;
     if (amount === 0 && target.isPlayer && !(p.type === 'snowball' && profile.snowballPlayerKnockback)) return false;
-    const hit = applyDamage(target, amount, profile);
+    const hit = applyDamage(target, amount, profile, false, p.owner);
     if (!hit) return false;
     this.sim.applyServerVelocity(target, 'set', () => {
       if (hit.fullHit) knockBack(p.owner, target, 0, profile, this.random);
