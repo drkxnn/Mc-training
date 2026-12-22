@@ -99,6 +99,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   viewBobbing: true,
   renderScale: 'balanced',
   showFpsHud: false,
+  showIngameScoreboard: true,
   crosshair: { color: '#ffffff', length: 7, thickness: 2, gap: 2, centerDot: false, outline: true },
   simulatedPingMs: 0,
 };
@@ -180,6 +181,8 @@ function sanitizeSettings(raw: unknown): AppSettings {
     viewBobbing: typeof raw.viewBobbing === 'boolean' ? raw.viewBobbing : DEFAULT_APP_SETTINGS.viewBobbing,
     renderScale: raw.renderScale === 'performance' || raw.renderScale === 'native' ? raw.renderScale : 'balanced',
     showFpsHud: typeof raw.showFpsHud === 'boolean' ? raw.showFpsHud : DEFAULT_APP_SETTINGS.showFpsHud,
+    showIngameScoreboard: typeof raw.showIngameScoreboard === 'boolean'
+      ? raw.showIngameScoreboard : DEFAULT_APP_SETTINGS.showIngameScoreboard,
     crosshair: sanitizeCrosshair(raw.crosshair),
     graphicPreset: graphicPreset(raw.graphicPreset, raw.spatialDepth),
     blockOutlineThickness: typeof raw.blockOutlineThickness === 'number' && Number.isFinite(raw.blockOutlineThickness)

@@ -130,6 +130,7 @@ export interface ProjectileAimSnapshot {
   streak: number;
   bestStreak: number;
 
+  avgHitDistanceBlocks: number | null;
   targetDistanceBlocks: number;
   targetElevationDelta: number;
 

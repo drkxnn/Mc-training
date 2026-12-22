@@ -27,6 +27,8 @@ export class CombatRun implements TrainingRun {
   done = false;
   elapsed = 0;
   hits: Hit[] = [];
+  private wTapResets = 0;
+  get wTapRate() { return this.hits.length ? Math.round(100 * this.wTapResets / this.hits.length) : 0; }
   misses = 0;
   penalties = 0;
   penaltyUntil = 0;
@@ -126,7 +128,10 @@ export class CombatRun implements TrainingRun {
         }
         break;
       case 'sprintReset':
-        if (last && last.resetDelayMs !== undefined) last.sprintResetMs ??= e.timeMs - last.timeMs;
+        if (last && last.resetDelayMs !== undefined && last.sprintResetMs === undefined) {
+          last.sprintResetMs = e.timeMs - last.timeMs;
+          if (last.technique === 'w-tap') this.wTapResets++;
+        }
         break;
       case 'tick': {
         this.elapsed = e.timeMs;

@@ -150,6 +150,8 @@ export class ProjectileAimRun {
   // Targets & tracking
   gridTargets: GridTarget[] = [];
   readonly hitSamples: HitSample[] = [];
+  private totalHitDistance = 0;
+  private totalReactionMs = 0;
   readonly rawEvents: TimingEvent[] = [];
   underchargeNotice: string | null = null;
   lastFeedback: string | null = null;
@@ -311,8 +313,11 @@ export class ProjectileAimRun {
 
   get avgTimeToHitMs(): number | null {
     if (this.hitSamples.length === 0) return null;
-    const sum = this.hitSamples.reduce((acc, s) => acc + s.reactionMs, 0);
-    return round1(sum / this.hitSamples.length);
+    return round1(this.totalReactionMs / this.hitSamples.length);
+  }
+
+  get avgHitDistanceBlocks(): number | null {
+    return this.hitSamples.length ? round1(this.totalHitDistance / this.hitSamples.length) : null;
   }
 
   get avgReturnAccuracyPercent(): number | null {
@@ -980,6 +985,8 @@ export class ProjectileAimRun {
 
   private recordHitSample(sample: HitSample) {
     this.hitSamples.push(sample);
+    this.totalHitDistance += sample.distanceBlocks;
+    this.totalReactionMs += sample.reactionMs;
     this.rawEvents.push({
       id: `proj-${this.rawEvents.length + 1}`,
       timestamp: sample.timeMs,
@@ -1462,6 +1469,7 @@ export class ProjectileAimEngine {
       streak: this.run.streak,
       bestStreak: this.run.bestStreak,
 
+      avgHitDistanceBlocks: this.run.avgHitDistanceBlocks,
       targetDistanceBlocks: telemetry.distanceBlocks,
       targetElevationDelta: telemetry.elevationDelta,
 

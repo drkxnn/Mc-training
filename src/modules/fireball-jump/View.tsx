@@ -12,8 +12,12 @@ export function View() {
   const canvas = useTraining(controller);
   const { run } = controller;
 
-  return <TrainingViewport controller={controller} canvas={canvas}>
-    <strong>Lücke {run.gap} · Höhe +{run.height} · {run.wins}/{run.attempts} erfolgreich</strong>
+  return <TrainingViewport controller={controller} canvas={canvas}
+    scoreboard={{ title: run.tnt ? 'TNT JUMP' : 'FIREBALL JUMP', rows: [
+      ['Lücke', run.gap], ['Höhe', '+' + run.height], ['Erfolge', run.wins + '/' + run.attempts],
+      ['Serie', run.streak], ['Quote', run.rate.toFixed(1) + ' %'],
+    ] }}
+    summary={<strong>Lücke {run.gap} · Höhe +{run.height} · {run.wins}/{run.attempts} erfolgreich</strong>}>
     <TntTimer charges={run.sim.primedTnt} />
     <div>Absprung → {run.tnt ? 'Explosion' : 'Einschlag'} {ms(run.deltaMs)} · Pitch {(run.pitch ?? run.sim.player.pitch).toFixed(1)}°</div>
     <div>Weite {run.distance.toFixed(2)} · Höhe {run.peak.toFixed(2)}</div>

@@ -67,7 +67,18 @@
   text-align: center;
 }
 .bw-notices { top: 1rem; width: min(94%, 28rem); }
+.bw-notices .bw-glass { padding: .3rem .6rem; }
+.bw-notices [data-banner=true] { order: -1; color: #a7ffb0; font-size: 1.08em; font-weight: 750; padding: .6rem .8rem; }
 .bw-notices [data-danger=true] { border-color: #fa7e83; color: #ffd9d6; }
+.bw-hud:has(.ingame-scoreboard) .bw-stash { left: .88rem; right: auto; top: .88rem; }
+@media (max-width: 760px) {
+  .bw-hud:has(.ingame-scoreboard) .bw-spectator { top: 45%; left: 25%; width: 43%; padding: .5rem; }
+  .bw-hud:has(.ingame-scoreboard) .bw-spectator strong { font-size: 1rem; }
+  .bw-hud:has(.ingame-scoreboard) .bw-notices { top: 4rem; font-size: .73rem; }
+}
+@media (max-height: 520px) and (min-width: 960px) {
+  .bw-hud:has(.ingame-scoreboard) .bw-notices { top: .7rem; }
+}
 .bw-spectator { top: 34%; padding: 1rem 2rem; }
 .bw-spectator strong { font-size: 1.4rem; }
 .bw-bottom { bottom: 3.95rem; width: min(92%, 28rem); }
@@ -122,6 +133,18 @@
   .bw-shop .bw-wallet small { display: none; }
   .bw-grid { grid-template-columns: repeat(2, minmax(0,1fr)); }
   .bw-grid > button { overflow-wrap: anywhere; min-width: 0; }
+}
+@media (max-height: 880px) {
+  .bw-shop .dialog-heading, .bw-shop .dialog-actions { padding-block: .55rem; }
+  .bw-shop .dialog-body { gap: .48rem; padding-block: .32rem .55rem; }
+  .bw-shop .bw-wallet { padding-block: .46rem; }
+  .bw-grid > button { padding: .38rem .35rem; gap: .12rem; }
+  .bw-picture { width: 2.45rem; height: 2rem; }
+}
+@media (max-height: 740px) {
+  .bw-grid > button { padding-block: .22rem; }
+  .bw-shop .dialog-heading, .bw-shop .dialog-actions { padding-block: .32rem; }
+  .bw-shop .dialog-body { gap: .36rem; }
 }
 @media (max-height: 520px) {
   .bw-shop .dialog-heading, .bw-shop .dialog-actions { padding-block: .32rem; }

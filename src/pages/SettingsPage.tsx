@@ -340,6 +340,11 @@ export function SettingsPage() {
               onChange={e => updateSettings({ showFpsHud: e.target.checked })} />
             FPS und Frame-Zeit anzeigen
           </label>
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={settings.showIngameScoreboard}
+              onChange={e => updateSettings({ showIngameScoreboard: e.target.checked })} />
+            Ingame-Scoreboard anzeigen
+          </label>
           <div className="space-y-1 text-sm">
             <label htmlFor="graphic-preset" className="block">Grafikstil</label>
             <select id="graphic-preset" className="w-full border border-neutral-400 p-1"

@@ -39,39 +39,43 @@ export function matchBar(side: Fighter): Hotbar {
   };
 }
 
-export function clockText(ticks: number) {
-  const seconds = Math.floor(ticks / 20);
-  return Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
+export { clockText } from './scoreboard';
+
+export function quickBuySlot(key: Pick<KeyboardEvent, 'code' | 'repeat' | 'isComposing' | 'altKey' | 'ctrlKey' | 'metaKey'>) {
+  if (key.repeat || key.isComposing || key.altKey || key.ctrlKey || key.metaKey) return;
+  if (/^(Digit|Numpad)[1-9]$/.test(key.code)) return Number(key.code.at(-1));
 }
 
 export function matchMessage(event: MatchEvent) {
   const local = event.team === 'blue';
   switch (event.type) {
-    case 'bed': return local ? 'Dein Bett wurde zerstört. Kein Respawn mehr!' : 'Rotes Bett zerstört!';
-    case 'trap': return local ? 'Falle ausgelöst! Rot ist in deiner Basis.' : 'Falle! Du bist blind und verlangsamt.';
+    case 'bed': return local ? 'BETT ZERSTÖRT! Beim nächsten Tod scheidest du aus.' : 'Rotes Bett zerstört!';
+    case 'trap': return local ? 'Falle ausgelöst! Rot ist in deiner Basis!' : 'Falle! Du bist blind und verlangsamt.';
     case 'respawn': return local ? 'Du bist zurück.' : 'Rot ist zurück.';
     case 'win': return local ? 'Sieg' : 'Niederlage';
     case 'death': {
       const victim = local ? 'Blau' : 'Rot';
-      const text = event.killer ? (local ? 'Rot besiegt dich' : 'Du besiegst Rot')
+      const text = event.killer
+        ? event.void ? (local ? 'Rot stößt dich ins Void' : 'Du stößt Rot ins Void') : local ? 'Rot besiegt dich' : 'Du besiegst Rot'
         : victim + (event.void ? ' fällt ins Void' : ' ist gestorben');
-      return text + (event.final ? (event.killer ? ' · Final Kill' : ' · Ausgeschieden') : event.void && event.killer ? ' · Void' : '');
+      return text + (event.final ? (event.killer ? ' · Final Kill' : ' · Ausgeschieden') : '');
     }
   }
 }
 
 export class BedwarsControls {
   menu?: Vendor | 'inventory';
-  readonly notices: { tick: number; text: string; danger: boolean }[] = [];
+  readonly notices: { tick: number; text: string; danger: boolean; banner: boolean }[] = [];
   private readonly off: () => void;
   private readonly offPhysics: () => void;
 
   constructor(readonly sim: BedwarsMatch) {
     this.off = sim.onMatchEvent(event => {
       const bad = event.type === 'trap' || (event.team === 'blue' && (event.type === 'bed' || event.type === 'death'));
-      this.notices.push({ tick: sim.tickCount, text: matchMessage(event), danger: bad });
+      const banner = event.type === 'bed' || event.type === 'trap';
+      this.notices.push({ tick: sim.tickCount, text: matchMessage(event), danger: bad, banner });
       if (this.notices.length > 3) this.notices.shift();
-      if (event.type === 'bed' || event.type === 'trap') {
+      if (banner) {
         soundEngine.play('countdown');
         soundEngine.play(bad ? 'miss' : 'start', { delaySec: .12 });
         soundEngine.play('countdown', { delaySec: .32 });

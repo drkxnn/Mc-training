@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { blockDamagePerTick, ENDSTONE, type TickInput } from '..';
 import {
   aimedVendor, assignSlot, BedwarsMatch, BLIND_TICKS, buy, EAT_TICKS, inReach, offer, PRODUCT_IDS,
-  toolFor, type Fighter, type ProductId,
+  QUICK_BUY, toolFor, type Fighter, type ProductId,
 } from '../bedwars';
 
 function funded(side: Fighter) {
@@ -32,6 +32,31 @@ test('catalog, exact wallet debits, insufficient funds, shift-buy and hotbar ass
     assert.equal(side.slots[4], 'sword');
     assert.equal(side.held, 'wool');
   }
+});
+
+test('quick buy has all twelve offers, validates slots before payment and keeps the selected layout', () => {
+  assert.deepEqual(QUICK_BUY, ['wool', 'wood', 'endstone', 'stoneSword', 'ironArmor', 'shears',
+    'pickaxe', 'axe', 'fireball', 'tnt', 'gapple', 'pearl']);
+  const { map, sides: { blue } } = new BedwarsMatch({ bot: false });
+  funded(blue);
+  for (const invalid of [-1, 0, 3.5, 10, NaN, Infinity]) {
+    assert.deepEqual(buy(map, blue, 'wool', false, invalid), { ok: false, reason: 'slot' });
+  }
+  assert.equal(blue.inventory.resources.iron, 100);
+  assert.equal(blue.inventory.wool, 0);
+  for (const product of QUICK_BUY) {
+    funded(blue);
+    const { item } = offer(blue, product);
+    assert.ok(buy(map, blue, product).ok);
+    if (item) assert.ok(blue.slots.includes(item));
+    if (product === 'wool') assert.equal(blue.slots[1], 'wool');
+  }
+  assert.equal(blue.inventory.armor, 'iron');
+  assert.equal(blue.inventory.sword, 'stone');
+  assert.ok(buy(map, blue, 'wool', false, 8).ok);
+  assert.ok(buy(map, blue, 'wool').ok);
+  assert.equal(blue.slots[7], 'wool');
+  assert.equal(new Set(blue.slots).size, 9);
 });
 
 test('both NPCs support an unobstructed ray and inclusive 4.5 reach, no buying through walls or after death', () => {

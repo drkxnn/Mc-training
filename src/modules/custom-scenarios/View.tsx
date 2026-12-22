@@ -14,9 +14,15 @@ export function Play({ blueprint }: { blueprint: DrillBlueprintV1 }) {
   const canvas = useTraining(controller);
   const { run } = controller;
   const { rules } = blueprint;
-  return <TrainingViewport controller={controller} canvas={canvas}>
-      <strong>{scoring[rules.scoreOn]} · {run.wins} Erfolge {rules.mode === 'target_count' && ' / ' + rules.targetCount}
-      {' · '}{(run.elapsedTicks / 20).toFixed(1)} s {rules.mode === 'timed' ? ' / ' + rules.durationSec + ' s' : rules.mode === 'endless' && ' · Unendlich'}</strong>
+  return <TrainingViewport controller={controller} canvas={canvas}
+    scoreboard={{ title: 'SZENARIO', subtitle: scoring[rules.scoreOn], rows: [
+      ['Zeit', (run.elapsedTicks / 20).toFixed(1) + ' s', 'cyan'],
+      rules.mode === 'timed' && ['Limit', rules.durationSec + ' s'],
+      ['Erfolge', run.wins + (rules.mode === 'target_count' ? '/' + rules.targetCount : '')],
+      ['Serie', run.streak],
+    ] }}
+    summary={<strong>{scoring[rules.scoreOn]} · {run.wins} Erfolge {rules.mode === 'target_count' && ' / ' + rules.targetCount}
+      {' · '}{(run.elapsedTicks / 20).toFixed(1)} s {rules.mode === 'timed' ? ' / ' + rules.durationSec + ' s' : rules.mode === 'endless' && ' · Unendlich'}</strong>}>
       {!run.timing && <div>{rules.timerStart === 'first_block_placed' ? 'Setze den ersten Block' : 'Verlasse das Startfeld'}</div>}
       {blueprint.loadout.items.includes('tnt') && <div>TNT · {fuseTime(run.sim.tntProfile.fuseTicks)}{' '}
         <TntTimer charges={run.sim.primedTnt} /></div>}

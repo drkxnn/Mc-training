@@ -385,6 +385,7 @@ test('fireball-deflect: incoming fireball can be deflected back toward enemy wit
   assert.ok(run.avgReturnAccuracyPercent !== null && run.avgReturnAccuracyPercent > 80);
   assert.equal(run.returnHits, 1, 'Deflected fireball should travel back and hit enemy dummy/zone');
   assert.ok(run.avgTimeToHitMs !== null && run.avgTimeToHitMs >= 0);
+  assert.equal(run.avgHitDistanceBlocks, Math.round(run.hitSamples[0].distanceBlocks * 10) / 10);
 
   const summary = run.buildSummary(new Date().toISOString(), false);
   assert.equal(summary.deflectedCount, 1);

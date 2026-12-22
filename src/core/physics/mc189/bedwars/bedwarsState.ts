@@ -38,7 +38,8 @@ export function owns(inv: Inventory, item: Equipment) {
   return value !== 'none' && !!value;
 }
 
-export function assignSlot(side: Fighter, item: Equipment, slot?: number) {
+/** Preserve prior choices, prefer the equipment order, or swap into an explicit slot. */
+export function applyHotbarLayout(side: Fighter, item: Equipment, slot?: number) {
   if (!owns(side.inventory, item) || (slot !== undefined && (!Number.isInteger(slot) || slot < 1 || slot > 9))) return;
   const slots = side.slots;
   const current = slots.indexOf(item);
@@ -50,8 +51,14 @@ export function assignSlot(side: Fighter, item: Equipment, slot?: number) {
     : slot - 1;
   if (dest < 0) dest = 8; // Other owned items remain available in the inventory.
   if (current >= 0) slots[current] = slots[dest];
+  else if (!free(slots[dest])) {
+    const spare = slots.findIndex(free);
+    if (spare >= 0) slots[spare] = slots[dest];
+  }
   slots[dest] = item;
 }
+
+export const assignSlot = applyHotbarLayout;
 
 function downgrade(tier: ToolTier) {
   return tier === 'none' ? tier : TOOLS[Math.max(1, TOOLS.indexOf(tier) - 1)];
@@ -136,8 +143,50 @@ export class Fighter {
 export interface Generator {
   pos: Vec3;
   resource: Resource;
-  interval: number;
+  /** Tier I interval in ticks, also used to reconstruct earlier tiers during playback. */
+  readonly interval: number;
   count: number;
+}
+
+const minute = 60 * TICK.ticksPerSecond;
+export const GENERATOR_EVENTS = [
+  { tick: 3 * minute, resource: 'diamond', tier: 'II' },
+  { tick: 6 * minute, resource: 'emerald', tier: 'II' },
+  { tick: 9 * minute, resource: 'diamond', tier: 'III' },
+  { tick: 12 * minute, resource: 'emerald', tier: 'III' },
+] as const;
+
+const thresholds = {
+  diamond: [GENERATOR_EVENTS[0].tick, GENERATOR_EVENTS[2].tick],
+  emerald: [GENERATOR_EVENTS[1].tick, GENERATOR_EVENTS[3].tick],
+} as const;
+
+export function nextGeneratorEvent(tick: number) {
+  return GENERATOR_EVENTS.find(event => event.tick > tick);
+}
+
+export function generatorTier(resource: Resource, tick: number) {
+  if (resource === 'iron' || resource === 'gold') return 'I';
+  const [second, third] = thresholds[resource];
+  return tick >= third ? 'III' : tick >= second ? 'II' : 'I';
+}
+
+// Two work units per base tick, then three and four. Carry unfinished drops across
+// upgrades so neither the tier change nor seeking a replay creates a free item.
+function generatorWork(resource: Resource, tick: number) {
+  if (resource === 'iron' || resource === 'gold') return 2 * tick;
+  const [second, third] = thresholds[resource];
+  return 2 * tick + Math.max(0, tick - second) + Math.max(0, tick - third);
+}
+
+export function ticksUntilDrop({ resource, interval }: Generator, tick: number) {
+  tick = Math.floor(tick);
+  if (resource === 'iron' || resource === 'gold') return interval - tick % interval;
+  const [second, third] = thresholds[resource];
+  const goal = (Math.floor(generatorWork(resource, tick) / (2 * interval)) + 1) * 2 * interval;
+  const due = goal <= 2 * second ? goal / 2
+    : goal <= 3 * third - second ? (goal + second) / 3 : (goal + second + third) / 4;
+  return Math.ceil(due) - tick;
 }
 
 export interface ArenaFixtures {
@@ -165,11 +214,14 @@ function pickupDistance(g: Generator, { actor }: Fighter) {
 
 export function tickGenerators(generators: Generator[], sides: Record<Team, Fighter>, tick: number) {
   for (const g of generators) {
-    if (tick % g.interval === 0) g.count = Math.min(STACK_CAP[g.resource], g.count + 1);
+    const drops = Math.floor(generatorWork(g.resource, tick) / (2 * g.interval));
+    if (drops > Math.floor(generatorWork(g.resource, tick - 1) / (2 * g.interval))) {
+      g.count = Math.min(STACK_CAP[g.resource], g.count + 1);
+    }
     if (!g.count) continue;
     const blue = pickupDistance(g, sides.blue), red = pickupDistance(g, sides.red);
     if (Math.min(blue, red) > 1.45) continue;
-    const recipient = blue === red ? sides[TEAMS[Math.floor(tick / g.interval) % 2]] : blue < red ? sides.blue : sides.red;
+    const recipient = blue === red ? sides[TEAMS[drops % 2]] : blue < red ? sides.blue : sides.red;
     recipient.inventory.resources[g.resource] += g.count;
     recipient.stats.collected[g.resource] += g.count;
     g.count = 0;

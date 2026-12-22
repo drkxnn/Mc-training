@@ -1,0 +1,47 @@
+.game-scene .ingame-scoreboard {
+  pointer-events: none;
+  position: absolute;
+  top: 50%;
+  right: clamp(.35rem, 1vw, .85rem);
+  transform: translateY(-50%);
+  width: min(13.5rem, calc(50% - 2.4rem));
+  padding: .56em .8em .65em;
+  font-size: clamp(.75rem, 1.05vw, .88rem);
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+  color: #fff;
+  background: rgb(9 17 30 / .8);
+  text-shadow: 1px 1px 0 #050910;
+  border-radius: .32rem;
+  overflow-wrap: anywhere;
+}
+.ingame-scoreboard > strong {
+  display: block;
+  letter-spacing: .045em;
+  text-align: center;
+  font-size: 1.06em;
+  color: #ffda60;
+}
+.ingame-scoreboard .score-subtitle { text-align: center; color: #e4ecfc; line-height: 1.25; }
+.ingame-scoreboard dl { margin: .35em 0 0; }
+.ingame-scoreboard dl > div { display: flex; justify-content: space-between; gap: .45em; }
+.ingame-scoreboard dt { flex-shrink: 0; max-width: 62%; }
+.ingame-scoreboard dd { margin: 0; text-align: right; color: #91ff9d; font-weight: 650; }
+.ingame-scoreboard [data-color=blue] dt { color: #80bdff; }
+.ingame-scoreboard [data-color=red] dt { color: #ff898a; }
+.ingame-scoreboard [data-color=blue] dd, .ingame-scoreboard [data-color=red] dd { color: white; }
+.ingame-scoreboard [data-color=blue] { margin-top: .35em; }
+.ingame-scoreboard [data-color=red] { margin-bottom: .35em; }
+.ingame-scoreboard [data-color=gold] dd { color: #ffda60; }
+.ingame-scoreboard [data-color=cyan] dd { color: #74edf8; }
+.ingame-scoreboard .score-footer { color: #74edf8; border-top: 1px solid #ffffff36; padding-top: .4em; margin-top: .45em; }
+.game-scene .game-hud:empty { display: none; }
+@media (max-width: 600px), (max-height: 480px) {
+  .game-scene .ingame-scoreboard { font-size: .69rem; line-height: 1.35; padding: .5em .55em; }
+}
+@media (max-width: 600px) {
+  .game-scene .ingame-scoreboard ~ .game-hud { line-height: 1.35; font-size: .74rem; padding: .5rem; }
+}
+@media (max-height: 660px) {
+  .game-scene .ingame-scoreboard ~ .game-hud { max-width: min(45%, 28rem); }
+}

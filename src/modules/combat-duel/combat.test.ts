@@ -67,8 +67,10 @@ for (const [focus, keys] of Object.entries(techniques)) {
     assert.equal(run.last?.releaseMs, 50);
     assert.equal(run.last?.sprintResetMs, 100);
     assert.equal(run.stats.focused, 1);
+    assert.equal(run.wTapRate, focus === 'w-tap' ? 100 : 0);
     step(hit);
     assert.equal(run.hits.length, 2);
+    assert.equal(run.wTapRate, focus === 'w-tap' ? 50 : 0);
     assert.equal(run.bestChain, 2);
     assert.equal(run.stats.sprintPercent, 100);
     assert.equal(run.result('').metrics.custom?.mode, 'combat-3d');

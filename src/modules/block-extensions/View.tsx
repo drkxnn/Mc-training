@@ -10,8 +10,12 @@ export function View() {
   const canvas = useTraining(controller);
   const { run } = controller;
 
-  return <TrainingViewport controller={controller} canvas={canvas}>
-    <strong>{run.gap} Blöcke · {run.wins} Saves aus {run.attempts} Versuchen</strong>
+  return <TrainingViewport controller={controller} canvas={canvas}
+    scoreboard={{ title: 'EXTENSIONS', rows: [
+      ['Lücke', run.gap + ' Blöcke'], ['Saves', run.wins + '/' + run.attempts],
+      ['Serie', run.streak], ['Quote', run.rate.toFixed(1) + ' %'],
+    ] }}
+    summary={<strong>{run.gap} Blöcke · {run.wins} Saves aus {run.attempts} Versuchen</strong>}>
     <div>{run.placed} gesetzt · {run.peakCps} CPS · Stabil {run.stable}/4</div>
     {run.confirmation ? 'Gerettet' : run.feedback || (needsSideWall(run.gap, config.heightOffset) && 'Blaue Seitenwand nutzen')}
   </TrainingViewport>;

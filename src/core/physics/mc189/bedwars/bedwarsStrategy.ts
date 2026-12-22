@@ -4,7 +4,7 @@ import { LivingEntityState } from '../entities';
 import { predictEnderPearlTrajectory } from '../projectiles';
 import { center, defenseCells, opponent, type Base, type Team } from './bedwarsMap';
 import type { BedwarsMatch } from './bedwarsMatch';
-import type { Equipment, Fighter } from './bedwarsState';
+import { ticksUntilDrop, type Equipment, type Fighter } from './bedwarsState';
 import { offer, type ProductId } from './bedwarsShop';
 import { directions, distanceXZ, footCell, walkable } from './bedwarsPath';
 import { facePoint } from './bedwarsNavigation';
@@ -120,7 +120,7 @@ export function gemTrip(match: BedwarsMatch, level: number, team: Team) {
   const emeralds = gems('emerald');
   if (level >= 3 && emeralds[0].count + emeralds[1].count >= 4) return emeralds;
   const diamonds = gems('diamond');
-  const untilDrop = diamonds[0].interval - match.tickCount % diamonds[0].interval;
+  const untilDrop = ticksUntilDrop(diamonds[0], match.tickCount);
   if (diamonds.some(g => g.count) || (match.map.id === 'standard' && untilDrop <= 245)) return diamonds;
   return [];
 }

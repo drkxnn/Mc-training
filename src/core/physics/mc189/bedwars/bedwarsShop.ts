@@ -1,7 +1,7 @@
 import { AxisAlignedBB, type Vec3 } from '../aabb';
 import { eyePosition, getRotationVector, traceSegment } from '../raycast';
 import { center, TEAMS, type BedwarsMap } from './bedwarsMap';
-import { assignSlot, TOOLS, type Equipment, type Fighter, type Resource } from './bedwarsState';
+import { applyHotbarLayout, TOOLS, type Equipment, type Fighter, type Resource } from './bedwarsState';
 
 export type Vendor = 'shop' | 'upgrades';
 export const SHOP_REACH = 4.5;
@@ -46,6 +46,10 @@ const catalog = {
 
 export type ProductId = keyof typeof catalog;
 export const PRODUCT_IDS = Object.keys(catalog) as ProductId[];
+export const QUICK_BUY = [
+  'wool', 'wood', 'endstone', 'stoneSword', 'ironArmor', 'shears',
+  'pickaxe', 'axe', 'fireball', 'tnt', 'gapple', 'pearl',
+] as const satisfies readonly ProductId[];
 export const MATERIAL = { none: '', wood: 'Holz', iron: 'Eisen', gold: 'Gold', diamond: 'Diamant', stone: 'Stein', leather: 'Leder' };
 export interface Offer extends Product {
   id: ProductId;
@@ -107,11 +111,12 @@ export function aimedVendor(map: BedwarsMap, side: Fighter): Vendor | undefined 
   }
 }
 
-export type Purchase = { ok: false; reason: 'range' | 'maxed' | 'funds' }
+export type Purchase = { ok: false; reason: 'range' | 'maxed' | 'funds' | 'slot' }
   | { ok: true; cost: number; quantity: number; currency: Resource };
 
 /** The bots and the shop overlay both use this transaction, including NPC checks. */
 export function buy(map: BedwarsMap, side: Fighter, id: ProductId, bulk = false, slot?: number): Purchase {
+  if (slot !== undefined && (!Number.isInteger(slot) || slot < 1 || slot > 9)) return { ok: false, reason: 'slot' };
   const product = offer(side, id);
   const { price, currency, amount, item } = product;
   if (!inReach(map, side, product.category === 'Team' ? 'upgrades' : 'shop')) return { ok: false, reason: 'range' };
@@ -133,6 +138,6 @@ export function buy(map: BedwarsMap, side: Fighter, id: ProductId, bulk = false,
     case 'haste': case 'protection': upgrades[id]++; break;
     default: inv[id] += quantity;
   }
-  if (item) assignSlot(side, item, slot);
+  if (item) applyHotbarLayout(side, item, slot);
   return { ok: true, cost, quantity, currency };
 }

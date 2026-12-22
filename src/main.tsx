@@ -2,6 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import './index.css';
 import './core/ui/hub.css';
+import './core/ui/ingameScoreboard.css';
 import './ui/layout.css';
 import './modules/bedwars/bedwars.css';
 import App from './App';

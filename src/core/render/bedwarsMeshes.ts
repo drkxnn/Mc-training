@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { LivingEntityState, TICK, type Vec3, type VoxelWorld } from '../physics/mc189';
 import { center, TEAMS } from '../physics/mc189/bedwars/bedwarsMap';
-import type { ArenaFixtures, Generator, Resource } from '../physics/mc189/bedwars/bedwarsState';
+import { generatorTier, ticksUntilDrop, type ArenaFixtures, type Generator, type Resource } from '../physics/mc189/bedwars/bedwarsState';
 
 export type Outfit = { head: number; torso: number; legs: number };
 const color = { iron: 0xe5edf5, gold: 0xffc343, diamond: 0x4bddfd, emerald: 0x13d99b };
@@ -9,8 +9,9 @@ const gemNames = { diamond: 'Diamant', emerald: 'Smaragd' };
 
 export function generatorLabel(g: Generator, tick: number) {
   if (g.resource === 'iron' || g.resource === 'gold') return '';
-  const seconds = Math.ceil((g.interval - Math.floor(tick) % g.interval) / TICK.ticksPerSecond);
-  return gemNames[g.resource] + ' · ' + (g.count === 4 ? 'Voll' : seconds + ' s') + (g.count ? '  ×' + g.count : '');
+  const seconds = Math.ceil(ticksUntilDrop(g, tick) / TICK.ticksPerSecond);
+  return gemNames[g.resource] + ' ' + generatorTier(g.resource, tick) + ' · '
+    + (g.count === 4 ? 'Voll' : seconds + ' s') + (g.count ? '  ×' + g.count : '');
 }
 
 /** Sprites stay in world space with normal depth testing. Textures only change on second boundaries. */

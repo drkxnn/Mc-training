@@ -12,10 +12,16 @@ export function AimTrackingView() {
     engine.setHitboxes(config.showHitboxes, config.showExpanded);
   }, () => engine.start());
 
-  return <GameCanvas canvas={canvas} hotbar={{ active: 1, items: ['sword'] }}>
-    <strong>{seconds(s.isEndless ? s.elapsedMs : s.remainingMs)} · {s.liveTimeOnTargetPercent} % am Ziel</strong>
+  return <GameCanvas canvas={canvas} hotbar={{ active: 1, items: ['sword'] }}
+    scoreboard={{ title: 'AIM TRACKING', rows: [
+      ['Zeit', seconds(s.isEndless ? s.elapsedMs : s.remainingMs), 'cyan'], ['Am Ziel', s.liveTimeOnTargetPercent + ' %'],
+      ['Spacing', s.liveSpacingPercent + ' %'], ['Beides', s.liveCombinedPercent + ' %'],
+    ] }}
+    summary={<>
+      <strong>{seconds(s.isEndless ? s.elapsedMs : s.remainingMs)} · {s.liveTimeOnTargetPercent} % am Ziel</strong>
+      <div>Spacing {s.liveSpacingPercent} % · Beides {s.liveCombinedPercent} %</div>
+    </>}>
     <div>{s.distanceBlocks} Blöcke · {s.inOptimalSpacing ? 'Im Bereich' : s.distanceBlocks < 2.5 ? 'Abstand vergrößern' : 'Näher heran'}</div>
-    <div>Spacing {s.liveSpacingPercent} % · Beides {s.liveCombinedPercent} %</div>
     {s.clickTracking && <div>{s.clickHits} Treffer · {s.hitCooldownReady ? 'Schlag bereit' : 'Schutzzeit'}</div>}
   </GameCanvas>;
 }

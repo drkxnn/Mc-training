@@ -14,7 +14,12 @@ export function View() {
   const canvas = useTraining(controller);
   const { run } = controller;
 
-  return <TrainingViewport controller={controller} canvas={canvas}>
+  return <TrainingViewport controller={controller} canvas={canvas}
+    scoreboard={{ title: 'CLUTCH', rows: [
+      ['Saves', run.wins + '/' + run.attempts],
+      ['Serie', run.streak], ['Quote', run.rate.toFixed(1) + ' %'],
+    ] }}
+    summary={<strong>{run.wins} Saves aus {run.attempts} Versuchen</strong>}>
     {run.drop ? <>
       <strong>{run.confirmation ? 'Geschafft' : run.countdown ? 'Start in ' + run.countdown + ' T' : 'Fall'} · {(run.sim.player.posY - 1).toFixed(2)} Blöcke</strong>
       <div>Setzen → {config.mode === 'water-mlg' ? 'Landung' : 'Griff'} {run.lastLanding || '–'}</div>
@@ -22,6 +27,6 @@ export function View() {
       <strong>{run.ready ? 'Bereit' : 'Clutch'} · nach {run.side === 1 ? 'links' : 'rechts'}</strong>
       <div>{run.placed}/3 Blöcke · Stabil {run.stable}/10 · Reaktion {ms(run.reactionMs)}</div>
     </>}
-    <div>{run.wins} Saves aus {run.attempts} Versuchen · {run.feedback}</div>
+    <div>{run.feedback}</div>
   </TrainingViewport>;
 }

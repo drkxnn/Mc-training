@@ -1,4 +1,6 @@
-import { useState } from 'react';
+import { useState, type KeyboardEvent } from 'react';
+import { IngameScoreboard, useIngameScoreboard } from '../../core/ui/IngameScoreboard';
+import { bedwarsScoreboard, clockText } from './scoreboard';
 import { Crosshair } from '../../ui/Crosshair';
 import { formatInputCode } from '../../core/input/inputManager';
 import { useAppStore } from '../../core/storage/appStore';
@@ -7,9 +9,9 @@ import { McHotbar } from '../../core/ui/McHotbar';
 import { ItemIcon } from '../../core/ui/ItemIcons';
 import {
   ARMOR_POINTS, assignSlot, CATEGORIES, EAT_TICKS, EQUIPMENT, inReach, MATERIAL, offer, owns, PRODUCT_IDS,
-  RESOURCES, RESOURCE_NAMES, TEAMS, type Fighter, type Offer, type ProductId, type Resource, type Wallet,
+  QUICK_BUY, RESOURCES, RESOURCE_NAMES, TEAMS, type Fighter, type Offer, type Resource, type Wallet,
 } from '../../core/physics/mc189/bedwars';
-import { clockText, ITEM_ICONS, itemIcon, itemName, type BedwarsControls } from './controls';
+import { ITEM_ICONS, itemIcon, itemName, quickBuySlot, type BedwarsControls } from './controls';
 
 const colors = { iron: '#d3e2f0', gold: '#ffc34c', diamond: '#57dcfa', emerald: '#38de99' };
 export function ResourceIcon({ resource }: { resource: Resource }) {
@@ -72,19 +74,21 @@ function Bed({ side }: { side: Fighter }) {
 export function BedwarsHud({ controls, close }: { controls: BedwarsControls; close: () => void }) {
   const { sim, side, hotbar } = controls, { tickCount: tick, map } = sim;
   const keys = useAppStore(s => s.keybinds);
+  const showBoard = useIngameScoreboard();
   const localShop = inReach(map, side, 'shop'), upgrades = inReach(map, side, 'upgrades');
   const item = side.held;
   const help = item === 'gapple' ? 'Zum Essen gedrückt halten' : item === 'bow' ? side.inventory.arrows + ' Pfeile' : '';
   return <>
     <div className="bw-hud">
       {side.trapTicks > 0 && <div className="bw-blind" />}
-      <div className="bw-board bw-glass">
+      {showBoard ? <IngameScoreboard {...bedwarsScoreboard(sim)} /> : <div className="bw-board bw-glass">
         {TEAMS.map(team => <Bed key={team} side={sim.sides[team]} />)}
         <time>{clockText(tick)}</time>
-      </div>
+      </div>}
       <div className="bw-stash bw-glass"><WalletStrip wallet={side.inventory.resources} /></div>
       <div className="bw-notices" role="status">{controls.notices.filter(n => tick - n.tick < 75)
-        .map((n, i) => <span className="bw-glass" data-danger={n.danger} key={n.tick + '-' + i}>{n.text}</span>)}</div>
+        .map((n, i) => <span className="bw-glass" data-danger={n.danger} data-banner={n.banner}
+          key={n.tick + '-' + i}>{n.text}</span>)}</div>
       {side.respawnAt !== null ? <div className="bw-spectator bw-glass">
         <small>Zuschauer</small><strong>Respawn in {Math.ceil((side.respawnAt - tick) / 20)} s</strong></div> : <>
         <Crosshair />
@@ -120,7 +124,6 @@ function ProductIcon({ product: { id, item } }: { product: Offer }) {
   </svg>;
 }
 
-const quick: ProductId[] = ['wool', 'stoneSword', 'shears', 'pickaxe', 'ironArmor', 'gapple', 'fireball', 'tnt'];
 const tabs = ['Schnellkauf', ...CATEGORIES, 'Team', 'Inventar'] as const;
 type Tab = typeof tabs[number];
 
@@ -131,60 +134,80 @@ function Shop({ controls, close }: { controls: BedwarsControls; close: () => voi
   const [message, feedback] = useState('');
   const canShop = inReach(sim.map, side, 'shop'), canUpgrade = inReach(sim.map, side, 'upgrades');
   const inventory = tab === 'Inventar';
-  const products = (tab === 'Schnellkauf' ? quick : PRODUCT_IDS).map(id => offer(side, id))
+  const quick = tab === 'Schnellkauf';
+  const products = (quick ? QUICK_BUY : PRODUCT_IDS).map(id => offer(side, id))
     .filter(p => tab === 'Schnellkauf' || p.category === tab);
   const unavailable = !inventory && (tab === 'Team' ? !canUpgrade : !canShop);
 
-  function purchase(product: Offer, bulk: boolean) {
-    const result = controls.purchase(product.id, bulk, target);
+  function purchase(product: Offer, bulk: boolean, slot = target) {
+    const result = controls.purchase(product.id, bulk, slot);
     if (result.ok) {
-      feedback((result.quantity > 1 ? result.quantity + ' × ' : '') + product.name + ' gekauft');
+      feedback((result.quantity > 1 ? result.quantity + ' × ' : '') + product.name + ' gekauft'
+        + (slot && product.item ? ' · Platz ' + slot : ''));
       setTarget(undefined);
     } else feedback(result.reason === 'range' ? 'Händler außer Reichweite' : result.reason === 'maxed' ? 'Bereits ausgerüstet'
       : 'Es fehlen ' + product.missing + ' ' + RESOURCE_NAMES[product.currency]);
   }
 
-  return <Dialog title={inventory ? 'Inventar' : tab === 'Team' ? 'Team-Upgrades' : 'Item-Shop'} close={close} className="bw-shop">
-    <div className="dialog-body">
-      <WalletStrip wallet={side.inventory.resources} names />
-      <nav aria-label="Shop-Kategorien">{tabs.map(t => <button key={t} aria-pressed={t === tab}
-        disabled={t === 'Team' ? !canUpgrade : t !== 'Inventar' && !canShop}
-        onClick={() => { select(t); feedback(''); }}>{t}</button>)}</nav>
-      <div className="bw-grid">
-        {inventory ? EQUIPMENT.filter(k => owns(side.inventory, k)).map(k =>
-          <button key={k} onClick={() => {
-            const slot = target ?? side.activeSlot;
-            assignSlot(side, k, slot);
-            feedback(itemName(side, k) + ' auf Platz ' + slot);
-            setTarget(undefined);
-          }}>
-            <span className="bw-picture"><ItemIcon item={itemIcon(side, k)} /></span>
-            <strong>{itemName(side, k)}</strong>
-            <small>{side.slots.includes(k) ? 'Platz ' + (side.slots.indexOf(k) + 1) : 'Im Inventar'}</small>
-          </button>) : products.map(product => <button key={product.id}
-          aria-label={product.name + ' · ' + product.price + ' ' + RESOURCE_NAMES[product.currency]}
-          disabled={product.maxed || unavailable} data-short={product.missing > 0}
-          onClick={e => purchase(product, e.shiftKey)}>
-          <span className="bw-picture"><ProductIcon product={product} /></span>
-          <strong>{(product.amount ?? 1) > 1 && product.amount + ' × '}{product.name}</strong>
-          {product.detail && <small>{product.detail}</small>}
-          <span className="bw-price">{product.maxed ? 'Erworben' : <>
-            <ResourceIcon resource={product.currency} /> {product.price} {RESOURCE_NAMES[product.currency]}
-          </>}</span>
-        </button>)}
+  function onQuickBuy(event: KeyboardEvent<HTMLDivElement>) {
+    if (!quick || !controls.menuOpen || unavailable) return;
+    const slot = quickBuySlot(event.nativeEvent);
+    if (!slot) return;
+    const grid = event.currentTarget;
+    const button = grid.querySelector<HTMLButtonElement>('[data-quick]:hover')
+      ?? grid.querySelector<HTMLButtonElement>('[data-quick]:focus');
+    if (!button || button.disabled) return;
+    const product = products[Number(button.dataset.quick)];
+    if (!product) return;
+    event.preventDefault();
+    event.stopPropagation();
+    purchase(product, event.shiftKey, slot);
+  }
+
+  return <div onKeyDown={onQuickBuy}>
+    <Dialog title={inventory ? 'Inventar' : tab === 'Team' ? 'Team-Upgrades' : 'Item-Shop'} close={close} className="bw-shop">
+      <div className="dialog-body">
+        <WalletStrip wallet={side.inventory.resources} names />
+        <nav aria-label="Shop-Kategorien">{tabs.map(t => <button key={t} aria-pressed={t === tab}
+          disabled={t === 'Team' ? !canUpgrade : t !== 'Inventar' && !canShop}
+          onClick={() => { select(t); feedback(''); }}>{t}</button>)}</nav>
+        <div className="bw-grid">
+          {inventory ? EQUIPMENT.filter(k => owns(side.inventory, k)).map(k =>
+            <button key={k} onClick={() => {
+              const slot = target ?? side.activeSlot;
+              assignSlot(side, k, slot);
+              feedback(itemName(side, k) + ' auf Platz ' + slot);
+              setTarget(undefined);
+            }}>
+              <span className="bw-picture"><ItemIcon item={itemIcon(side, k)} /></span>
+              <strong>{itemName(side, k)}</strong>
+              <small>{side.slots.includes(k) ? 'Platz ' + (side.slots.indexOf(k) + 1) : 'Im Inventar'}</small>
+            </button>) : products.map((product, index) => <button key={product.id} data-quick={quick ? index : undefined}
+            aria-label={product.name + ' · ' + product.price + ' ' + RESOURCE_NAMES[product.currency]}
+            disabled={product.maxed || unavailable} data-short={product.missing > 0}
+            onClick={e => purchase(product, e.shiftKey)}>
+            <span className="bw-picture"><ProductIcon product={product} /></span>
+            <strong>{(product.amount ?? 1) > 1 && product.amount + ' × '}{product.name}</strong>
+            {product.detail && <small>{product.detail}</small>}
+            <span className="bw-price">{product.maxed ? 'Erworben' : <>
+              <ResourceIcon resource={product.currency} /> {product.price} {RESOURCE_NAMES[product.currency]}
+            </>}</span>
+          </button>)}
+        </div>
+        <div className="bw-belt">
+          <div role="status">{!side.actor.alive ? 'Respawn läuft' : unavailable ? 'Händler außer Reichweite' : message ||
+            (inventory ? 'Wähle zuerst einen Platz, dann einen Gegenstand.' : 'Shift + Klick kauft die größte mögliche Menge.')}</div>
+          <McHotbar {...controls.hotbar} inline target={target} onSelect={slot => {
+            setTarget(slot === target ? undefined : slot);
+            feedback(slot === target ? '' : 'Nächstes Item auf Platz ' + slot);
+          }} />
+          <small>{quick ? 'Artikel anvisieren oder fokussieren und mit 1–9 auf den Platz kaufen.'
+            : 'Hotbar-Platz anklicken, um Käufe dort abzulegen.'} Das Match läuft weiter.</small>
+        </div>
       </div>
-      <div className="bw-belt">
-        <div role="status">{!side.actor.alive ? 'Respawn läuft' : unavailable ? 'Händler außer Reichweite' : message ||
-          (inventory ? 'Wähle zuerst einen Platz, dann einen Gegenstand.' : 'Shift + Klick kauft die größte mögliche Menge.')}</div>
-        <McHotbar {...controls.hotbar} inline target={target} onSelect={slot => {
-          setTarget(slot === target ? undefined : slot);
-          feedback(slot === target ? '' : 'Nächstes Item auf Platz ' + slot);
-        }} />
-        <small>Hotbar-Platz anklicken, um Käufe dort abzulegen. Das Match läuft weiter.</small>
-      </div>
-    </div>
-    <footer className="dialog-actions">
-      <button className="hub-btn primary" type="button" onClick={close}>Weiterspielen · E / Esc</button>
-    </footer>
-  </Dialog>;
+      <footer className="dialog-actions">
+        <button className="hub-btn primary" type="button" onClick={close}>Weiterspielen · E / Esc</button>
+      </footer>
+    </Dialog>
+  </div>;
 }

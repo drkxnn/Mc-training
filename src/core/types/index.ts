@@ -187,6 +187,7 @@ export interface AppSettings {
   viewBobbing: boolean;
   renderScale: 'performance' | 'balanced' | 'native';
   showFpsHud: boolean;
+  showIngameScoreboard: boolean;
   crosshair: CrosshairSettings;
   /** Simulated server round-trip ping in ms (0–150, default 0). */
   simulatedPingMs: number;

@@ -41,10 +41,18 @@ Grenze der Stichprobe: In den 96 direkten Rush-Duellen der letzten Runde wurde k
 
 `npm run test:physics` 351 + 5 bestanden (Vitest 0,895 s), `npx tsc --noEmit` und `npm run build` jeweils Exit 0.
 
-## Phase 2 · Smart-Bots und Replays
+## Phase 2 · Smart-Bots und Replays · `85a5c7c`
 
 - Kürzeste Yaw-Interpolation in Kamera und Hand, stabilere Kehrtwenden und Strafe-Wechsel, letzter Seitenschritt beim Combo-Ausstieg. BedWars nutzt seine eigene Navigation. Bot-Blick, Blockpose, Werkzeug und Treffer werden tickgenau gespeichert, auch wenn der Gegentreffer nach dem Recorder eintrifft.
 - Sweat und Pro unterbrechen Sprints in Bridge-Fight mit einem geprüften, bezahlten Block und springen darauf. Ein Verteidiger umläuft die Bettdeckung. Aim-Tracking behält seine drei Bewegungsprofile mit kontrolliertem Richtungswechsel.
 - Bewegtes Ziel, 24 Seeds × 180 Ticks je Stufe. Treffer vorher und nachher 105 / 134 / 148 / 174 / 186 (Beginner bis Pro). Keine Reichweite über 3,0. Auf 1-/2-Block-Brücken 48.000 Ticks ohne Sturz. Direkte Wechsel der seitlichen Bewegungsrichtung über 0,01 Blöcke/Tick von 666 auf 136, davon auf der breiteren Brücke 70 auf 93.
 - BedWars-Kontrollmessung nach Blick- und Kampfanpassung ohne weitere Makro-Optimierung: 96/96 Finals, 3,17 % Stillstand (A/S/P 2,30 / 3,87 / 4,03 %), ein Void ohne frischen Treffer in 192 Einsätzen. Pro gegen Advanced 11/12, Advanced gegen Casual 9/12, Casual gegen Beginner 8/12. Erster Bettbruch 34,90 s, Diamant 97,53 s in nur 2 Spielen.
 - Ein Bremsabstandsfehler und ein fehlender Replay-Ereignisfall im Build jeweils im ersten Korrekturlauf behoben. `npm run test:physics` 357 + 5 bestanden, `npx tsc --noEmit` und `npm run build` jeweils Exit 0.
+
+## Phase 3 · Scoreboards und BedWars-Shop
+
+- Ein gemeinsames Ingame-Panel für 13 Standardmodule und eigene 3D-Szenarien. Ein Schalter „Ingame-Scoreboard anzeigen“ (ab Werk aktiv). Bei Platzmangel oder deaktivierter Anzeige bleiben die bisherigen Angaben links. Zeitlupe hat Vorrang. W-Tap-Quote zählt bestätigte Sprint-Resets je Treffer, Parkour vergleicht den letzten Checkpoint mit der persönlichen Bestzeit dort.
+- BedWars zeigt Restleben, Statistik, Upgrades und das nächste echte Event. Dia II nach 3, Smaragd II nach 6, Dia III nach 9, Smaragd III nach 12 Minuten. Stufen II und III produzieren mit Faktor 1,5 und 2. Alle vier Übergänge über 16.200 Ticks gegen die tatsächlichen Drops geprüft.
+- Schnellkauf mit 12 Artikeln. Über dem Artikel oder mit Tastaturfokus kauft 1–9 auf den Zielplatz. Klick behält das Layout, Shift kauft auf Vorrat. Bett- und Fallenbanner, Void und Final Kill können zusammen angezeigt werden.
+- Lokales Chromium mit isoliertem Profil. Position, freie Mitte und Hotbar in allen 13 Standardmodulen geprüft, Schalter nach Neuladen und Parkour ohne Scoreboard bestätigt. Bei 1366 × 768 nach Korrektur der Shop-Höhe 16 Wolle auf Platz 6 gekauft. Bei 375 × 660 blieb die Mitte frei. Im Headless-Browser brauchte die erste Mausbindung einen zweiten Klick. Prüfung in Phase 5.
+- Ein React-Import im Render-Test und der Typ des nativen Tastaturereignisses jeweils im ersten Korrekturlauf behoben. `npm run test:physics` 363 + 5 bestanden, `npx tsc --noEmit` und `npm run build` jeweils Exit 0.

@@ -1,6 +1,7 @@
 import { useContext, useReducer, useRef, type ReactNode, type RefObject } from 'react';
 import { Crosshair } from './Crosshair';
 import { McHotbar } from '../core/ui/McHotbar';
+import { IngameScoreboard, useIngameScoreboard, type ScoreboardData } from '../core/ui/IngameScoreboard';
 import { GameSession, useGameDriver } from '../core/ui/gameSession';
 import type { Hotbar } from '../core/ui/hotbar';
 import type { ReplayPlaybackState } from '../core/render/mc189Renderer';
@@ -34,13 +35,16 @@ export function useTraining<R extends TrainingRun>(controller: TrainingControlle
 interface SceneProps {
   canvas: RefObject<HTMLCanvasElement | null>;
   children: ReactNode;
+  scoreboard: ScoreboardData;
+  summary: ReactNode;
   hotbar: Hotbar;
   replay?: ReplayPlaybackState | null;
   repeat?: () => void;
   close?: () => void;
 }
 
-export function GameCanvas({ canvas, hotbar, children, replay, repeat, close }: SceneProps) {
+export function GameCanvas({ canvas, hotbar, children, scoreboard, summary, replay, repeat, close }: SceneProps) {
+  const showBoard = useIngameScoreboard();
   return <div className="game-scene">
     <canvas ref={canvas} aria-label="3D-Training" tabIndex={0} />
     <div className="pointer-events-none absolute inset-0 text-xs tabular-nums">
@@ -54,18 +58,19 @@ export function GameCanvas({ canvas, hotbar, children, replay, repeat, close }: 
         </div>
       </div> : <>
         <McHotbar {...hotbar} />
-        <div className="game-hud">{children}</div>
+        {showBoard && <IngameScoreboard {...scoreboard} />}
+        <div className="game-hud">{!showBoard && summary}{children}</div>
       </>}
     </div>
   </div>;
 }
 
-export function TrainingViewport<R extends TrainingRun>({ controller, canvas, children }: {
+export function TrainingViewport<R extends TrainingRun>({ controller, canvas, children, scoreboard, summary }: {
   controller: TrainingController<R>;
   canvas: ReturnType<typeof useTraining>;
-  children: ReactNode;
-}) {
+} & Pick<SceneProps, 'children' | 'scoreboard' | 'summary'>) {
   return <GameCanvas canvas={canvas} hotbar={controller.run.hotbar} replay={controller.replay}
+    scoreboard={scoreboard} summary={summary}
     repeat={controller.restartFailReplay} close={controller.stopFailReplay}>{children}</GameCanvas>;
 }
 

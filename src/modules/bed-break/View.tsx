@@ -11,8 +11,12 @@ export function View() {
   const canvas = useTraining(controller);
   const { run } = controller;
 
-  return <TrainingViewport controller={controller} canvas={canvas}>
-    <strong>{clock(run.elapsed)} · {run.wins}/{run.attempts} Betten</strong>
+  return <TrainingViewport controller={controller} canvas={canvas}
+    scoreboard={{ title: 'BED BREAK', rows: [
+      ['Zeit', clock(run.elapsed), 'cyan'], ['Betten', run.wins + '/' + run.attempts],
+      ['Serie', run.streak], ['Quote', run.rate.toFixed(1) + ' %'],
+    ] }}
+    summary={<strong>{clock(run.elapsed)} · {run.wins}/{run.attempts} Betten</strong>}>
     {!run.started && <div>{config.spawnMode === 'high_island' ? 'Zum Start herunterspringen' : 'Graue Startlinie überqueren'}</div>}
     {run.pressure && <div>{run.secured ? 'Block-In geschlossen' : 'Ungeschützt'} · {!run.started ? 'Bot wartet' :
       run.rushIn ? 'Rush in ' + (run.rushIn / 20).toFixed(1) + ' s' : 'Bot in ' + run.botDistance.toFixed(1) + ' Blöcken'}</div>}

@@ -21,10 +21,11 @@ test('old display settings get defaults and edits survive rehydration', async t 
     assert.equal(state.settings.viewBobbing, true);
     assert.equal(state.settings.renderScale, 'balanced');
     assert.equal(state.settings.showFpsHud, false);
+    assert.equal(state.settings.showIngameScoreboard, true);
     assert.equal(state.rawInputSupported, 'unknown');
     assert.equal(state.keybinds.restartRun, 'KeyR');
     const crosshair = { color: '#34d5a5', gap: 7, length: 10, thickness: 3, centerDot: true, outline: false };
-    state.updateSettings({ viewBobbing: false, fovEffects: 42, renderScale: 'native', showFpsHud: true, crosshair });
+    state.updateSettings({ viewBobbing: false, fovEffects: 42, renderScale: 'native', showFpsHud: true, showIngameScoreboard: false, crosshair });
     state.setKeybind('restartRun', 'KeyN');
     state.setRawInputSupported('active');
     assert.equal(store.getState().rawInputSupported, 'active');
@@ -36,6 +37,7 @@ test('old display settings get defaults and edits survive rehydration', async t 
     assert.equal(loaded.fovEffects, 42);
     assert.equal(loaded.renderScale, 'native');
     assert.equal(loaded.showFpsHud, true);
+    assert.equal(loaded.showIngameScoreboard, false);
     assert.equal(store.getState().keybinds.restartRun, 'KeyN');
   });
   await t.test('graphics, particles, outlines and range guides', async () => {
@@ -99,5 +101,6 @@ test('import clamps malformed settings and preserves legacy R bindings', async (
   assert.equal(settings.fovEffects, 0);
   assert.equal(settings.viewBobbing, true);
   assert.equal(settings.showFpsHud, false);
+  assert.equal(settings.showIngameScoreboard, true);
   assert.deepEqual(settings.crosshair, { color: '#ffffff', length: 16, thickness: 1, gap: 0, centerDot: true, outline: true });
 });

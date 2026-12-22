@@ -10,7 +10,7 @@ import type { BedwarsMatch } from './bedwarsMatch';
 import { BedwarsNavigator, botRay, facePoint, placementAim, placeFromInventory } from './bedwarsNavigation';
 import { distanceXZ, footCell, standingCell, walkable } from './bedwarsPath';
 import { buy, inReach } from './bedwarsShop';
-import type { Fighter, Generator } from './bedwarsState';
+import { ticksUntilDrop, type Fighter, type Generator } from './bedwarsState';
 import { approachCell, bedCenter, bestTool, gemTrip, missingCover, nextPurchase, onBridge, pearlAim, styles, visibleDefense } from './bedwarsStrategy';
 
 export type BedwarsBotState =
@@ -325,7 +325,7 @@ export class BedwarsBotAi {
     this.state = 'COLLECT_DIAMONDS_OR_MID';
     const target = this.trip[0], count = side.inventory.resources[target.resource];
     const arrived = distanceXZ(side.actor, target.pos) <= 1.4;
-    if (count > this.targetStock || (arrived && !target.count && target.interval - match.tickCount % target.interval > 190)) {
+    if (count > this.targetStock || (arrived && !target.count && ticksUntilDrop(target, match.tickCount) > 190)) {
       this.trip.shift();
       this.targetStock = count;
       if (!this.trip.length || count >= (target.resource === 'diamond' ? 4 : 6)) {

@@ -14,12 +14,20 @@ export function BridgeRhythmView() {
   const canvas = useTraining(controller);
   const { run } = controller;
 
-  return <TrainingViewport controller={controller} canvas={canvas}>
-    <strong>{run.streak} Blöcke · {run.liveSpeed.toFixed(2)} Blöcke/s · {seconds(run.elapsed)}</strong>
+  return <TrainingViewport controller={controller} canvas={canvas}
+    scoreboard={{ title: 'BRIDGING', rows: [
+      ['Blöcke', run.streak], ['Tempo', run.liveSpeed.toFixed(2) + ' B/s'],
+      ['Zeit', seconds(run.raceStart === undefined ? run.elapsed : run.raceMs), 'cyan'],
+      config.mode === 'target-race' && !config.raceEndless && ['Ziel', config.distance + ' Blöcke'],
+      ['Bestzeit', run.bestMs ? seconds(run.bestMs) : '–', 'gold'],
+    ] }}
+    summary={<>
+      <strong>{run.streak} Blöcke · {run.liveSpeed.toFixed(2)} Blöcke/s · {seconds(run.elapsed)}</strong>
+      {config.mode === 'target-race' && !config.raceEndless && <div>Ziel {config.distance} Blöcke · Bestzeit {run.bestMs ? seconds(run.bestMs) : '–'}</div>}
+    </>}>
     <div>Yaw {run.sim.player.yaw.toFixed(1)}° · Pitch {run.sim.player.pitch.toFixed(1)}°</div>
     {run.raceStart === undefined ? <div>Ersten Block setzen · {config.axis === 'straight' ? '0° / 81°' : '45° / 78°'}</div>
       : <div>Block → Loslassen {ms(run.last?.placeToUnsneakMs)} {config.mode === 'paced-bridge' && '· Takt ' + ms(run.last?.beatDeltaMs)}</div>}
-    {config.mode === 'target-race' && !config.raceEndless && <div>Ziel {config.distance} Blöcke · Bestzeit {run.bestMs ? seconds(run.bestMs) : '–'}</div>}
     {run.timeline < run.bannerUntil && <div>{run.lastFall || run.lastError}</div>}
   </TrainingViewport>;
 }
