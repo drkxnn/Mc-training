@@ -132,7 +132,8 @@ export class CombatRun implements TrainingRun {
         this.elapsed = e.timeMs;
         this.trackTap();
         const close = this.config.proximityCounterHit && this.proximity <= this.config.proximityHitRange;
-        if ((this.config.smartBotAi || close || this.config.bot === 'trade') && e.tick - this.lastTrade >= this.hurtWindow && tradeAttack(sim)) {
+        const scripted = (close || this.config.bot === 'trade') && e.tick - this.lastTrade >= this.hurtWindow;
+        if ((this.config.smartBotAi || scripted) && tradeAttack(sim)) {
           this.lastTrade = e.tick;
           this.incoming++;
           if (close) this.spacingHits++;
@@ -203,7 +204,8 @@ export class CombatRun implements TrainingRun {
         accuracyPercent: stats.accuracy, avgDeltaMs: stats.avgDelayMs, bestStreak: this.bestCombo,
         hits, misses: this.misses, totalAttempts: hits + this.misses,
         custom: {
-          mode: 'combat-3d', smartBotAi: this.config.smartBotAi, bot: this.config.bot, focus: this.config.focus, goal: this.config.goal,
+          mode: 'combat-3d', smartBotAi: this.config.smartBotAi, smartBotSkill: this.config.smartBotSkill ?? 'advanced',
+          bot: this.config.bot, focus: this.config.focus, goal: this.config.goal,
           ...this.config.profile, sprintKbPercent: stats.sprintPercent, criticalHits: stats.critical,
           penalties: this.penalties, incoming: this.incoming, bestSprintChain: this.bestChain,
           knockbacks: this.hits.filter(h => h.kb !== 'KEIN KB').length,

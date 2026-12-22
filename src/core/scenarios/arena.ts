@@ -76,8 +76,8 @@ function steer(e: LivingEntityState, bot: Bot, sim: Mc189Simulation, tick: numbe
   }
 }
 
-export function createArena(b: DrillBlueprintV1, ping = 0, impulse = true, smartBotAi = false,
-  smartBotSkill: SmartBotSkill = 'hard') {
+export function createArena(b: DrillBlueprintV1, ping = 0, impulse = true, smartBotAi = true,
+  smartBotSkill: SmartBotSkill = 'advanced') {
   const world = buildWorld(b.world);
   const player = spawn(b.world.playerSpawn);
   const kb = b.rules.startKnockback;

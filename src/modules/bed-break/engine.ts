@@ -43,7 +43,7 @@ export interface BedConfig {
 const defaultTools = { shears: true, pickaxe: 'diamond', axe: 'iron' } as const;
 
 export const defaults: BedConfig = {
-  smartBotAi: false,
+  smartBotAi: true, smartBotSkill: 'advanced',
   mode: 'speed-break', defense: 'wool', ...defaultTools,
   efficiency: 0, haste: 0, botDelaySec: 3, distance: 14, height: 7, goal: 10,
 };

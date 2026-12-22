@@ -119,6 +119,24 @@ test('compact worlds override primitives, enforce bounds, combined volume, item 
   assert.equal(validateBlueprint({ ...c, rules: { ...c.rules, timerStart: 'invalid' } }).ok, false);
 });
 
+test('legacy scenario skills migrate on import, absent options inherit and explicit opt-outs survive', () => {
+  const b = newBlueprint();
+  b.world.primitives = [{ type: 'platform', min: { x: -9, y: 0, z: -9 }, max: { x: 9, y: 0, z: 9 }, block: 'solid' }];
+  b.rules.scoreOn = 'entity_hit';
+  const spawn = { ...b.world.playerSpawn, z: 6, yaw: 180 };
+  for (const [skill, canonical] of [['medium', 'casual'], ['hard', 'advanced'], ['pro', 'pro'], [undefined, 'advanced']]) {
+    const raw = { ...b, entities: { bots: [{ type: 'trade', smartBotSkill: skill, speed: 1, spawn }] } };
+    const parsed = parseScenario(JSON.stringify(raw));
+    assert.ok(parsed.ok, parsed.errors.join());
+    const sim = createArena(parsed.value);
+    assert.equal(sim.botAi?.status(sim.entities[0]).level, canonical);
+    if (skill) assert.equal(parsed.value.entities.bots[0].smartBotSkill, canonical);
+    assert.equal(createArena(parsed.value, 0, true, false).botAi, undefined);
+    parsed.value.entities.bots[0].smartBotAi = false;
+    assert.equal(createArena(parsed.value).botAi, undefined);
+  }
+});
+
 test('smart, ordinary and stationary bots coexist and respect per-bot delays', () => {
   const b = newBlueprint();
   b.world.primitives = [{ type: 'platform', min: { x: -8, y: 0, z: -8 }, max: { x: 8, y: 0, z: 8 }, block: 'solid' }];

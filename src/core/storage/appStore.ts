@@ -450,7 +450,7 @@ export const useAppStore = create<AppStoreState>()(
       saveScenario: scenario => {
         const checked = validateScenarioHeadless(scenario);
         if (!checked.ok) throw new Error(checked.errors.join('\n'));
-        set(state => ({ scenarios: [scenario, ...state.scenarios.filter(s => s.id !== scenario.id)] }));
+        set(state => ({ scenarios: [checked.value, ...state.scenarios.filter(s => s.id !== scenario.id)] }));
       },
       deleteScenario: id => set(state => ({ scenarios: state.scenarios.filter(s => s.id !== id) })),
 

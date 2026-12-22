@@ -10,6 +10,8 @@ export type BlockKind = 'ladder' | 'water' | 'wool' | 'wood_planks' | 'endstone'
 
 export type Surface = 'buildable_all' | 'player_placed' | 'no_place' | 'ladder_only' | 'water_only';
 export interface BlockState {
+  /** Optional arena marker, independent of material, collision and placement rules. */
+  readonly tint?: number;
   readonly surface?: Surface;
   readonly goal?: boolean;
   readonly kind?: BlockKind;

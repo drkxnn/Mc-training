@@ -1,4 +1,5 @@
 import type { KnownModuleId, SessionResult } from '../types';
+import { courseIds } from '../../modules/parkour-trainer/courseCatalog';
 
 export interface PlaylistStep {
   id: string;
@@ -26,7 +27,7 @@ export const modes: Record<Exclude<KnownModuleId, 'custom-scenarios'>, string[]>
   'clutch-trainer': ['single-hit', 'double-hit', 'fireball-splash', 'ladder-clutch', 'water-mlg'],
   'fireball-jump': ['gap-jump', 'highground', 'tnt-jump'],
   'kb-reducing': ['cps-reduce', 'jump-reset', 'hitselect', 'stationary-infinity'],
-  'parkour-trainer': ['classic-speed', 'neo-precision', 'wall-block-parkour', 'ladder-water-parkour', 'bedwars-gauntlet'],
+  'parkour-trainer': [...courseIds],
   'bed-break': ['speed-break', 'block-in-pressure'],
   'block-extensions': ['5b', '7b', '9b', 'progressive'],
   'bridge-fight': ['rush', 'blocker', 'trade-hold'],

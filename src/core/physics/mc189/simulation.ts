@@ -1,4 +1,4 @@
-import { BotAi, type BotAiProfile, type SmartBotSkill } from './botAi';
+import { BotAi, type BotAiProfile, type BotSkillInput } from './botAi';
 import type { Vec3 } from './aabb';
 import { BlockBreaking, type BlockBroken, type ToolLoadout, type ToolType } from './breaking';
 import {
@@ -80,7 +80,7 @@ export interface SimulationOptions extends ToolLoadout {
   block?: BlockState;
   readInput?: () => TickInput;
   smartBotAi?: boolean | BotAiProfile;
-  smartBotSkill?: SmartBotSkill | ((entity: LivingEntityState) => SmartBotSkill);
+  smartBotSkill?: BotSkillInput | ((entity: LivingEntityState) => BotSkillInput);
   botActive?: (entity: LivingEntityState, tick: number) => boolean;
   botSpeed?: (entity: LivingEntityState) => number;
   entityInput?: (entity: LivingEntityState, tick: number) => MovementInput;
@@ -211,6 +211,7 @@ export class Mc189Simulation {
   private readonly readInput?: SimulationOptions['readInput'];
   readonly botAi?: BotAi;
   private readonly botActive?: SimulationOptions['botActive'];
+  private readonly botGuards = new WeakSet<LivingEntityState>();
   private readonly botSpeed?: SimulationOptions['botSpeed'];
   private readonly entityInput?: SimulationOptions['entityInput'];
   /** Server -> client delay in ticks, see pingDelayTicks. 0 without simulated ping. */
@@ -264,9 +265,13 @@ export class Mc189Simulation {
     this.block = options.block ?? SOLID_BLOCK;
     this.readInput = options.readInput;
     this.entityInput = options.entityInput;
-    this.botActive = options.botActive;
+    // Bare physics actors and scripted targets have no melee role. Explicit
+    // profiles can opt any entity in, including an unarmed opponent.
+    const automatic = options.smartBotAi === undefined && options.smartBotSkill === undefined;
+    this.botActive = options.botActive ?? (automatic ? e => e.heldItem === 'sword' || e.heldItem === 'kb_stick' : undefined);
     this.botSpeed = options.botSpeed;
-    if (options.smartBotAi) this.botAi = new BotAi(options.smartBotAi === true ? undefined : options.smartBotAi,
+    const ai = options.smartBotAi ?? true;
+    if (ai) this.botAi = new BotAi(ai === true ? undefined : ai,
       options.seed, options.smartBotSkill);
     this.random = replayRandom(options.seed);
     this.shots = new ProjectileSystem(this, this.random, (event, time) => this.emit(event, time));
@@ -557,6 +562,8 @@ export class Mc189Simulation {
     // Keep the original targeting ray even if the player turned during the RTT.
     this.emit(result.type === 'attackHit' ? { ...result, hitDistance: hit.distance, hitVec: hit.hitVec } : result, time);
     if (result.type === 'attackHit') {
+      if (this.botAi && this.entities.includes(result.target) && (this.botActive?.(result.target, this.tickCount) ?? true))
+        this.botAi.tookHit(result.target, this.tickCount);
       if (result.critical) {
         this.emit({
           type: 'criticalHit', attacker: this.player, target: result.target,
@@ -765,13 +772,26 @@ export class Mc189Simulation {
       e.prevHeadYaw = e.headYaw ?? e.yaw;
       e.prevHeadPitch = e.headPitch ?? e.pitch;
       if (this.botAi && (this.botActive?.(e, this.tickCount) ?? true)) {
+        e.heldItem ??= e.knockbackLevel ? 'kb_stick' : 'sword';
         const steering = this.botAi.input(this, e);
-        const speed = this.botSpeed?.(e) ?? 1;
+        // SwordItem.java:72-78. ClientPlayerEntity.java:545-548 applies the
+        // normal item slowdown in stepLivingMovement, including while strafing.
+        e.isBlocking = !e.isDrawingBow && e.heldItem === 'sword' && !!steering.useItem;
+        e.isUsingItem = e.isDrawingBow || e.isBlocking;
+        if (e.isBlocking) this.botGuards.add(e);
+        else this.botGuards.delete(e);
+        const speed = clamp(this.botSpeed?.(e) ?? 1, 0, 1);
         this.move(e, { ...steering, moveForward: (steering.moveForward ?? 0) * speed,
           moveStrafe: (steering.moveStrafe ?? 0) * speed });
         onUpdateWalkingPlayer(e);
         updateBotPose(e, p, 'smart');
       } else {
+        // Scripted navigation may take over mid-guard. Release only the AI's
+        // own sword block, preserving independent item use on scripted actors.
+        if (this.botGuards.delete(e)) {
+          e.isBlocking = false;
+          e.isUsingItem = e.isDrawingBow;
+        }
         const { yaw, pitch } = e;
         const input = this.entityInput?.(e, this.tickCount) ?? {};
         const scripted = input.yaw !== undefined || input.pitch !== undefined || e.yaw !== yaw || e.pitch !== pitch;

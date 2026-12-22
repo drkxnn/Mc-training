@@ -132,7 +132,7 @@ export class VoxelMeshes {
 
   blockColor(pos: Vec3, block: BlockState, placed = false) {
     return placed ? colors.player_placed : block.goal ? 0x3fa85b :
-      block.surface ? colors[block.surface] : this.color(pos, block);
+      block.tint ?? (block.surface ? colors[block.surface] : this.color(pos, block));
   }
 
   private writeColor(i: number) {

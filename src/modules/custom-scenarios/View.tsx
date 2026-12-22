@@ -17,8 +17,8 @@ const button = 'border border-neutral-400 px-2.5 py-1 hover:bg-neutral-100 disab
 const json = (b: DrillBlueprintV1) => JSON.stringify(b, null, 2);
 
 function Play({ blueprint, back, testing }: { testing?: boolean; blueprint: DrillBlueprintV1; back?: () => void }) {
-  const [skill, setSkill] = useState<SmartBotSkill>('hard');
-  const [smartBotAi, setSmart] = useState(false);
+  const [skill, setSkill] = useState<SmartBotSkill>('advanced');
+  const [smartBotAi, setSmart] = useState(true);
   const controller = useMemo(() => new TrainingController(read => new ScenarioRunner(blueprint, read, smartBotAi, skill),
     { showProjectileTrails: true }), [blueprint, smartBotAi, skill]);
   const canvas = useTraining(controller);

@@ -16,9 +16,11 @@ function land(run: ParkourRun, [x,y,z]: Platform) {
   run.advance(50);
 }
 
-test('all courses have 3–5 ordered checkpoints, solid start and finish pads', () => {
+test('all ten courses have ordered checkpoints, solid start and finish pads', () => {
+  assert.equal(Object.keys(courses).length, 10);
   for (const course of Object.values(courses) as Course[]) {
-    assert.ok(course.segments.length >= 4 && course.segments.length <= 6);
+    assert.ok(course.segments.length >= 4);
+    assert.deepEqual(course.checkpoints, course.segments.slice(0, -1).map(s => s.target));
     const world = buildCourse(course);
     for (const [x,y,z] of [course.start, ...course.segments.map(s => s.target)])
       assert.ok(world.getBlock(x,y,z)?.solid);

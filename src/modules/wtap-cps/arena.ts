@@ -27,7 +27,7 @@ export const vanilla: Knockback = {
   knockbackFriction: VANILLA_189_PROFILE.knockbackFriction,
 };
 export const defaults: CombatConfig = {
-  smartBotAi: false,
+  smartBotAi: true, smartBotSkill: 'advanced',
   bot: 'approach', focus: 'w-tap', goal: '30s', profile: vanilla,
   proximityCounterHit: false, proximityHitRange: 2.2,
 };

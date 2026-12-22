@@ -52,14 +52,16 @@ function Bounds({ value, set }: { value: Zone; set: (z: Zone) => void }) {
 }
 
 function Settings({ bot, set }: { bot: BotOptions; set: (p: Partial<BotOptions>) => void }) {
+  const melee = !['stationary','fireball_shooter'].includes(bot.type);
+  const smart = melee && (bot.smartBotAi ?? true);
   return <>
     <Choice title="Typ" value={bot.type} options={behaviors} set={type => set({ type })}/>
     <Num title="Tempo" min={0} max={1} step={.1} value={bot.speed} set={speed => set({ speed })}/>
     <Num title="Start nach (s)" min={0} max={3600} step={.05} value={bot.botStartDelaySec ?? 0}
       set={botStartDelaySec => set({ botStartDelaySec })}/>
-    <label><input type="checkbox" checked={bot.smartBotAi ?? false} disabled={['stationary','fireball_shooter'].includes(bot.type)}
+    <label><input type="checkbox" checked={smart} disabled={!melee}
       onChange={e => set({ smartBotAi: e.target.checked })}/> Smart-Bot-KI</label>
-    {bot.smartBotAi && <SmartBotSkillSelect value={bot.smartBotSkill}
+    {smart && <SmartBotSkillSelect value={bot.smartBotSkill}
       onChange={smartBotSkill => set({ smartBotSkill })} />}
     <label><input type="checkbox" checked={bot.baiting ?? false}
       onChange={e => set({ baiting: e.target.checked })}/> Antäuschen</label>

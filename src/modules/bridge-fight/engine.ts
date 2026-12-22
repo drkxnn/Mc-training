@@ -2,7 +2,7 @@ import { loadout } from '../../core/ui/hotbar';
 import { soundEngine } from '../../core/audio/soundEngine';
 import {
   type SmartBotSkill, attackEntity, clamp, getMouseOver, LivingEntityState, Mc189Simulation, onUpdateWalkingPlayer,
-  TICK_MS, VoxelWorld, wrapAngleTo180, type MovementInput, type PhysicsEvent, type TickInput,
+  smartProfile, TICK_MS, VoxelWorld, wrapAngleTo180, type MovementInput, type PhysicsEvent, type TickInput,
 } from '../../core/physics/mc189';
 import { Average, GOAL, percent, RoundRun, START } from '../../core/render/roundRun';
 import type { NormalizedInputEvent } from '../../core/types';
@@ -18,7 +18,7 @@ export interface FightConfig {
 }
 
 export const defaults: FightConfig = {
-  smartBotAi: false,
+  smartBotAi: true, smartBotSkill: 'advanced',
   bot: 'rush', mode: 'first-to-5', length: 28, width: 1, blockLimit: 16,
 };
 
@@ -71,7 +71,10 @@ export class FightRun extends RoundRun {
     this.lastAttack = -Infinity;
     this.lastDistance = undefined;
     return new Mc189Simulation({
-      world, player, entities: [opponent], smartBotAi: this.config.smartBotAi, smartBotSkill: this.config.smartBotSkill, profile: { simulatedPingMs: this.ping },
+      world, player, entities: [opponent], smartBotAi: this.config.smartBotAi && {
+        ...smartProfile, obstacleDelay: bot === 'blocker' ? 10 : 2,
+      },
+      smartBotSkill: this.config.smartBotSkill, profile: { simulatedPingMs: this.ping },
       entityInput: (entity, tick) => this.steer(entity, tick),
     });
   }
@@ -111,6 +114,7 @@ export class FightRun extends RoundRun {
     const { sim } = this;
     const { player, entities: [bot], tickCount } = sim;
     if (sim.botAi) {
+      if (this.config.bot === 'blocker' && bot.isCollidedHorizontally) return;
       if (sim.botAi.attack(sim, bot)) {
         this.incoming++;
         soundEngine.play('miss');

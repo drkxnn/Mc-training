@@ -5,7 +5,7 @@ import {
 } from '../../core/physics/mc189';
 import { clock, RoundRun } from '../../core/render/roundRun';
 import type { KeybindConfig, NormalizedInputEvent } from '../../core/types';
-import { buildCourse, courses, WALL, type Course, type CourseId, type Item, type Platform } from './courses';
+import { buildCourse, courses, courseSpawn, WALL, type Course, type CourseId, type Item, type Platform } from './courses';
 import { CourseRecords } from './records';
 
 export interface ParkourConfig {
@@ -74,8 +74,9 @@ export class ParkourRun extends RoundRun {
 
   protected arena() {
     this.refill();
-    const [x,y,z,w,l] = this.origin;
-    const player = new LivingEntityState(x+w/2, y+1, z+l/2, true);
+    const { x, y, z, yaw } = courseSpawn(this.course, this.checkpoint);
+    const player = new LivingEntityState(x, y, z, true);
+    player.prevYaw = player.yaw = yaw;
     player.pitch = player.prevPitch = 18;
     return new Mc189Simulation({ world: buildCourse(this.course), player, profile: { simulatedPingMs: this.ping },
       tntProfile: { selfDamage: 2 } });
@@ -121,6 +122,8 @@ export class ParkourRun extends RoundRun {
     if (e.type === 'blockPlaced') {
       this.stock[this.item] = (this.stock[this.item] ?? 1) - 1;
       const hit = this.sim.target;
+      if (req === 'extension' && hit.type === 'BLOCK' && hit.blockPos.y === e.blockPos.y)
+        this.attached = true;
       if (req === 'wall' && hit.type === 'BLOCK' && hit.blockPos.y === e.blockPos.y) {
         const { x,y,z } = hit.blockPos;
         if (this.sim.world.getBlock(x,y,z) === WALL) this.attached = true;
@@ -159,7 +162,7 @@ export class ParkourRun extends RoundRun {
     if (p.posY < Math.min(this.origin[1], segment.target[1]) - 3 || this.failedDrop ||
         (reached && segment.requirement && !this.achieved)) {
       this.falls++;
-      if (segment.requirement === 'wall') this.wallFalls++;
+      if (segment.requirement === 'wall' || segment.requirement === 'extension') this.wallFalls++;
       this.recorder.annotate({ parkourFall: segment.hint });
       this.record(false, 'Wiederholen · ' + segment.hint, { checkpoint: this.checkpoint, ticks: this.elapsed });
       this.reset();
@@ -198,7 +201,8 @@ export class ParkourRun extends RoundRun {
 
   result(startedAt: string) {
     return this.summary(startedAt, {
-      ...this.config, endless: this.config.mode === 'endless', falls: this.falls, wallFalls: this.wallFalls,
+      ...this.config, difficulty: this.course.difficulty, length: this.course.length,
+      endless: this.config.mode === 'endless', falls: this.falls, wallFalls: this.wallFalls,
       restarts: this.restarts, checkpoints: this.checkpoint, splits: JSON.stringify(this.splits),
       ...(this.fastest !== undefined && { raceMs: this.fastest * TICK_MS }),
     }, null);

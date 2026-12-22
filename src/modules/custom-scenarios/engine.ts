@@ -39,8 +39,8 @@ export class ScenarioRunner extends RoundRun {
   private landed = 0;
   private pearl = false;
 
-  constructor(readonly blueprint: DrillBlueprintV1, read: () => TickInput, readonly smartBotAi = false,
-    readonly smartBotSkill: SmartBotSkill = 'hard') {
+  constructor(readonly blueprint: DrillBlueprintV1, read: () => TickInput, readonly smartBotAi = true,
+    readonly smartBotSkill: SmartBotSkill = 'advanced') {
     super('custom-scenarios', read);
     if ((blueprint.rules.timerStart ?? 'immediate') === 'immediate') this.startedAtTick = 0;
     this.reset();

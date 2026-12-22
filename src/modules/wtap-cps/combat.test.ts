@@ -27,13 +27,22 @@ test('proximity counter uses one shared cooldown across all profiles', () => {
 const hit = { ...forward, attackClicks: 1 };
 function replay(config: Partial<CombatConfig> = {}) {
   let input: TickInput = {};
-  const run = new CombatRun({ ...defaults, ...config }, () => input);
+  // These timing fixtures use the scripted approach/strafe/trade patterns.
+  const run = new CombatRun({ ...defaults, smartBotAi: false, ...config }, () => input);
   function step(keys: TickInput, ticks = 1) {
     input = keys;
     for (let i = 0; i < ticks; i++) run.advance(50);
   }
   return { run, step };
 }
+
+test('default combat runs use advanced AI, even without the scripted proximity counter', () => {
+  const run = new CombatRun(defaults, () => ({}));
+  assert.equal(run.sim.botAi?.status(run.sim.entities[0]).level, 'advanced');
+  for (let i = 0; i < 40; i++) run.advance(50);
+  assert.ok(run.incoming > 0);
+  run.dispose();
+});
 
 const techniques = {
   'w-tap': {},

@@ -7,6 +7,7 @@ import { transitionDraft } from '../core/storage/replayDraft';
 import { ReplaySave } from '../ui/ReplaySave';
 import { ModuleViewport } from '../ui/ModuleViewport';
 import type { KnownModuleId } from '../core/types';
+import { courseInfo, type CourseId } from '../modules/parkour-trainer/courseCatalog';
 
 const button = 'border border-neutral-400 px-2.5 py-1 hover:bg-neutral-100 disabled:opacity-40';
 const field = 'border border-neutral-400 p-1';
@@ -71,7 +72,9 @@ export function PlaylistsPage() {
   const [draft, set] = useState<WarmupPlaylist>();
   if (run) return <Run run={run} />;
   const options = (id: KnownModuleId) => id === 'custom-scenarios'
-    ? scenarios.map(s => ({ value: s.id, label: s.name })) : modes[id].map(value => ({ value, label: value }));
+    ? scenarios.map(s => ({ value: s.id, label: s.name })) : modes[id].map(value => ({
+      value, label: id === 'parkour-trainer' ? courseInfo[value as CourseId].title : value,
+    }));
   function available(s: PlaylistStep) {
     return validStep(s) && options(s.moduleId).some(o => o.value === s.subMode);
   }

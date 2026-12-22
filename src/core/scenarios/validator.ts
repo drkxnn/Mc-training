@@ -1,4 +1,4 @@
-import { smartBotSkills, BEDWARS_FIREBALL_PROFILE, VANILLA_189_PROFILE, type Vec3 } from '../physics/mc189';
+import { normalizeBotSkill, smartBotSkills, BEDWARS_FIREBALL_PROFILE, VANILLA_189_PROFILE, type Vec3 } from '../physics/mc189';
 import { createArena } from './arena';
 import { behaviors, blocks, items, scores, shapes, timerStarts, type DrillBlueprintV1, type Zone } from './schema';
 
@@ -80,7 +80,8 @@ const structure = object({
   }),
   entities: object({
     bots: list(object({ type: oneOf(behaviors), spawn, speed: range(0, 1), baiting: optional(bool),
-      smartBotAi: optional(bool), smartBotSkill: optional(oneOf(smartBotSkills)), botStartDelaySec: optional(range(0, 3600)) }), 0, 12),
+      smartBotAi: optional(bool), smartBotSkill: optional(oneOf([...smartBotSkills, 'medium', 'hard'])),
+      botStartDelaySec: optional(range(0, 3600)) }), 0, 12),
     gridTargets: optional(object({ zone, size: range(0.1, 8), count: range(1, 32, true) })),
   }),
   rules: object({
@@ -138,7 +139,12 @@ export function validateBlueprint(raw: unknown): Validation {
   if (rules.scoreOn.startsWith('entity_') && !entities.bots.length) errors.push('entities.bots benötigt mindestens einen Bot');
   if (rules.scoreOn === 'fireball_deflect' && !entities.bots.some(bot => bot.type === 'fireball_shooter'))
     errors.push('entities.bots benötigt fireball_shooter');
-  return errors.length ? { ok: false, errors } : { ok: true, value: b, errors: [] };
+  if (errors.length) return { ok: false, errors };
+  // Keep absent options inheritable from the session and explicit opt-outs intact.
+  // Always serialize migrated skills in canonical form, without mutating the import.
+  const bots = entities.bots.map(bot => bot.smartBotSkill === undefined ? bot
+    : { ...bot, smartBotSkill: normalizeBotSkill(bot.smartBotSkill) });
+  return { ok: true, value: { ...b, entities: { ...entities, bots } }, errors: [] };
 }
 
 type Grid = NonNullable<DrillBlueprintV1['entities']['gridTargets']>;

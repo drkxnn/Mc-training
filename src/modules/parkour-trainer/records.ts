@@ -19,7 +19,9 @@ export class CourseRecords {
   persistenceFailed = false;
 
   constructor(private course: CourseId, private storage: StorageLike | undefined = browserStorage()) {
-    this.key = 'mc-trainer:parkour:v1:' + course;
+    // The expanded layouts have different paths, finish lines and split counts.
+    // Preserve old records without comparing a shorter course to a new one.
+    this.key = 'mc-trainer:parkour:v2:' + course;
     this.ghost = loadGhostTrackFromStorage(storage, this.key, course);
     try {
       const splits: unknown = JSON.parse(storage?.getItem(this.key + ':splits') ?? '[]');
